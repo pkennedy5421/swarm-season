@@ -46,6 +46,7 @@ import {
   longNightUnlocked,
   newGame,
   ownedDefense,
+  phaseAfterLoad,
   repairCost,
   startWave,
   tick,
@@ -55,7 +56,6 @@ import {
   usePicnicDecoy,
   yearTwoUnlocked,
   type GameState,
-  type Phase,
 } from "./game";
 import {
   CAMPAIGN_MAX,
@@ -125,21 +125,8 @@ let notice: Notice | null = loadProblem ? "unreadable" : null;
 let lastWrite: WriteResult = "saved";
 let state = saved ?? newGame();
 ensureDaily(state);
-{
-  const wasPlaying = Boolean(saved && (saved.phase === "play" || saved.phase === "resume"));
-  const catchInfo = computeOvernight(state);
-  state.pendingCatch = catchInfo.credits;
-  if (state.pendingCatch > 0) {
-    let back: Phase = wasPlaying ? "resume" : state.phase;
-    if (back === "play" || back === "catch" || back === "guide" || back === "daily") back = "shed";
-    if (wasPlaying) back = "resume";
-    state.uiReturn = back;
-    state.phase = "catch";
-  } else {
-    if (wasPlaying) state.phase = "resume";
-    touchActivity(state);
-  }
-}
+if (saved) phaseAfterLoad(state);
+else touchActivity(state);
 let paused = false;
 let countdown = 0;
 let acc = 0;

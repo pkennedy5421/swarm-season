@@ -28,10 +28,12 @@ import {
 } from "./modes";
 import {
   bumpDaily,
+  computeOvernight,
   emptyGuide,
   ensureDaily,
   guideDamageBonus,
   recordGuideKill,
+  touchActivity,
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
@@ -415,6 +417,23 @@ export function newGame(): GameState {
     longNightWave: 1,
     longNightBest: 0,
   };
+}
+
+/** Picks the screen to open on after a load, routing through the Overnight Catch when Credits are waiting. */
+export function phaseAfterLoad(state: GameState, now = Date.now()): void {
+  const onCatch = state.phase === "catch";
+  const wasPlaying = state.phase === "play" || state.phase === "resume" || (onCatch && state.uiReturn === "resume");
+  let back: Phase = onCatch ? state.uiReturn : state.phase;
+  if (back === "play" || back === "catch" || back === "guide" || back === "daily") back = "shed";
+  if (wasPlaying) back = "resume";
+  state.pendingCatch = computeOvernight(state, now).credits;
+  if (state.pendingCatch > 0) {
+    state.uiReturn = back;
+    state.phase = "catch";
+    return;
+  }
+  if (wasPlaying || onCatch) state.phase = back;
+  touchActivity(state, now);
 }
 
 export function migrateSave(raw: GameState): GameState {

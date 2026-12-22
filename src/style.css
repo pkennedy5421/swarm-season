@@ -181,6 +181,13 @@ button.secondary {
   color: var(--wood-deep);
 }
 button:disabled { opacity: 0.45; cursor: default; }
+button.danger {
+  background: linear-gradient(180deg, #d9684e 0%, #b8452e 60%, #8f3220 100%);
+  color: #fff6e8;
+  text-shadow: 0 1px 1px #0006;
+}
+.notice .panel-actions { gap: 12px; }
+.save-warn { color: #8f3220; font-weight: 600; }
 
 .shop {
   overflow: auto;

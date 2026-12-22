@@ -265,6 +265,8 @@ export const FENCE_Y = 548;
 export const FENCE2_Y = 500;
 export const FENCE3_Y = 452;
 export const HOUSE_Y = 690;
+/** Free house patch after a loss; below 50% so the retry can't earn more than one star. */
+export const EMERGENCY_PATCH = 0.4;
 export const PAD = { x: 195, y: 430 };
 export const SNAP = { x: 120, y: 520 };
 export const POP_POTS = { x: 70, y: 480 };
@@ -2090,6 +2092,11 @@ export function buy(state: GameState, item: string): string {
   if (item === "picnicDecoy") return pay(state, PRICES.picnicDecoy, () => {
     state.picnicDecoys += 1;
   });
+  if (item === "patch") {
+    if (state.houseHp > 0) return "The house is still standing";
+    state.houseHp = Math.ceil(state.houseMax * EMERGENCY_PATCH);
+    return `House patched to ${Math.round(EMERGENCY_PATCH * 100)}%. Fences stay broken.`;
+  }
   if (item === "repair") {
     const cost = repairCost(state);
     if (cost <= 0) return "Nothing to repair";

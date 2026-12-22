@@ -15,6 +15,7 @@ import {
   BEE,
   BELL,
   BURNER,
+  EMERGENCY_PATCH,
   FENCE2_Y,
   FENCE3_Y,
   FENCE_Y,
@@ -1279,7 +1280,11 @@ function defenseItems(): string {
 }
 
 function repairItems(repair: number): string {
-  return item("repair", "Repair everything", repair > 0 ? "Mend fences, turret, scarecrow, and house" : "Nothing damaged", repair > 0 ? `${repair}` : "None", repair <= 0);
+  const patch =
+    state.houseHp <= 0
+      ? item("patch", "Emergency patch", `House back to ${Math.round(EMERGENCY_PATCH * 100)}%. Fences stay broken.`, "Free", false)
+      : "";
+  return patch + item("repair", "Repair everything", repair > 0 ? "Mend fences, turret, scarecrow, and house" : "Nothing damaged", repair > 0 ? `${repair}` : "None", repair <= 0);
 }
 
 function helperItems(): string {
@@ -1392,7 +1397,7 @@ function onAction(act: string): void {
     if (state.houseHp <= 0) {
       state.phase = "shed";
       state.shedTab = "repairs";
-      state.message = "Repair the house first.";
+      state.message = "Repair the house first, or take the free patch.";
       persist();
       renderUi();
       return;
@@ -1456,7 +1461,7 @@ function onAction(act: string): void {
     if (state.houseHp <= 0) {
       state.phase = "shed";
       state.shedTab = "repairs";
-      state.message = "Repair the house before the retry.";
+      state.message = "Repair the house before the retry, or take the free patch.";
       persist();
       renderUi();
       return;

@@ -163,8 +163,10 @@ window.addEventListener("keydown", (event) => {
   if (notice) return;
   if (event.code === "Space") {
     event.preventDefault();
-    if (state.phase === "play") paused = !paused;
+    if (!event.repeat) togglePause();
   }
+  // A held key auto-repeats; one press should spend one helper.
+  if (event.repeat) return;
   if (event.key === "b" || event.key === "B") useHelper("bomb");
   if (event.key === "p" || event.key === "P") useHelper("kit");
   if (event.key === "o" || event.key === "O") useHelper("decoy");
@@ -173,30 +175,28 @@ window.addEventListener("keydown", (event) => {
     switchGun(GUN_KEYS[gunIndex]);
   }
 });
+// Act on pointerdown so a tap lands even if the button changes before the finger lifts.
+hud.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  if (onHudPress(event.target as HTMLElement | null)) event.preventDefault();
+});
 hud.addEventListener("click", (event) => {
   const target = event.target as HTMLElement | null;
-  const helper = target?.closest<HTMLElement>("[data-helper]")?.getAttribute("data-helper");
-  if (helper === "bomb" || helper === "kit" || helper === "decoy") {
-    event.preventDefault();
-    event.stopPropagation();
-    useHelper(helper);
-    return;
-  }
-  const button = target?.closest<HTMLElement>("[data-gun], [data-live]");
-  if (!button) return;
+  if (!target?.closest("[data-helper], [data-gun], [data-live], [data-pause]")) return;
   event.preventDefault();
   event.stopPropagation();
-  const gun = button.getAttribute("data-gun");
-  if (gun) {
-    switchGun(gun as GunId);
-    return;
-  }
-  onLiveAction(button.getAttribute("data-live") || "");
+  // detail 0 is keyboard activation; pointer presses were handled on pointerdown.
+  if (event.detail === 0) onHudPress(target);
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) persist();
+  if (!document.hidden) return;
+  pauseGame();
+  persist();
 });
-window.addEventListener("pagehide", persist);
+window.addEventListener("pagehide", () => {
+  pauseGame();
+  persist();
+});
 // Another tab wrote or cleared the save; stop autosaving here so the tabs don't revert each other.
 window.addEventListener("storage", (event) => {
   if (event.key !== SAVE_KEY && event.key !== null) return;
@@ -272,12 +272,12 @@ function onPointerDown(event: PointerEvent): void {
   if (state.phase !== "play" || paused) return;
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
-    if (touchPlay) return;
+    setTouchPlay(false);
     state.aimX = point.x;
     state.aimY = point.y;
     return;
   }
-  markTouchPlay();
+  setTouchPlay(true);
   pointerId = event.pointerId;
   dragging = true;
   lastPointer = point;
@@ -288,7 +288,8 @@ function onPointerMove(event: PointerEvent): void {
   if (state.phase !== "play" || paused) return;
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
-    if (touchPlay) return;
+    if (touchPlay && event.movementX === 0 && event.movementY === 0) return;
+    setTouchPlay(false);
     state.aimX = point.x;
     state.aimY = point.y;
     return;
@@ -315,11 +316,57 @@ function touchUi(): boolean {
   return touchPlay;
 }
 
-function markTouchPlay(): void {
-  if (touchPlay) return;
-  touchPlay = true;
+// Follow the last input used, so a touchscreen laptop or an iPad trackpad can switch back to the mouse.
+function setTouchPlay(on: boolean): void {
+  if (touchPlay === on) return;
+  touchPlay = on;
+  dragging = false;
+  pointerId = null;
   hudSig = "";
   if (state.phase !== "play") renderUi();
+}
+
+function pauseGame(): void {
+  if (state.phase !== "play" || paused) return;
+  paused = true;
+  countdown = 0;
+  dragging = false;
+  pointerId = null;
+  updateHud();
+}
+
+function resumeGame(): void {
+  if (state.phase !== "play" || !paused) return;
+  paused = false;
+  countdown = 3;
+  updateHud();
+}
+
+function togglePause(): void {
+  if (paused) resumeGame();
+  else pauseGame();
+}
+
+function onHudPress(target: HTMLElement | null): boolean {
+  const button = target?.closest<HTMLElement>("[data-helper], [data-gun], [data-live], [data-pause]");
+  if (!button) return false;
+  if (notice) return true;
+  if (button.hasAttribute("data-pause")) {
+    togglePause();
+    return true;
+  }
+  const helper = button.getAttribute("data-helper");
+  if (helper === "bomb" || helper === "kit" || helper === "decoy") {
+    useHelper(helper);
+    return true;
+  }
+  const gun = button.getAttribute("data-gun");
+  if (gun) {
+    switchGun(gun as GunId);
+    return true;
+  }
+  onLiveAction(button.getAttribute("data-live") || "");
+  return true;
 }
 
 function ownedGunDetail(id: GunId, key: number): string {
@@ -333,11 +380,10 @@ function helperDetail(count: number, key: string, tapName: string): string {
 }
 
 function useHelper(kind: "bomb" | "kit" | "decoy"): void {
-  if (state.phase !== "play" || paused) return;
+  if (state.phase !== "play" || paused || countdown > 0) return;
   toast = kind === "bomb" ? useBugBomb(state) : kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
   toastLife = 1.4;
   persist();
-  hudSig = "";
   drawHud();
 }
 
@@ -434,6 +480,10 @@ function draw(): void {
     ctx.fillStyle = "#f6f0e4";
     ctx.font = "600 28px Georgia, 'Times New Roman', serif";
     ctx.fillText("Paused", 148, 380);
+    ctx.font = "600 14px Georgia, 'Times New Roman', serif";
+    ctx.textAlign = "center";
+    ctx.fillText(touchUi() ? "Tap ▶ to resume" : "Press Space to resume", W / 2, 408);
+    ctx.textAlign = "start";
   }
   if (countdown > 0) {
     ctx.fillStyle = "#1a221488";
@@ -891,70 +941,47 @@ function drawHud(): void {
     hudSig = "";
     return;
   }
-  const pending = (Object.keys(state.pending) as ElementId[])
-    .filter((id) => state.pending[id] > 0)
-    .map((id) => `${ELEMENTS[id].name} ${state.pending[id]}`)
-    .join(" · ");
   const live = liveYardActive(state);
   const touch = touchUi();
-  const bugs = livingBugs(state);
-  const slotSig = live
-    ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key))
-        .map((key) => `${key}:${defenseActive(state, key) ? 1 : 0}`)
-        .join(",")
-    : "";
-  const sig = [
-    modeLabel(state.mode),
-    waveCapLabel(state),
-    state.credits,
-    Math.floor(state.houseHp),
-    Math.round(state.bounty),
-    pending,
-    state.gunId,
-    bugs,
-    state.bugBombs,
-    state.patchKits,
-    state.picnicDecoys,
-    state.ownedGuns.join(","),
-    live ? 1 : 0,
-    slotSig,
-    touch ? 1 : 0,
-  ].join("|");
-  if (sig === hudSig) return;
-  hudSig = sig;
+  const slots = live ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key)) : [];
+  // Only what can't change mid-wave goes in the signature; counts and on/off states update in place
+  // so buttons under a finger are never replaced during a fight.
+  const sig = [state.ownedGuns.join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0].join("|");
+  if (sig !== hudSig) {
+    hudSig = sig;
+    buildHud(live, touch, slots);
+  }
+  updateHud();
+}
+
+function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
   const gunStrip = `<div class="gun-switcher" role="toolbar" aria-label="Owned guns">${state.ownedGuns
-    .map((gun) => {
-      const id = gun as GunId;
-      return `<button type="button" class="gun-btn ${state.gunId === id ? "on" : ""}" data-gun="${id}">${GUN_SHORT[id]}</button>`;
-    })
+    .map((gun) => `<button type="button" class="gun-btn" data-gun="${gun}">${GUN_SHORT[gun as GunId]}</button>`)
     .join("")}</div>`;
   const slotStrip = live
-    ? `<div class="live-strip slots">${LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key))
-        .map((key) => {
-          const on = defenseActive(state, key);
-          return `<button type="button" class="live-chip ${on ? "on" : ""}" data-live="slot:${key}">${slotLabel(key)}${on ? "" : " ·"}</button>`;
-        })
+    ? `<div class="live-strip slots">${slots
+        .map((key) => `<button type="button" class="live-chip" data-live="slot:${key}" data-slot="${key}"></button>`)
         .join("")}</div>`
     : "";
-  const helperButtons = [
-    state.bugBombs > 0 ? `<button type="button" class="helper-btn" data-helper="bomb">Bomb ${state.bugBombs}</button>` : "",
-    state.patchKits > 0 ? `<button type="button" class="helper-btn" data-helper="kit">Kit ${state.patchKits}</button>` : "",
-    state.picnicDecoys > 0 ? `<button type="button" class="helper-btn" data-helper="decoy">Decoy ${state.picnicDecoys}</button>` : "",
-  ]
-    .filter(Boolean)
-    .join("");
-  const helperHud = touch && helperButtons ? `<div class="helper-strip">${helperButtons}</div>` : "";
+  const helperHud = touch
+    ? `<div class="helper-strip">
+        <button type="button" class="helper-btn" data-helper="bomb" hidden></button>
+        <button type="button" class="helper-btn" data-helper="kit" hidden></button>
+        <button type="button" class="helper-btn" data-helper="decoy" hidden></button>
+      </div>`
+    : "";
   hud.innerHTML = `<div class="hud-frame${touch ? " touch-sides" : ""}${live ? " has-live" : ""}">
     <div class="topbar">
-      <div class="pill">${modeLabel(state.mode)} ${waveCapLabel(state)}</div>
-      <div class="pill">${state.credits} Credits</div>
-      <div class="pill">House ${Math.floor(state.houseHp)}</div>
+      <div class="pill" data-hud="wave"></div>
+      <div class="pill" data-hud="credits"></div>
+      <div class="pill" data-hud="house"></div>
     </div>
-    <div class="bounty"><span style="width:${(state.bounty / 50) * 100}%"></span></div>
+    <div class="bounty"><span data-hud="bounty"></span></div>
     <div class="topbar topbar-secondary">
-      <div class="pill">${pending || "No drops yet"}</div>
-      <div class="pill">${GUNS[state.gunId].name} · ${bugs} bugs</div>
-      ${touch ? "" : `<div class="pill">B ${state.bugBombs} · K ${state.patchKits} · D ${state.picnicDecoys}</div>`}
+      <div class="pill" data-hud="pending"></div>
+      <div class="pill" data-hud="gun"></div>
+      ${touch ? "" : `<div class="pill" data-hud="helpers"></div>`}
+      ${touch ? `<button type="button" class="pause-btn" data-pause aria-label="Pause"></button>` : ""}
     </div>
     ${touch ? gunStrip : ""}
     ${helperHud}
@@ -963,6 +990,54 @@ function drawHud(): void {
       ${touch ? "" : gunStrip}
     </div>
   </div>`;
+}
+
+function setText(el: Element | null, text: string): void {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
+function updateHud(): void {
+  if (state.phase !== "play" || !hud.firstElementChild) return;
+  const pending = (Object.keys(state.pending) as ElementId[])
+    .filter((id) => state.pending[id] > 0)
+    .map((id) => `${ELEMENTS[id].name} ${state.pending[id]}`)
+    .join(" · ");
+  const field = (name: string) => hud.querySelector(`[data-hud="${name}"]`);
+  setText(field("wave"), `${modeLabel(state.mode)} ${waveCapLabel(state)}`);
+  setText(field("credits"), `${state.credits} Credits`);
+  setText(field("house"), `House ${Math.floor(state.houseHp)}`);
+  setText(field("pending"), pending || "No drops yet");
+  setText(field("gun"), `${GUNS[state.gunId].name} · ${livingBugs(state)} bugs`);
+  setText(field("helpers"), `B ${state.bugBombs} · P ${state.patchKits} · O ${state.picnicDecoys}`);
+  const bounty = field("bounty") as HTMLElement | null;
+  const width = `${(state.bounty / 50) * 100}%`;
+  if (bounty && bounty.style.width !== width) bounty.style.width = width;
+  hud.querySelectorAll<HTMLElement>("[data-gun]").forEach((button) => {
+    button.classList.toggle("on", button.dataset.gun === state.gunId);
+  });
+  hud.querySelectorAll<HTMLElement>("[data-slot]").forEach((button) => {
+    const key = button.dataset.slot as LiveSlotKey;
+    const on = defenseActive(state, key);
+    button.classList.toggle("on", on);
+    setText(button, `${slotLabel(key)}${on ? "" : " ·"}`);
+  });
+  const helpers: Array<["bomb" | "kit" | "decoy", string, number]> = [
+    ["bomb", "Bomb", state.bugBombs],
+    ["kit", "Kit", state.patchKits],
+    ["decoy", "Decoy", state.picnicDecoys],
+  ];
+  for (const [kind, name, count] of helpers) {
+    const button = hud.querySelector<HTMLElement>(`[data-helper="${kind}"]`);
+    if (!button) continue;
+    button.hidden = count <= 0;
+    setText(button, `${name} ${count}`);
+  }
+  const pause = hud.querySelector<HTMLElement>("[data-pause]");
+  if (pause) {
+    setText(pause, paused ? "▶" : "II");
+    pause.setAttribute("aria-label", paused ? "Resume" : "Pause");
+    pause.classList.toggle("on", paused);
+  }
 }
 
 function slotLabel(key: LiveSlotKey): string {

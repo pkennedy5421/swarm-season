@@ -31,6 +31,7 @@ import {
   THUMPER,
   TOWER,
   ZAP_POLE,
+  ZAP_POLE_RANGE,
   buy,
   defenseActive,
   enterLongNight,
@@ -533,7 +534,7 @@ function drawZapPole(): void {
   ctx.strokeStyle = sparking ? "#d8f4ffee" : "#7ec8ff88";
   ctx.lineWidth = sparking ? 3 : 2;
   ctx.beginPath();
-  ctx.arc(ZAP_POLE.x, ZAP_POLE.y - 10, 40, 0, Math.PI * 2);
+  ctx.arc(ZAP_POLE.x, ZAP_POLE.y, ZAP_POLE_RANGE, 0, Math.PI * 2);
   ctx.stroke();
 }
 
@@ -1163,7 +1164,7 @@ function defenseItems(): string {
     item("deepFoot", "Deep Footing", state.deepFootOwned ? "Owned" : "Stops Tunnelers", state.deepFootOwned ? "Owned" : state.fenceOwned ? `${PRICES.deepFoot}` : "Needs fence", state.deepFootOwned || !state.fenceOwned),
     item("nail", "Nail Post", state.nailOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Shoots the nearest bug", state.nailOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.nail}`, state.nailOwned || state.houseTier < 2),
     item("sprinkler", "Sprinkler", state.sprinklerOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Slows and hurts nearby bugs", state.sprinklerOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.sprinkler}`, state.sprinklerOwned || state.houseTier < 2),
-    item("zapPole", "Zap Pole", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Zaps a nearby bug", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.zapPole}`, state.zapPoleOwned || state.houseTier < 2),
+    item("zapPole", "Zap Pole", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Chips nearby bugs", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.zapPole}`, state.zapPoleOwned || state.houseTier < 2),
     item("lobPot", "Lob Pot", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.lobPot}`, state.lobPotOwned || state.houseTier < 3),
     item("yardLamp", "Yard Lamp", state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${PRICES.yardLamp}`, state.yardLampOwned),
     item("scarecrow", "Scarecrow", state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${PRICES.scarecrow}`, state.scarecrowOwned),

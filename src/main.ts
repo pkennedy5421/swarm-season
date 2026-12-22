@@ -5,6 +5,8 @@ import {
   H,
   MAX_WAVE,
   PRICES,
+  SAVE_KEY,
+  SAVE_VERSION,
   STEP,
   W,
   type BugKind,
@@ -82,7 +84,7 @@ import {
   threatNote,
   touchActivity,
 } from "./guide";
-import { clearSave, loadSave, writeSave } from "./save";
+import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import {
   drawPaintedBug,
   drawPaintedFence,
@@ -114,7 +116,13 @@ const GUN_SHORT: Record<GunId, string> = {
   lance: "Lance",
 };
 
-const saved = loadSave();
+type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab";
+
+const load = loadSave();
+const saved = load.status === "ok" ? load.state : null;
+const loadProblem = load.status === "unreadable" ? load : null;
+let notice: Notice | null = loadProblem ? "unreadable" : null;
+let lastWrite: WriteResult = "saved";
 let state = saved ?? newGame();
 ensureDaily(state);
 {
@@ -152,6 +160,7 @@ canvas.addEventListener("pointermove", onPointerMove);
 canvas.addEventListener("pointerup", onPointerUp);
 canvas.addEventListener("pointercancel", onPointerUp);
 window.addEventListener("keydown", (event) => {
+  if (notice) return;
   if (event.code === "Space") {
     event.preventDefault();
     if (state.phase === "play") paused = !paused;
@@ -188,7 +197,19 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) persist();
 });
 window.addEventListener("pagehide", persist);
+// Another tab wrote or cleared the save; stop autosaving here so the tabs don't revert each other.
+window.addEventListener("storage", (event) => {
+  if (event.key !== SAVE_KEY && event.key !== null) return;
+  if (savesBlocked()) return;
+  blockSaves();
+  notice = "other-tab";
+  pointerId = null;
+  dragging = false;
+  renderUi();
+});
 
+// The newest tab claims the save at once, so any older tab gets a storage event and stops saving.
+persist();
 renderUi();
 requestAnimationFrame(frame);
 
@@ -196,7 +217,9 @@ function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (toastLife > 0) toastLife -= dt;
-  if (countdown > 0) {
+  if (notice) {
+    // Yard stays frozen while a save notice or confirm is open.
+  } else if (countdown > 0) {
     countdown -= dt;
     if (countdown <= 0) {
       countdown = 0;
@@ -229,10 +252,19 @@ function persist(): void {
   if (!(state.phase === "catch" && state.pendingCatch > 0)) {
     touchActivity(state);
   }
-  writeSave(state);
+  const result = writeSave(state);
+  if (result === "failed" && lastWrite !== "failed") {
+    toast = "Save failed";
+    toastLife = 2.5;
+  }
+  if (result !== lastWrite) {
+    lastWrite = result;
+    if (state.phase === "shed") renderUi();
+  }
 }
 
 function onPointerDown(event: PointerEvent): void {
+  if (notice) return;
   if (state.phase === "resume") {
     beginResume();
     return;
@@ -978,11 +1010,12 @@ function onLiveAction(act: string): void {
 }
 
 function renderUi(): void {
-  if (state.phase === "play") {
+  if (notice) {
+    overlay.innerHTML = noticeHtml(notice);
+  } else if (state.phase === "play") {
     overlay.innerHTML = "";
     return;
-  }
-  if (state.phase === "catch") {
+  } else if (state.phase === "catch") {
     const rate = Math.round(overnightRate(state));
     const hours = computeOvernight(state).hours;
     overlay.innerHTML = `<div class="panel">
@@ -1065,6 +1098,75 @@ function renderUi(): void {
   overlay.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => onAction(button.getAttribute("data-act") || ""));
   });
+  // Destructive buttons arm after a beat so a double tap on the button underneath can't hit them.
+  overlay.querySelectorAll<HTMLButtonElement>("button[data-arm]").forEach((button) => {
+    window.setTimeout(() => {
+      button.disabled = false;
+    }, 700);
+  });
+}
+
+function noticeHtml(kind: Notice): string {
+  if (kind === "confirm-reset") {
+    const keep = savesBlocked()
+      ? `<p class="muted">Saving is off in this tab, so the save on this device stays as it is.</p>`
+      : `<p class="muted">This can't be undone in the game.</p>`;
+    return `<div class="panel notice">
+      <h1>Start over?</h1>
+      <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${state.wave}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
+      ${keep}
+      <div class="panel-actions">
+        <button class="danger" data-act="reset-confirm" data-arm disabled>Delete and start over</button>
+        <button data-act="notice-close">Keep my yard</button>
+      </div>
+    </div>`;
+  }
+  if (kind === "other-tab") {
+    return `<div class="panel notice">
+      <h1>Open in another tab</h1>
+      <p>Swarm Season saved from another tab or window. This tab stopped saving so the two don't overwrite each other's progress.</p>
+      <p class="muted">Close this tab, or play here instead to load the newest save.</p>
+      <div class="panel-actions">
+        <button data-act="reload">Play here instead</button>
+      </div>
+    </div>`;
+  }
+  const problem = loadProblem!;
+  if (kind === "confirm-replace") {
+    return `<div class="panel notice">
+      <h1>Start a new save?</h1>
+      <p>The game will start saving a new yard in the main save slot.</p>
+      <p class="muted">The save that couldn't be read stays in a backup copy on this device.</p>
+      <div class="panel-actions">
+        <button class="danger" data-act="replace-confirm" data-arm disabled>Start a new save</button>
+        <button data-act="notice-unreadable">Go back</button>
+      </div>
+    </div>`;
+  }
+  const why =
+    problem.reason === "newer"
+      ? `Your save is from a newer version of Swarm Season (save v${problem.version}, this page reads up to v${SAVE_VERSION}). This page is probably an old cached copy.`
+      : problem.reason === "migrate"
+        ? `Your save (v${problem.version}) couldn't be upgraded to this version of the game.`
+        : problem.reason === "storage"
+          ? "This browser isn't letting the game use storage (private browsing or blocked site data)."
+          : "Your save is damaged and couldn't be read.";
+  const kept =
+    problem.reason === "storage"
+      ? "You can still play, but progress won't be saved."
+      : problem.backupKey
+        ? "Your save hasn't been changed, and a backup copy is kept on this device."
+        : "Your save hasn't been changed.";
+  return `<div class="panel notice">
+    <h1>Save couldn't load</h1>
+    <p>${why}</p>
+    <p class="muted">${kept}</p>
+    <div class="panel-actions">
+      ${problem.reason === "newer" || problem.reason === "storage" ? `<button data-act="reload">Reload</button>` : ""}
+      <button class="secondary" data-act="notice-close">Play without saving</button>
+      ${problem.reason !== "storage" && problem.backupKey ? `<button class="secondary" data-act="replace-save">Start a new save</button>` : ""}
+    </div>
+  </div>`;
 }
 
 function shedHtml(): string {
@@ -1102,6 +1204,7 @@ function shedHtml(): string {
     <p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
     <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
     ${state.message ? `<p class="muted">${state.message}</p>` : ""}
+    ${saveStatusHtml()}
     <div class="row">
       <button class="${tab === "offense" ? "" : "secondary"}" data-act="tab:offense">Offense</button>
       <button class="${tab === "defense" ? "" : "secondary"}" data-act="tab:defense">Defense</button>
@@ -1122,6 +1225,12 @@ function shedHtml(): string {
       <button class="secondary" data-act="reset">Start over</button>
     </div>
   </div>`;
+}
+
+function saveStatusHtml(): string {
+  if (savesBlocked()) return `<p class="save-warn">Saving is off in this tab. Your saved yard on this device is untouched.</p>`;
+  if (lastWrite === "failed") return `<p class="save-warn">Last save failed: storage is full or blocked.</p>`;
+  return "";
 }
 
 function guideHtml(): string {
@@ -1486,10 +1595,46 @@ function onAction(act: string): void {
     return;
   }
   if (act === "reset") {
-    clearSave();
+    notice = "confirm-reset";
+    renderUi();
+    return;
+  }
+  if (act === "reset-confirm") {
+    if (!savesBlocked()) clearSave();
     state = newGame();
+    notice = null;
     persist();
     renderUi();
+    return;
+  }
+  if (act === "notice-close") {
+    if (notice === "unreadable") {
+      toast = "Saving is off";
+      toastLife = 3;
+    }
+    notice = null;
+    renderUi();
+    return;
+  }
+  if (act === "notice-unreadable") {
+    notice = "unreadable";
+    renderUi();
+    return;
+  }
+  if (act === "replace-save") {
+    notice = "confirm-replace";
+    renderUi();
+    return;
+  }
+  if (act === "replace-confirm") {
+    allowSaves();
+    notice = null;
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "reload") {
+    window.location.reload();
   }
 }
 

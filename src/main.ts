@@ -30,6 +30,7 @@ import {
   SPRINKLER,
   THUMPER,
   TOWER,
+  ZAP_FLASH_LIFE,
   ZAP_POLE,
   ZAP_POLE_RANGE,
   buy,
@@ -297,7 +298,6 @@ function draw(): void {
   if (defenseActive(state, "snap")) drawSnap();
   if (defenseActive(state, "sprinkler")) drawSprinkler();
   if (defenseActive(state, "zapPole")) drawZapPole();
-  for (const flash of state.zapFlashes) drawZapFlash(flash);
   if (defenseActive(state, "lobPot")) drawLobPot();
   if (defenseActive(state, "yardLamp")) drawLamp();
   if (defenseActive(state, "scarecrow")) drawScarecrow();
@@ -324,6 +324,7 @@ function draw(): void {
     ctx.arc(shot.x, shot.y, shot.from === "turret" ? 2.2 : shot.splash > 0 ? 4.5 : 3.2, 0, Math.PI * 2);
     ctx.fill();
   }
+  for (const flash of state.zapFlashes) drawZapFlash(flash);
   ctx.save();
   ctx.globalAlpha = gunShouldFire() ? 1 : 0.38;
   ctx.strokeStyle = "#f4efe2";
@@ -539,23 +540,39 @@ function drawZapPole(): void {
 }
 
 function drawZapFlash(flash: GameState["zapFlashes"][number]): void {
-  const fade = Math.max(0.2, flash.life / 0.18);
+  const fade = Math.max(0.45, flash.life / ZAP_FLASH_LIFE);
+  const dx = flash.x2 - flash.x;
+  const dy = flash.y2 - flash.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
   ctx.save();
   ctx.globalAlpha = fade;
-  ctx.strokeStyle = "#e8fbff";
-  ctx.lineWidth = 2.4;
-  ctx.shadowColor = "#7ec8ff";
-  ctx.shadowBlur = 8;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(flash.x, flash.y);
-  const segs = 5;
+  const segs = 7;
   for (let i = 1; i < segs; i++) {
     const t = i / segs;
-    const jitter = (i % 2 === 0 ? 1 : -1) * (7 + (i % 3) * 2);
-    ctx.lineTo(flash.x + (flash.x2 - flash.x) * t + jitter, flash.y + (flash.y2 - flash.y) * t - jitter * 0.4);
+    const jitter = (i % 2 === 0 ? 1 : -1) * (11 + (i % 3) * 3);
+    ctx.lineTo(flash.x + dx * t + nx * jitter, flash.y + dy * t + ny * jitter);
   }
   ctx.lineTo(flash.x2, flash.y2);
+  ctx.shadowColor = "#7af0ff";
+  ctx.shadowBlur = 22;
+  ctx.strokeStyle = "#4ad4ff";
+  ctx.lineWidth = 11;
   ctx.stroke();
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#f4feff";
+  ctx.beginPath();
+  ctx.arc(flash.x2, flash.y2, 7, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 

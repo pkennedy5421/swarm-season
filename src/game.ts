@@ -136,6 +136,9 @@ export interface ZapFlash {
   x2: number;
   y2: number;
   life: number;
+  /** 0 means the Zap Pole; otherwise the bug the arc leaves from. */
+  fromId: number;
+  toId: number;
 }
 
 export interface GameState {
@@ -272,6 +275,8 @@ export const ZAP_POLE = { x: 60, y: 580 };
 export const ZAP_POLE_RANGE = 148;
 export const ZAP_POLE_DAMAGE = 4;
 export const ZAP_POLE_JUMPS = 2;
+/** Seconds a Zap Pole lightning arc stays on screen. */
+export const ZAP_FLASH_LIFE = 0.5;
 export const LOB_POT = { x: 340, y: 520 };
 export const NAIL = { x: 318, y: 600 };
 export const LAMP = { x: 40, y: 640 };
@@ -1293,10 +1298,20 @@ function fireTurrets(state: GameState, dt: number): void {
       if (target) {
         state.zapPoleCd = 0.55;
         const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS);
+        let fromId = 0;
         let fromX = ZAP_POLE.x;
         let fromY = ZAP_POLE.y - 10;
         for (const hop of hops) {
-          state.zapFlashes.push({ x: fromX, y: fromY, x2: hop.x, y2: hop.y, life: 0.18 });
+          state.zapFlashes.push({
+            x: fromX,
+            y: fromY,
+            x2: hop.x,
+            y2: hop.y,
+            life: ZAP_FLASH_LIFE,
+            fromId,
+            toId: hop.id,
+          });
+          fromId = hop.id;
           fromX = hop.x;
           fromY = hop.y;
         }
@@ -1541,14 +1556,14 @@ function bumpSpores(state: GameState, dt: number): void {
   state.sporePatches = state.sporePatches.filter((patch) => patch.life > 0);
 }
 
-function chainHit(state: GameState, start: Bug, damage: number, jumps: number): { x: number; y: number }[] {
+function chainHit(state: GameState, start: Bug, damage: number, jumps: number): { id: number; x: number; y: number }[] {
   let current: Bug | null = start;
   const hit = new Set<number>();
-  const hops: { x: number; y: number }[] = [];
+  const hops: { id: number; x: number; y: number }[] = [];
   for (let i = 0; i <= jumps; i++) {
     if (!current || !current.alive) break;
     hit.add(current.id);
-    hops.push({ x: current.x, y: current.y });
+    hops.push({ id: current.id, x: current.x, y: current.y });
     current.hp -= damage;
     if (current.hp <= 0) killBug(state, current);
     let next: Bug | null = null;
@@ -1568,7 +1583,24 @@ function chainHit(state: GameState, start: Bug, damage: number, jumps: number): 
 }
 
 function bumpZapFlashes(state: GameState, dt: number): void {
-  for (const flash of state.zapFlashes) flash.life -= dt;
+  for (const flash of state.zapFlashes) {
+    flash.life -= dt;
+    if (flash.fromId) {
+      const from = state.bugs.find((bug) => bug.id === flash.fromId && bug.alive);
+      if (from) {
+        flash.x = from.x;
+        flash.y = from.y;
+      }
+    } else {
+      flash.x = ZAP_POLE.x;
+      flash.y = ZAP_POLE.y - 10;
+    }
+    const to = state.bugs.find((bug) => bug.id === flash.toId && bug.alive);
+    if (to) {
+      flash.x2 = to.x;
+      flash.y2 = to.y;
+    }
+  }
   state.zapFlashes = state.zapFlashes.filter((flash) => flash.life > 0);
 }
 

@@ -373,6 +373,34 @@ button.danger {
   right: max(78px, calc(env(safe-area-inset-right, 0px) + 72px));
 }
 
+.pause-btn {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #cbb892;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -1px;
+  background: #24301ccc;
+  color: var(--cream);
+  box-shadow: 0 1px 2px #0006;
+  touch-action: manipulation;
+}
+
+.pause-btn.on {
+  letter-spacing: 0;
+  background: linear-gradient(180deg, #e8bc58 0%, var(--gold) 55%, var(--gold-deep) 100%);
+  color: var(--ink);
+  border-color: var(--wood-deep);
+}
+
+.helper-btn[hidden] { display: none; }
+
 .helper-btn {
   pointer-events: auto;
   min-width: 0;

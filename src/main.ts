@@ -903,14 +903,15 @@ function drawHud(): void {
         })
         .join("")}</div>`
     : "";
-  const helperHud = touch
-    ? `<div class="helper-strip">
-        <button type="button" class="helper-btn" data-helper="bomb">Bomb ${state.bugBombs}</button>
-        <button type="button" class="helper-btn" data-helper="kit">Kit ${state.patchKits}</button>
-        <button type="button" class="helper-btn" data-helper="decoy">Decoy ${state.picnicDecoys}</button>
-      </div>`
-    : "";
-  hud.innerHTML = `<div class="hud-frame${touch ? " has-helpers" : ""}${live ? " has-live" : ""}">
+  const helperButtons = [
+    state.bugBombs > 0 ? `<button type="button" class="helper-btn" data-helper="bomb">Bomb ${state.bugBombs}</button>` : "",
+    state.patchKits > 0 ? `<button type="button" class="helper-btn" data-helper="kit">Kit ${state.patchKits}</button>` : "",
+    state.picnicDecoys > 0 ? `<button type="button" class="helper-btn" data-helper="decoy">Decoy ${state.picnicDecoys}</button>` : "",
+  ]
+    .filter(Boolean)
+    .join("");
+  const helperHud = touch && helperButtons ? `<div class="helper-strip">${helperButtons}</div>` : "";
+  hud.innerHTML = `<div class="hud-frame${touch ? " touch-sides" : ""}${live ? " has-live" : ""}">
     <div class="topbar">
       <div class="pill">${modeLabel(state.mode)} ${waveCapLabel(state)}</div>
       <div class="pill">${state.credits} Credits</div>
@@ -922,10 +923,11 @@ function drawHud(): void {
       <div class="pill">${GUNS[state.gunId].name} · ${bugs} bugs</div>
       ${touch ? "" : `<div class="pill">B ${state.bugBombs} · K ${state.patchKits} · D ${state.picnicDecoys}</div>`}
     </div>
+    ${touch ? gunStrip : ""}
     ${helperHud}
     <div class="play-bottom">
       ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${slotStrip}</div>` : ""}
-      ${gunStrip}
+      ${touch ? "" : gunStrip}
     </div>
   </div>`;
 }

@@ -340,19 +340,30 @@ button:disabled { opacity: 0.45; cursor: default; }
   border-color: var(--wood-deep);
 }
 
-.helper-strip {
+.hud-frame.touch-sides .gun-switcher,
+.hud-frame.touch-sides .helper-strip {
   position: absolute;
-  left: max(6px, env(safe-area-inset-left, 0px));
-  right: max(6px, env(safe-area-inset-right, 0px));
-  bottom: max(198px, calc(env(safe-area-inset-bottom, 0px) + 190px));
+  bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 44px));
   display: flex;
-  justify-content: center;
+  flex-direction: column-reverse;
   gap: 2px;
   pointer-events: auto;
+  max-height: calc(100% - 160px);
 }
 
-.hud-frame.has-live .helper-strip {
-  bottom: max(268px, calc(env(safe-area-inset-bottom, 0px) + 260px));
+.hud-frame.touch-sides .gun-switcher {
+  left: max(6px, env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+}
+
+.hud-frame.touch-sides .helper-strip {
+  right: max(6px, env(safe-area-inset-right, 0px));
+  align-items: flex-end;
+}
+
+.hud-frame.touch-sides .play-bottom {
+  left: max(78px, calc(env(safe-area-inset-left, 0px) + 72px));
+  right: max(78px, calc(env(safe-area-inset-right, 0px) + 72px));
 }
 
 .helper-btn {

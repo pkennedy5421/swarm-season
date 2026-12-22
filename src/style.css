@@ -252,11 +252,49 @@ button:disabled { opacity: 0.45; cursor: default; }
   box-shadow: 0 2px 6px #0003;
 }
 
-.live-yard-hud {
+.play-bottom {
   position: absolute;
   left: max(8px, env(safe-area-inset-left, 0px));
   right: max(8px, env(safe-area-inset-right, 0px));
-  bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 28px));
+  /* Lift past the iPhone home indicator and Safari's bottom chrome. */
+  bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 44px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.gun-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.gun-btn {
+  pointer-events: auto;
+  min-width: 62px;
+  min-height: 44px;
+  border: 1px solid #cbb892;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #24301ccc;
+  color: var(--cream);
+  cursor: pointer;
+  box-shadow: 0 1px 2px #0006;
+  touch-action: manipulation;
+}
+
+.gun-btn.on {
+  background: linear-gradient(180deg, #e8bc58 0%, var(--gold) 55%, var(--gold-deep) 100%);
+  color: var(--ink);
+  border-color: var(--wood-deep);
+}
+
+.live-yard-hud {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -292,6 +330,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: var(--cream);
   cursor: pointer;
   box-shadow: 0 1px 2px #0006;
+  touch-action: manipulation;
 }
 
 .live-chip.on {

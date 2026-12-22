@@ -9,12 +9,12 @@ npm install
 npm run dev
 ```
 
-Open the local URL. On a computer, the gun follows the mouse and fires by itself. On a phone, hold and drag to aim; the gun fires only while you are touching. Space pauses. Keys 1 to 9 switch owned guns. Press B for a Bug Bomb, P for a Patch Kit, O for a Picnic Decoy. Zap Pole still zaps nearby bugs on its own, with a lightning arc from the pole.
+Open the local URL. On a computer, the gun follows the mouse and fires by itself. On a phone, hold and drag to aim; the gun fires only while you are touching. Space pauses. Keys 1 to 9 switch owned guns. During a wave, tap the owned-gun buttons under the house (Pellet, Salt, Nail, Soaker, and so on). Press B for a Bug Bomb, P for a Patch Kit, O for a Picnic Decoy. Zap Pole still zaps nearby bugs on its own, with a lightning arc from the pole.
 
 Kills drop elements. The result card turns them into Credits. Dot's Shed has Offense, Defense, Repairs, and Helpers tabs. House tiers go through Cabin, Cottage, Farmhouse, Brick House, Walled Homestead, Stronghold, and Fortress.
 
 The **Field Guide** unlocks bug pages as you fight them (stamps and family bonuses). **Overnight Catch** pays Credits from your fortifications while you are away (up to 8 hours). A light **Daily** set of three goals refreshes each day.
 
-After wave 50, **Year Two** keeps the house, forts, guns, and Field Guide under remixed threats. **The Long Night** opens after wave 20 for personal bests. **Live Yard** is forced in Year Two and The Long Night (optional from the Cottage in the campaign) so you can swap guns and place or pull owned defenses mid-wave.
+After wave 50, **Year Two** keeps the house, forts, guns, and Field Guide under remixed threats. **The Long Night** opens after wave 20 for personal bests. **Live Yard** is forced in Year Two and The Long Night (optional from the Cottage in the campaign) so you can place or pull owned defenses mid-wave. Owned guns can be switched mid-wave from the buttons under the house even when Live Yard is off.
 
 Progress saves on this device, including a wave in progress.

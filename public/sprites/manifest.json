@@ -1,32 +1,32 @@
 {
   "nibbler": {
-    "w": 270,
-    "h": 222,
+    "w": 310,
+    "h": 260,
     "file": "nibbler.png"
   },
   "dart": {
-    "w": 301,
-    "h": 225,
+    "w": 310,
+    "h": 288,
     "file": "dart.png"
   },
   "pill": {
-    "w": 308,
-    "h": 287,
+    "w": 231,
+    "h": 310,
     "file": "pill.png"
   },
   "flea": {
-    "w": 284,
-    "h": 274,
+    "w": 310,
+    "h": 277,
     "file": "flea.png"
   },
   "gnat": {
-    "w": 271,
-    "h": 225,
+    "w": 310,
+    "h": 245,
     "file": "gnat.png"
   },
   "shield": {
-    "w": 308,
-    "h": 246,
+    "w": 310,
+    "h": 275,
     "file": "shield.png"
   },
   "jumbo": {
@@ -35,8 +35,8 @@
     "file": "jumbo.png"
   },
   "queen": {
-    "w": 302,
-    "h": 263,
+    "w": 310,
+    "h": 293,
     "file": "queen.png"
   },
   "house1": {
@@ -135,8 +135,8 @@
     "file": "house8.png"
   },
   "hauler": {
-    "w": 320,
-    "h": 288,
+    "w": 302,
+    "h": 310,
     "file": "hauler.png"
   },
   "spit": {
@@ -230,8 +230,8 @@
     "file": "cicada.png"
   },
   "roach": {
-    "w": 320,
-    "h": 313,
+    "w": 310,
+    "h": 252,
     "file": "roach.png"
   },
   "egg": {
@@ -320,8 +320,8 @@
     "file": "lantern.png"
   },
   "glowDart": {
-    "w": 320,
-    "h": 276,
+    "w": 307,
+    "h": 310,
     "file": "glowDart.png"
   },
   "glowHornet": {

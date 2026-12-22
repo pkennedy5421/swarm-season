@@ -121,7 +121,6 @@ interface Heading {
   x: number;
   y: number;
   angle: number;
-  flip: boolean;
   t: number;
 }
 
@@ -135,7 +134,7 @@ export function bugHeading(bug: object & { x: number; y: number }): Heading {
   const now = typeof performance !== "undefined" ? performance.now() : Date.now();
   let h = headings.get(bug);
   if (!h) {
-    h = { x: bug.x, y: bug.y, angle: Math.PI / 2, flip: false, t: now };
+    h = { x: bug.x, y: bug.y, angle: Math.PI / 2, t: now };
     headings.set(bug, h);
     return h;
   }
@@ -155,9 +154,5 @@ export function bugHeading(bug: object & { x: number; y: number }): Heading {
     h.y = bug.y;
     h.t = now;
   }
-  // Mirror side-view sprites when heading left, with hysteresis so a straight-down walker never flickers.
-  const c = Math.cos(h.angle);
-  if (c < -0.3) h.flip = true;
-  else if (c > 0.3) h.flip = false;
   return h;
 }

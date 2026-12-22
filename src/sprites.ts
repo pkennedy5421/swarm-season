@@ -50,16 +50,13 @@ function glowOf(key: string, img: HTMLImageElement, destH: number): Silhouette {
   return glow;
 }
 
-/** Side-view sprites painted with the head on the right; the rest face the viewer (head toward the house). */
-const SIDE_VIEW = new Set<BugKind>(["nibbler", "dart", "pill", "flea", "gnat", "shield", "hauler", "queen", "roach", "glowDart"]);
 /** Blobs that read as upright and should not spin. */
 const UPRIGHT = new Set<BugKind>(["egg", "slime", "hive"]);
 
-function bugPose(bug: { kind: BugKind; x: number; y: number }): { rot: number; flip: boolean } {
-  if (UPRIGHT.has(bug.kind)) return { rot: 0, flip: false };
-  const h = bugHeading(bug);
-  if (SIDE_VIEW.has(bug.kind)) return { rot: h.angle, flip: h.flip };
-  return { rot: h.angle - Math.PI / 2, flip: false };
+/** Every bug sprite is painted facing the viewer (head toward the house), so turn it from "down" to its heading. */
+function bugRotation(bug: { kind: BugKind; x: number; y: number }): number {
+  if (UPRIGHT.has(bug.kind)) return 0;
+  return bugHeading(bug).angle - Math.PI / 2;
 }
 
 const BUG_KEYS = [
@@ -264,7 +261,7 @@ export function drawSpriteBug(
   const destH = r * 2.55 * scale;
   const destW = destH * (img.width / Math.max(1, img.height));
 
-  const { rot, flip } = bugPose(bug);
+  const rot = bugRotation(bug);
   const flying = Boolean(def.flying);
   const lift = flying ? r * 0.9 : r * 0.22;
   if (!flying) groundShadow(ctx, bug.x + 1, bug.y + r * 0.25, r * 0.95, r * 0.5, 0.22);
@@ -272,7 +269,6 @@ export function drawSpriteBug(
   ctx.save();
   ctx.translate(bug.x + lift * 0.55, bug.y + lift);
   ctx.rotate(rot);
-  if (flip) ctx.scale(1, -1);
   ctx.globalAlpha *= flying ? 0.26 : 0.42;
   drawPadded(ctx, silhouetteOf(key, img), -destW / 2, -destH / 2, destW, destH);
   ctx.restore();
@@ -280,7 +276,6 @@ export function drawSpriteBug(
   ctx.save();
   ctx.translate(bug.x, bug.y);
   ctx.rotate(rot);
-  if (flip) ctx.scale(1, -1);
   if (def.glow) drawPadded(ctx, glowOf(key, img, destH), -destW / 2, -destH / 2, destW, destH);
   else ctx.drawImage(img, -destW / 2, -destH / 2, destW, destH);
   ctx.restore();

@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 /** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
 export const MAX_WAVE = 50;
 
@@ -172,8 +172,8 @@ export const BUGS: Record<BugKind, BugDef> = {
 
 export type Spawn = { at: number; kind: BugKind; x: number };
 
-// Balance pass (smooth easy→hard ramp): denser mid/late spawns, spaced early dart lines,
-// sawtooth breathers after elites/bosses, timelines closer to design chapter lengths.
+// Early teach (1-4) stays sparse. From wave 5 the yard ramps: wave 6 wood fences
+// leak unless the player upgrades. Later chapters keep denser pressure packs.
 export const WAVES: Spawn[][] = [
   // 1–10 Lawn
   // 1: teach aim — 8 nibblers, cannot lose
@@ -183,48 +183,82 @@ export const WAVES: Spawn[][] = [
   ]),
   // 2: dart lines of 5, spaced so they do not all overlap (was peak ~18)
   merge(dartLine(1, 150, 5), dartLine(16, 240, 5), dartLine(30, 195, 5), wave([[10, "nibbler", 100], [22, "nibbler", 290]])),
-  // 3: mix, still soft
+  // 3: mix, still teachable — a few bugs should reach the fence
   wave([
-    [0.4, "nibbler", 100], [0.4, "nibbler", 290], [2, "dart", 180], [2.5, "dart", 200], [3, "dart", 220],
-    [8, "nibbler", 195], [12, "nibbler", 140], [12.5, "nibbler", 250], [16, "dart", 160], [16.5, "dart", 190],
-    [22, "nibbler", 110], [26, "nibbler", 280], [30, "dart", 195],
+    [0.4, "nibbler", 100], [0.4, "nibbler", 290], [1.6, "dart", 180], [1.9, "dart", 200], [2.2, "dart", 220],
+    [6.5, "nibbler", 195], [9.5, "nibbler", 140], [9.8, "nibbler", 250], [13, "dart", 160], [13.3, "dart", 190],
+    [13.6, "dart", 210], [17, "nibbler", 110], [20, "nibbler", 280], [23, "dart", 195], [26.5, "nibbler", 200],
   ]),
-  // 4: Pill Roller intro
+  // 4: Pill Roller intro, still teachable
   wave([
-    [0.6, "pill", 195], [5, "nibbler", 110], [5.5, "nibbler", 280], [10, "pill", 140],
-    [14, "dart", 200], [14.5, "dart", 220], [18, "nibbler", 195], [24, "nibbler", 90], [28, "pill", 250], [32, "dart", 180],
+    [0.6, "pill", 195], [4, "nibbler", 110], [4.3, "nibbler", 280], [8, "pill", 140],
+    [11, "dart", 200], [11.3, "dart", 220], [14.5, "nibbler", 195], [18, "nibbler", 90],
+    [21, "pill", 250], [24, "dart", 180], [27, "nibbler", 160], [30, "pill", 200],
   ]),
-  // 5: Jumbo elite
+  // 5: Jumbo elite — support bugs start chewing while the jumbo soaks shots
   merge(
-    wave([[0.8, "jumbo", 195], [8, "nibbler", 90], [8.5, "nibbler", 300], [18, "nibbler", 150], [22, "nibbler", 240]]),
-    dartLine(12, 180, 4),
-    dartLine(28, 210, 4),
+    wave([
+      [0.6, "jumbo", 195], [3.4, "nibbler", 90], [3.7, "nibbler", 300], [6.6, "nibbler", 150],
+      [6.9, "nibbler", 240], [10.4, "nibbler", 110], [10.7, "nibbler", 280], [14.2, "nibbler", 195],
+      [17.6, "nibbler", 130], [17.9, "nibbler", 260], [21.4, "nibbler", 100], [21.7, "nibbler", 290],
+    ]),
+    dartLine(5, 180, 5),
+    dartLine(9.6, 210, 5),
+    dartLine(14.8, 160, 5),
+    dartLine(20.2, 230, 5),
+    dartLine(24.6, 190, 4),
   ),
-  // 6: breather — Pogo Flea intro, light
-  wave([
-    [0.5, "flea", 120], [1.2, "flea", 260], [6, "nibbler", 195], [10, "flea", 195],
-    [16, "dart", 160], [16.4, "dart", 190], [22, "flea", 80], [23, "flea", 310], [30, "nibbler", 200],
-  ]),
-  // 7: Gnat Cloud intro + mix
-  wave([
-    [0.5, "gnat", 195], [5, "nibbler", 130], [5.5, "nibbler", 260], [10, "gnat", 110],
-    [14, "flea", 280], [18, "gnat", 240], [22, "dart", 170], [22.4, "dart", 200],
-    [28, "nibbler", 100], [32, "flea", 300], [36, "gnat", 180], [40, "nibbler", 220],
-  ]),
+  // 6: fence check — fleas hop, walkers chew a basic wood fence through
+  merge(
+    wave([
+      [0.3, "flea", 110], [0.6, "flea", 270], [1.6, "nibbler", 150], [1.9, "nibbler", 240],
+      [3.6, "flea", 195], [4.8, "nibbler", 90], [5.1, "nibbler", 300], [6.6, "flea", 80],
+      [6.9, "flea", 310], [8.4, "nibbler", 170], [8.7, "nibbler", 220], [10.2, "flea", 130],
+      [11.6, "nibbler", 100], [11.9, "nibbler", 290], [13.4, "flea", 200], [14.8, "nibbler", 160],
+      [15.1, "nibbler", 250], [16.6, "flea", 90], [16.9, "flea", 300], [18.4, "nibbler", 195],
+      [19.8, "nibbler", 120], [20.1, "nibbler", 270], [21.6, "flea", 180], [23, "nibbler", 210],
+      [24.4, "nibbler", 140], [24.7, "nibbler", 260], [26.2, "flea", 200],
+      [27.6, "nibbler", 110], [27.9, "nibbler", 280], [29.4, "flea", 160],
+      [31, "nibbler", 190],
+    ]),
+    dartLine(5.8, 160, 5),
+    dartLine(12.2, 220, 5),
+    dartLine(18.8, 140, 5),
+    dartLine(25.4, 250, 5),
+    dartLine(30.6, 180, 4),
+  ),
+  // 7: Gnat Cloud intro — fliers plus walkers that keep chewing
+  merge(
+    wave([
+      [0.4, "gnat", 195], [2.6, "nibbler", 120], [2.9, "nibbler", 270], [5.4, "gnat", 110],
+      [7.2, "flea", 280], [8.8, "nibbler", 90], [9.1, "nibbler", 300], [11.2, "gnat", 240],
+      [13.4, "flea", 150], [15.2, "nibbler", 180], [17.4, "gnat", 200], [19.2, "flea", 90],
+      [21.2, "nibbler", 250], [23.4, "gnat", 140], [25.4, "nibbler", 100], [27.2, "flea", 310],
+      [29.2, "nibbler", 220], [31.2, "gnat", 180], [33.2, "gnat", 90], [35.2, "nibbler", 260],
+    ]),
+    dartLine(6.4, 170, 5),
+    dartLine(14.2, 230, 5),
+    dartLine(22.4, 150, 5),
+    dartLine(30.4, 210, 5),
+  ),
   // 8: Shield Beetle intro
-  wave([
-    [0.6, "shield", 195], [6, "shield", 120], [10, "nibbler", 270], [14, "gnat", 180],
-    [18, "shield", 250], [22, "flea", 150], [26, "dart", 210], [30, "nibbler", 100],
-    [34, "gnat", 280], [38, "shield", 160], [42, "dart", 200],
-  ]),
+  merge(
+    wave([
+      [0.6, "shield", 195], [6, "shield", 120], [10, "nibbler", 270], [14, "gnat", 180],
+      [18, "shield", 250], [22, "flea", 150], [26, "dart", 210], [30, "nibbler", 100],
+      [34, "gnat", 280], [38, "shield", 160], [42, "dart", 200],
+    ]),
+    dartLine(8, 170, 4),
+    dartLine(28, 220, 4),
+  ),
   // 9: Hauler Ant intro, denser lawn close
   merge(
     wave([
       [0.5, "hauler", 195], [8, "hauler", 110], [14, "shield", 270], [20, "gnat", 200],
       [26, "flea", 90], [32, "nibbler", 300], [38, "hauler", 160], [44, "shield", 240],
     ]),
-    dartLine(4, 150, 4),
-    dartLine(24, 210, 4),
+    dartLine(4, 150, 5),
+    dartLine(24, 210, 5),
     dartLine(40, 180, 4),
   ),
   // 10: Queen Crumb boss
@@ -557,31 +591,39 @@ function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spa
 
 /** Extra staggered fodder so mid/late waves approach design concurrent targets. Breathers stay light. */
 function withPressure(plan: Spawn[], waveNumber: number): Spawn[] {
-  const breathers = new Set([6, 11, 16, 21, 26, 31, 36, 41, 46]);
-  if (waveNumber <= 5 || breathers.has(waveNumber)) return plan;
+  const breathers = new Set([11, 16, 21, 26, 31, 36, 41, 46]);
+  if (waveNumber <= 4 || breathers.has(waveNumber)) return plan;
 
   let packSize = 2;
-  let every = 14;
+  let every = 12;
   let fodder: BugKind[] = ["nibbler", "dart"];
   if (waveNumber >= 42) {
-    packSize = 4;
-    every = 10;
+    packSize = 5;
+    every = 9;
     fodder = ["glowDart", "nibbler", "spore", "dart"];
   } else if (waveNumber >= 32) {
     packSize = 4;
-    every = 11;
+    every = 10;
     fodder = ["nibbler", "dart", "hornet", "slime"];
   } else if (waveNumber >= 22) {
-    packSize = 3;
-    every = 12;
+    packSize = 4;
+    every = 11;
     fodder = ["nibbler", "dart", "flea"];
   } else if (waveNumber >= 12) {
     packSize = 3;
     every = 12;
     fodder = ["nibbler", "dart"];
-  } else if (waveNumber >= 7) {
+  } else if (waveNumber >= 8) {
     packSize = 2;
-    every = 13;
+    every = 12;
+    fodder = ["nibbler", "dart"];
+  } else if (waveNumber >= 7) {
+    packSize = 3;
+    every = 11;
+    fodder = ["nibbler", "dart"];
+  } else if (waveNumber >= 5) {
+    packSize = 2;
+    every = 10;
     fodder = ["nibbler", "dart"];
   }
 
@@ -672,9 +714,9 @@ export function gunStats(gun: GunId, level: number): { damage: number; interval:
 }
 
 export function fenceMaxFor(material: FenceMaterial, base: number): number {
-  if (material === "plank") return Math.round(base * 1.45);
-  if (material === "stone") return Math.round(base * 2.1);
-  if (material === "steel") return Math.round(base * 2.8);
-  if (material === "glowglass") return Math.round(base * 3.4);
+  if (material === "plank") return Math.round(base * 1.9);
+  if (material === "stone") return Math.round(base * 2.4);
+  if (material === "steel") return Math.round(base * 3.0);
+  if (material === "glowglass") return Math.round(base * 3.6);
   return base;
 }

@@ -37,7 +37,7 @@ if (state.dailyGoals.length !== 3) {
 
 const raw = JSON.parse(JSON.stringify({ ...state, version: 6, guide: undefined, dailyGoals: undefined, lastActiveAt: undefined }));
 const migrated = migrateSave(raw);
-if (!migrated.guide.nibbler || migrated.version !== 9) {
+if (!migrated.guide.nibbler || migrated.version !== 10) {
   console.error("migrate failed", migrated.version, migrated.guide?.nibbler);
   process.exit(1);
 }

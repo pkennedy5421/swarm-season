@@ -98,7 +98,7 @@ export function waveCapLabel(state: { mode: PlayMode; wave: number; longNightWav
   return `${state.wave}/${CAMPAIGN_MAX}`;
 }
 
-/** Hp multiplier for remixed / endless pressure. Campaign stays 1. */
+/** Hp multiplier. Campaign stays 1 through the teach waves, then ramps. */
 export function threatScale(state: { mode: PlayMode; wave: number; longNightWave: number }): number {
   if (state.mode === "longNight") {
     return 1.15 + Math.min(1.6, (state.longNightWave - 1) * 0.04);
@@ -107,7 +107,8 @@ export function threatScale(state: { mode: PlayMode; wave: number; longNightWave
     const yearIndex = state.wave - CAMPAIGN_MAX; // 1..50 for waves 51..100
     return 1.18 + Math.min(0.55, yearIndex * 0.008);
   }
-  return 1;
+  if (state.wave <= 4) return 1;
+  return 1 + Math.min(0.22, (state.wave - 4) * 0.028);
 }
 
 export function getWavePlan(state: {

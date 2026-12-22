@@ -339,3 +339,46 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: var(--ink);
   border-color: var(--wood-deep);
 }
+
+.hud-frame.touch-sides .gun-switcher,
+.hud-frame.touch-sides .helper-strip {
+  position: absolute;
+  bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 44px));
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  pointer-events: auto;
+  max-height: calc(100% - 160px);
+}
+
+.hud-frame.touch-sides .gun-switcher {
+  left: max(6px, env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+}
+
+.hud-frame.touch-sides .helper-strip {
+  right: max(6px, env(safe-area-inset-right, 0px));
+  align-items: flex-end;
+}
+
+.hud-frame.touch-sides .play-bottom {
+  left: max(78px, calc(env(safe-area-inset-left, 0px) + 72px));
+  right: max(78px, calc(env(safe-area-inset-right, 0px) + 72px));
+}
+
+.helper-btn {
+  pointer-events: auto;
+  min-width: 0;
+  min-height: 28px;
+  border: 1px solid #cbb892;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  background: #24301ccc;
+  color: var(--cream);
+  cursor: pointer;
+  box-shadow: 0 1px 2px #0006;
+  touch-action: manipulation;
+}

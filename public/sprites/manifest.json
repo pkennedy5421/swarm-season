@@ -138,5 +138,210 @@
     "w": 460,
     "h": 459,
     "file": "house8.png"
+  },
+  "hauler": {
+    "w": 320,
+    "h": 288,
+    "file": "hauler.png"
+  },
+  "spit": {
+    "w": 320,
+    "h": 284,
+    "file": "spit.png"
+  },
+  "stink": {
+    "w": 320,
+    "h": 269,
+    "file": "stink.png"
+  },
+  "hornet": {
+    "w": 320,
+    "h": 318,
+    "file": "hornet.png"
+  },
+  "rammer": {
+    "w": 312,
+    "h": 320,
+    "file": "rammer.png"
+  },
+  "twins": {
+    "w": 320,
+    "h": 308,
+    "file": "twins.png"
+  },
+  "sipper": {
+    "w": 305,
+    "h": 320,
+    "file": "sipper.png"
+  },
+  "pop": {
+    "w": 320,
+    "h": 295,
+    "file": "pop.png"
+  },
+  "tunneler": {
+    "w": 311,
+    "h": 320,
+    "file": "tunneler.png"
+  },
+  "pack": {
+    "w": 320,
+    "h": 307,
+    "file": "pack.png"
+  },
+  "spiderling": {
+    "w": 320,
+    "h": 276,
+    "file": "spiderling.png"
+  },
+  "pinch": {
+    "w": 320,
+    "h": 313,
+    "file": "pinch.png"
+  },
+  "jumper": {
+    "w": 320,
+    "h": 305,
+    "file": "jumper.png"
+  },
+  "termite": {
+    "w": 320,
+    "h": 308,
+    "file": "termite.png"
+  },
+  "moth": {
+    "w": 320,
+    "h": 294,
+    "file": "moth.png"
+  },
+  "netter": {
+    "w": 320,
+    "h": 282,
+    "file": "netter.png"
+  },
+  "boots": {
+    "w": 320,
+    "h": 308,
+    "file": "boots.png"
+  },
+  "chirp": {
+    "w": 320,
+    "h": 287,
+    "file": "chirp.png"
+  },
+  "cicada": {
+    "w": 233,
+    "h": 320,
+    "file": "cicada.png"
+  },
+  "roach": {
+    "w": 320,
+    "h": 313,
+    "file": "roach.png"
+  },
+  "egg": {
+    "w": 283,
+    "h": 320,
+    "file": "egg.png"
+  },
+  "airlift": {
+    "w": 320,
+    "h": 277,
+    "file": "airlift.png"
+  },
+  "granny": {
+    "w": 320,
+    "h": 269,
+    "file": "granny.png"
+  },
+  "rhino": {
+    "w": 319,
+    "h": 320,
+    "file": "rhino.png"
+  },
+  "slime": {
+    "w": 309,
+    "h": 320,
+    "file": "slime.png"
+  },
+  "nurse": {
+    "w": 320,
+    "h": 293,
+    "file": "nurse.png"
+  },
+  "shard": {
+    "w": 320,
+    "h": 301,
+    "file": "shard.png"
+  },
+  "hive": {
+    "w": 276,
+    "h": 320,
+    "file": "hive.png"
+  },
+  "worm": {
+    "w": 303,
+    "h": 320,
+    "file": "worm.png"
+  },
+  "phase": {
+    "w": 320,
+    "h": 301,
+    "file": "phase.png"
+  },
+  "crystal": {
+    "w": 320,
+    "h": 320,
+    "file": "crystal.png"
+  },
+  "pouncer": {
+    "w": 320,
+    "h": 289,
+    "file": "pouncer.png"
+  },
+  "rumble": {
+    "w": 320,
+    "h": 290,
+    "file": "rumble.png"
+  },
+  "magnet": {
+    "w": 320,
+    "h": 309,
+    "file": "magnet.png"
+  },
+  "spore": {
+    "w": 318,
+    "h": 320,
+    "file": "spore.png"
+  },
+  "prism": {
+    "w": 320,
+    "h": 315,
+    "file": "prism.png"
+  },
+  "lantern": {
+    "w": 320,
+    "h": 288,
+    "file": "lantern.png"
+  },
+  "glowDart": {
+    "w": 320,
+    "h": 276,
+    "file": "glowDart.png"
+  },
+  "glowHornet": {
+    "w": 320,
+    "h": 301,
+    "file": "glowHornet.png"
+  },
+  "glowShield": {
+    "w": 320,
+    "h": 311,
+    "file": "glowShield.png"
+  },
+  "glowRammer": {
+    "w": 320,
+    "h": 281,
+    "file": "glowRammer.png"
   }
 }

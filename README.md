@@ -1,6 +1,6 @@
 # Swarm Season prototype
 
-Waves 1 to 50 (Lawn, Creek, Orchard, Quarry Road, and The Crater), then Year Two (51–100 remixed glow pressure) and The Long Night (endless, unlocks after wave 20). Hand-painted PNG sprites for early bug families, house tiers, fences/forts, and Shed/HUD accents, with procedural paint as fallback for later bugs.
+Waves 1 to 50 (Lawn, Creek, Orchard, Quarry Road, and The Crater), then Year Two (51–100 remixed glow pressure) and The Long Night (endless, unlocks after wave 20). Hand-painted PNG sprites for every bug family (including glow variants and bosses), house tiers, fences/forts, and Shed/HUD accents, with procedural paint as fallback if a sprite fails to load.
 
 ## Play
 

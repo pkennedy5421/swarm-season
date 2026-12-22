@@ -25,8 +25,49 @@ const BUG_KEYS = [
   "flea",
   "gnat",
   "shield",
+  "hauler",
   "jumbo",
   "queen",
+  "spit",
+  "stink",
+  "hornet",
+  "rammer",
+  "twins",
+  "sipper",
+  "pop",
+  "tunneler",
+  "pack",
+  "spiderling",
+  "pinch",
+  "jumper",
+  "termite",
+  "moth",
+  "netter",
+  "boots",
+  "chirp",
+  "cicada",
+  "roach",
+  "egg",
+  "airlift",
+  "granny",
+  "rhino",
+  "slime",
+  "nurse",
+  "shard",
+  "hive",
+  "worm",
+  "phase",
+  "crystal",
+  "pouncer",
+  "rumble",
+  "magnet",
+  "spore",
+  "prism",
+  "lantern",
+  "glowDart",
+  "glowHornet",
+  "glowShield",
+  "glowRammer",
 ] as const;
 
 const HOUSE_KEYS = [
@@ -61,24 +102,57 @@ const images: Partial<Record<SpriteKey, HTMLImageElement>> = {};
 let loaded = false;
 let loadPromise: Promise<boolean> | null = null;
 
-/** Map bug kinds to sprite keys. Glow / family cousins reuse early art. */
-const BUG_SPRITE: Partial<Record<BugKind, SpriteKey>> = {
+/** Each bug kind has its own hand-painted sprite. */
+const BUG_SPRITE: Record<BugKind, SpriteKey> = {
   nibbler: "nibbler",
   dart: "dart",
   pill: "pill",
   flea: "flea",
   gnat: "gnat",
   shield: "shield",
+  hauler: "hauler",
   jumbo: "jumbo",
   queen: "queen",
-  glowDart: "dart",
-  glowShield: "shield",
-  hauler: "dart",
-  spit: "nibbler",
-  stink: "nibbler",
-  pop: "shield",
-  termite: "dart",
-  nurse: "dart",
+  spit: "spit",
+  stink: "stink",
+  hornet: "hornet",
+  rammer: "rammer",
+  twins: "twins",
+  sipper: "sipper",
+  pop: "pop",
+  tunneler: "tunneler",
+  pack: "pack",
+  spiderling: "spiderling",
+  pinch: "pinch",
+  jumper: "jumper",
+  termite: "termite",
+  moth: "moth",
+  netter: "netter",
+  boots: "boots",
+  chirp: "chirp",
+  cicada: "cicada",
+  roach: "roach",
+  egg: "egg",
+  airlift: "airlift",
+  granny: "granny",
+  rhino: "rhino",
+  slime: "slime",
+  nurse: "nurse",
+  shard: "shard",
+  hive: "hive",
+  worm: "worm",
+  phase: "phase",
+  crystal: "crystal",
+  pouncer: "pouncer",
+  rumble: "rumble",
+  magnet: "magnet",
+  spore: "spore",
+  prism: "prism",
+  lantern: "lantern",
+  glowDart: "glowDart",
+  glowHornet: "glowHornet",
+  glowShield: "glowShield",
+  glowRammer: "glowRammer",
 };
 
 function loadOne(key: SpriteKey): Promise<void> {
@@ -191,6 +265,16 @@ export function drawSpriteBug(
     ctx.beginPath();
     ctx.arc(bug.x, bug.y, 36, 0, Math.PI * 2);
     ctx.fill();
+  }
+  if (bug.kind === "magnet") {
+    ctx.strokeStyle = "#6ad0e888";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(bug.x, bug.y, r + 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (bug.kind === "lantern" && (bug.lanternStage ?? 3) < 3) {
+    barFn(bug.x - r, bug.y - r - 16, r * 2, (bug.wingHp ?? 0) / 120, "#c8e090");
   }
   if ((bug.buryTimer ?? 0) > 0) {
     ctx.fillStyle = "#5a4a2888";

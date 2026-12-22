@@ -130,6 +130,14 @@ export interface SporePatch {
   spawns: number;
 }
 
+export interface ZapFlash {
+  x: number;
+  y: number;
+  x2: number;
+  y2: number;
+  life: number;
+}
+
 export interface GameState {
   version: number;
   phase: Phase;
@@ -216,6 +224,7 @@ export interface GameState {
   shots: Shot[];
   drops: Drop[];
   clouds: Cloud[];
+  zapFlashes: ZapFlash[];
   spawned: number;
   stars: number[];
   trophies: string[];
@@ -366,6 +375,7 @@ export function newGame(): GameState {
     shots: [],
     drops: [],
     clouds: [],
+    zapFlashes: [],
     spawned: 0,
     stars: [],
     trophies: [],
@@ -402,6 +412,7 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.ownedGuns?.length) merged.ownedGuns = ["pellet"];
   if (!merged.gunId || !(merged.gunId in GUNS)) merged.gunId = "pellet";
   if (!merged.clouds) merged.clouds = [];
+  if (!merged.zapFlashes) merged.zapFlashes = [];
   if (!merged.trophies) merged.trophies = [];
   if (!merged.bridges) merged.bridges = [];
   if (!merged.slimeTrails) merged.slimeTrails = [];
@@ -571,6 +582,7 @@ export function startWave(state: GameState): void {
   state.shots = [];
   state.drops = [];
   state.clouds = [];
+  state.zapFlashes = [];
   state.bridges = [];
   state.slimeTrails = [];
   state.rumbleMarks = [];
@@ -618,15 +630,16 @@ export function convertPending(state: GameState): number {
   return gained;
 }
 
-export function tick(state: GameState, dt: number): void {
+export function tick(state: GameState, dt: number, fireHeldGun = true): void {
   if (state.phase !== "play") return;
   state.time += dt;
   if (state.dustTimer > 0) state.dustTimer -= dt;
   if (state.nailWebbed > 0) state.nailWebbed -= dt;
   spawnDue(state);
   moveBugs(state, dt);
-  fireGun(state, dt);
+  fireGun(state, dt, fireHeldGun);
   fireTurrets(state, dt);
+  bumpZapFlashes(state, dt);
   fireRoof(state, dt);
   moveShots(state, dt);
   bumpDrops(state, dt);
@@ -1050,12 +1063,13 @@ function cloudAt(state: GameState, x: number, y: number): boolean {
   return state.clouds.some((cloud) => cloud.life > 0 && dist(x, y, cloud.x, cloud.y) < 55);
 }
 
-function fireGun(state: GameState, dt: number): void {
+function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
   if (state.gunId === "lance") {
-    fireLance(state, dt);
+    fireLance(state, dt, fireHeldGun);
     return;
   }
   state.fireCd -= dt;
+  if (!fireHeldGun) return;
   if (state.fireCd > 0) return;
   const stats = gunStats(state.gunId, state.gunLevel);
   state.fireCd = stats.interval;
@@ -1097,9 +1111,10 @@ function fireGun(state: GameState, dt: number): void {
   }
 }
 
-function fireLance(state: GameState, dt: number): void {
+function fireLance(state: GameState, dt: number, fireHeldGun: boolean): void {
   const stats = gunStats("lance", state.gunLevel);
   state.fireCd -= dt;
+  if (!fireHeldGun) return;
   if (state.fireCd > 0) return;
   state.fireCd = stats.interval;
   let target = state.bugs.find((bug) => bug.alive && bug.id === state.lanceTargetId) ?? null;
@@ -1273,7 +1288,14 @@ function fireTurrets(state: GameState, dt: number): void {
       const target = nearestBug(state, ZAP_POLE.x, ZAP_POLE.y, true);
       if (target) {
         state.zapPoleCd = 0.55;
-        chainHit(state, target, 9, 2);
+        const hops = chainHit(state, target, 9, 2);
+        let fromX = ZAP_POLE.x;
+        let fromY = ZAP_POLE.y - 10;
+        for (const hop of hops) {
+          state.zapFlashes.push({ x: fromX, y: fromY, x2: hop.x, y2: hop.y, life: 0.18 });
+          fromX = hop.x;
+          fromY = hop.y;
+        }
       } else state.zapPoleCd = 0.2;
     }
   }
@@ -1515,12 +1537,14 @@ function bumpSpores(state: GameState, dt: number): void {
   state.sporePatches = state.sporePatches.filter((patch) => patch.life > 0);
 }
 
-function chainHit(state: GameState, start: Bug, damage: number, jumps: number): void {
+function chainHit(state: GameState, start: Bug, damage: number, jumps: number): { x: number; y: number }[] {
   let current: Bug | null = start;
   const hit = new Set<number>();
+  const hops: { x: number; y: number }[] = [];
   for (let i = 0; i <= jumps; i++) {
     if (!current || !current.alive) break;
     hit.add(current.id);
+    hops.push({ x: current.x, y: current.y });
     current.hp -= damage;
     if (current.hp <= 0) killBug(state, current);
     let next: Bug | null = null;
@@ -1536,6 +1560,12 @@ function chainHit(state: GameState, start: Bug, damage: number, jumps: number): 
     current = next;
     damage *= 0.75;
   }
+  return hops;
+}
+
+function bumpZapFlashes(state: GameState, dt: number): void {
+  for (const flash of state.zapFlashes) flash.life -= dt;
+  state.zapFlashes = state.zapFlashes.filter((flash) => flash.life > 0);
 }
 
 function hitBug(state: GameState, bug: Bug, shot: Shot): boolean {

@@ -64,11 +64,6 @@
     "h": 233,
     "file": "house5.png"
   },
-  "fence": {
-    "w": 233,
-    "h": 126,
-    "file": "fence.png"
-  },
   "turret": {
     "w": 97,
     "h": 195,

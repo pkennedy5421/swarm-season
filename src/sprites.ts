@@ -1,6 +1,7 @@
 /** Hand-painted PNG sprites loaded from /public/sprites. Falls back to paint.ts when missing. */
 
 import { BUGS, H, W, type BugKind } from "./data";
+import { bugHeading, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette } from "./depth";
 
 function softShadow(
   ctx: CanvasRenderingContext2D,
@@ -10,12 +11,55 @@ function softShadow(
   ry: number,
   alpha = 0.28,
 ): void {
-  ctx.save();
-  ctx.fillStyle = `rgba(20, 16, 8, ${alpha})`;
-  ctx.beginPath();
-  ctx.ellipse(x, y + ry * 0.35, rx, ry * 0.55, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  groundShadow(ctx, x, y + ry * 0.35, rx * 1.1, ry * 0.75, alpha * 1.6);
+}
+
+type Silhouette = { canvas: HTMLCanvasElement; pad: number };
+
+const silhouettes = new Map<string, Silhouette>();
+
+function silhouetteOf(key: string, img: HTMLImageElement, maxSide = 96, blur = 3): Silhouette {
+  let sil = silhouettes.get(key);
+  if (!sil) {
+    sil = makeSilhouette(img, img.width, img.height, maxSide, blur);
+    silhouettes.set(key, sil);
+  }
+  return sil;
+}
+
+const glows = new Map<string, Silhouette>();
+
+/** Sprite with its cyan glow baked in, so glow bugs skip per-frame shadowBlur. */
+function glowOf(key: string, img: HTMLImageElement, destH: number): Silhouette {
+  let glow = glows.get(key);
+  if (!glow) {
+    const side = 160;
+    const scale = Math.min(1, side / Math.max(img.width, img.height));
+    const blur = 10 * ((img.height * scale) / Math.max(8, destH));
+    const pad = Math.ceil(blur * 1.6);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(img.width * scale + pad * 2);
+    canvas.height = Math.ceil(img.height * scale + pad * 2);
+    const g = canvas.getContext("2d")!;
+    g.shadowColor = "#6fe0d6aa";
+    g.shadowBlur = blur;
+    g.drawImage(img, pad, pad, img.width * scale, img.height * scale);
+    glow = { canvas, pad };
+    glows.set(key, glow);
+  }
+  return glow;
+}
+
+/** Side-view sprites painted with the head on the right; the rest face the viewer (head toward the house). */
+const SIDE_VIEW = new Set<BugKind>(["nibbler", "dart", "pill", "flea", "gnat", "shield", "hauler", "queen", "roach", "glowDart"]);
+/** Blobs that read as upright and should not spin. */
+const UPRIGHT = new Set<BugKind>(["egg", "slime", "hive"]);
+
+function bugPose(bug: { kind: BugKind; x: number; y: number }): { rot: number; flip: boolean } {
+  if (UPRIGHT.has(bug.kind)) return { rot: 0, flip: false };
+  const h = bugHeading(bug);
+  if (SIDE_VIEW.has(bug.kind)) return { rot: h.angle, flip: h.flip };
+  return { rot: h.angle - Math.PI / 2, flip: false };
 }
 
 const BUG_KEYS = [
@@ -82,7 +126,6 @@ const HOUSE_KEYS = [
 ] as const;
 
 const PROP_KEYS = [
-  "fence",
   "turret",
   "pad",
   "parchment",
@@ -172,7 +215,7 @@ export function loadSprites(): Promise<boolean> {
   if (loadPromise) return loadPromise;
   const keys: SpriteKey[] = [...BUG_KEYS, ...HOUSE_KEYS, ...PROP_KEYS];
   loadPromise = Promise.all(keys.map(loadOne)).then(() => {
-    loaded = BUG_KEYS.every((k) => Boolean(images[k])) && Boolean(images.fence) && Boolean(images.house1);
+    loaded = BUG_KEYS.every((k) => Boolean(images[k])) && Boolean(images.house1);
     return loaded;
   });
   return loadPromise;
@@ -184,17 +227,6 @@ export function spritesReady(): boolean {
 
 export function getSprite(key: SpriteKey): HTMLImageElement | null {
   return images[key] ?? null;
-}
-
-function drawCentered(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  cx: number,
-  cy: number,
-  destW: number,
-  destH: number,
-): void {
-  ctx.drawImage(img, cx - destW / 2, cy - destH / 2, destW, destH);
 }
 
 export function drawSpriteBug(
@@ -232,14 +264,25 @@ export function drawSpriteBug(
   const destH = r * 2.55 * scale;
   const destW = destH * (img.width / Math.max(1, img.height));
 
-  softShadow(ctx, bug.x, bug.y + r * 0.35, destW * 0.42, destH * 0.18, 0.32);
+  const { rot, flip } = bugPose(bug);
+  const flying = Boolean(def.flying);
+  const lift = flying ? r * 0.9 : r * 0.22;
+  if (!flying) groundShadow(ctx, bug.x + 1, bug.y + r * 0.25, r * 0.95, r * 0.5, 0.22);
 
   ctx.save();
-  if (def.glow) {
-    ctx.shadowColor = "#6fe0d6aa";
-    ctx.shadowBlur = 10;
-  }
-  drawCentered(ctx, img, bug.x, bug.y, destW, destH);
+  ctx.translate(bug.x + lift * 0.55, bug.y + lift);
+  ctx.rotate(rot);
+  if (flip) ctx.scale(1, -1);
+  ctx.globalAlpha *= flying ? 0.26 : 0.42;
+  drawPadded(ctx, silhouetteOf(key, img), -destW / 2, -destH / 2, destW, destH);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(bug.x, bug.y);
+  ctx.rotate(rot);
+  if (flip) ctx.scale(1, -1);
+  if (def.glow) drawPadded(ctx, glowOf(key, img, destH), -destW / 2, -destH / 2, destW, destH);
+  else ctx.drawImage(img, -destW / 2, -destH / 2, destW, destH);
   ctx.restore();
 
   if (bug.pebble && bug.pebble > 0) {
@@ -291,6 +334,34 @@ export function drawSpriteBug(
   return true;
 }
 
+const shadedHouses = new Map<string, HTMLCanvasElement>();
+
+/** House sprite with a baked light-from-the-left wash and a darker foundation. */
+function shadedHouse(key: string, img: HTMLImageElement): HTMLCanvasElement {
+  let c = shadedHouses.get(key);
+  if (c) return c;
+  c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  const g = c.getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "source-atop";
+  const side = g.createLinearGradient(0, 0, img.width, 0);
+  side.addColorStop(0, "rgba(255,236,190,0.16)");
+  side.addColorStop(0.42, "rgba(255,236,190,0)");
+  side.addColorStop(0.6, "rgba(20,12,4,0)");
+  side.addColorStop(1, "rgba(20,12,4,0.32)");
+  g.fillStyle = side;
+  g.fillRect(0, 0, img.width, img.height);
+  const foot = g.createLinearGradient(0, img.height * 0.72, 0, img.height);
+  foot.addColorStop(0, "rgba(16,10,4,0)");
+  foot.addColorStop(1, "rgba(16,10,4,0.3)");
+  g.fillStyle = foot;
+  g.fillRect(0, img.height * 0.72, img.width, img.height * 0.28);
+  shadedHouses.set(key, c);
+  return c;
+}
+
 export function drawSpriteHouse(
   ctx: CanvasRenderingContext2D,
   tier: number,
@@ -313,8 +384,9 @@ export function drawSpriteHouse(
   const ground = Math.min(H - 10, 768);
   const y = ground - destH;
 
-  softShadow(ctx, W / 2, ground - 6, destW * 0.45, 14, 0.3);
-  ctx.drawImage(img, x, y, destW, destH);
+  drawCastSilhouette(ctx, silhouetteOf(key, img, 160, 4), x, y, destW, destH, ground - 4, 0.3, 0.06);
+  softShadow(ctx, W / 2, ground - 6, destW * 0.48, 16, 0.34);
+  ctx.drawImage(shadedHouse(key, img), x, y, destW, destH);
   barFn(x + 12, Math.max(8, y - 10), destW - 24, houseHp / houseMax, "#d4654a");
   return true;
 }
@@ -339,14 +411,14 @@ function hash01(n: number): number {
   return x - Math.floor(x);
 }
 
-function drawFenceOverlays(
-  ctx: CanvasRenderingContext2D,
-  y: number,
-  hp: number,
-  max: number,
-  opts: FenceDrawOpts,
-  barFn: FenceBarFn,
-): void {
+function shadeHex(hex: string, amount: number): string {
+  const n = hex.replace("#", "").slice(0, 6);
+  if (n.length !== 6) return hex;
+  const ch = (i: number) => Math.max(0, Math.min(255, Math.round(parseInt(n.slice(i, i + 2), 16) * amount)));
+  return `rgb(${ch(0)},${ch(2)},${ch(4)})`;
+}
+
+function drawFenceOverlays(ctx: CanvasRenderingContext2D, y: number, opts: FenceDrawOpts): void {
   if (opts.tallNet && opts.isMain) {
     ctx.strokeStyle = "#dfe8efaa";
     ctx.lineWidth = 1;
@@ -358,10 +430,16 @@ function drawFenceOverlays(
     }
   }
   if (opts.spikes && opts.isMain) {
-    ctx.fillStyle = "#d0d4d8";
     for (let x = 22; x < opts.width - 10; x += 28) {
+      ctx.fillStyle = "#e8ecf0";
       ctx.beginPath();
       ctx.moveTo(x, y - 20);
+      ctx.lineTo(x + 4, y - 30);
+      ctx.lineTo(x + 4, y - 20);
+      ctx.fill();
+      ctx.fillStyle = "#8a9098";
+      ctx.beginPath();
+      ctx.moveTo(x + 4, y - 20);
       ctx.lineTo(x + 4, y - 30);
       ctx.lineTo(x + 8, y - 20);
       ctx.fill();
@@ -370,8 +448,114 @@ function drawFenceOverlays(
   if (opts.deepFoot && opts.isMain) {
     ctx.fillStyle = "#6a5a40";
     ctx.fillRect(12, y + 4, opts.width - 24, 6);
+    ctx.fillStyle = "#8a7a58";
+    ctx.fillRect(12, y + 4, opts.width - 24, 1.4);
   }
-  barFn(18, y + 16, opts.width - 36, hp / Math.max(1, max), "#e0b15a");
+}
+
+function drawPicketWall(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  hp: number,
+  max: number,
+  width: number,
+  color: string,
+): void {
+  const hurt = fenceHurt(hp, max);
+  const dead = hp <= 0;
+  const base = y + 6;
+  const h = Math.max(18, 34 - hurt * 10);
+  const top = base - h;
+  const left = 8;
+  const right = width - 8;
+  const wood = dead ? "#7a6a58" : color;
+  const light = shadeHex(wood, 1.2);
+  const dark = shadeHex(wood, 0.62);
+
+  for (const ry of [top + h * 0.3, top + h * 0.68]) {
+    ctx.fillStyle = shadeHex(wood, 0.78);
+    ctx.fillRect(left, ry, right - left, 5);
+    ctx.fillStyle = shadeHex(wood, 1.05);
+    ctx.fillRect(left, ry, right - left, 1.4);
+    ctx.fillStyle = shadeHex(wood, 0.45);
+    ctx.fillRect(left, ry + 4, right - left, 1.3);
+  }
+
+  const pw = 8;
+  let i = 0;
+  for (let x = left + 6; x < right - pw - 4; x += 13, i++) {
+    const n = hash01(i * 7.3 + 1);
+    if (hurt > 0.2 && n < (hurt - 0.2) * 0.45) continue;
+    const ph = dead ? h * (0.35 + n * 0.4) : h + (n - 0.5) * 1.6 - (hurt > 0.4 && n > 0.82 ? 7 : 0);
+    const tilt = hurt > 0.3 ? (hash01(i * 3.1) - 0.5) * hurt * 0.14 : 0;
+    ctx.save();
+    ctx.translate(x + pw / 2, base);
+    ctx.rotate(tilt);
+    // Picket's shadow on the rails behind it.
+    ctx.fillStyle = "rgba(24,14,6,0.32)";
+    ctx.fillRect(pw / 2, -ph + 5, 2.4, ph - 5);
+    const body = ctx.createLinearGradient(-pw / 2, 0, pw / 2, 0);
+    body.addColorStop(0, light);
+    body.addColorStop(0.4, wood);
+    body.addColorStop(1, dark);
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(-pw / 2, 0);
+    ctx.lineTo(-pw / 2, -ph + 4.5);
+    ctx.lineTo(0, -ph);
+    ctx.lineTo(pw / 2, -ph + 4.5);
+    ctx.lineTo(pw / 2, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(44,26,12,0.75)";
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,244,214,0.4)";
+    ctx.beginPath();
+    ctx.moveTo(-pw / 2 + 0.6, -ph + 4.5);
+    ctx.lineTo(0, -ph + 0.6);
+    ctx.lineTo(0, -ph + 4.5);
+    ctx.fill();
+    ctx.fillStyle = "rgba(24,14,6,0.28)";
+    ctx.beginPath();
+    ctx.moveTo(0, -ph + 0.6);
+    ctx.lineTo(pw / 2 - 0.6, -ph + 4.5);
+    ctx.lineTo(0, -ph + 4.5);
+    ctx.fill();
+    ctx.fillStyle = "rgba(44,26,12,0.22)";
+    ctx.fillRect(-1.5 + n * 3, -ph + 7, 0.8, ph - 10);
+    ctx.fillStyle = "rgba(30,20,10,0.6)";
+    ctx.fillRect(-0.7, -h * 0.68 + 1.6, 1.4, 1.4);
+    ctx.fillRect(-0.7, -h * 0.3 + 1.6, 1.4, 1.4);
+    if (dead || (hurt > 0.5 && n > 0.6)) {
+      ctx.strokeStyle = "rgba(30,18,8,0.7)";
+      ctx.beginPath();
+      ctx.moveTo(-pw / 2 + 1, -ph * 0.6);
+      ctx.lineTo(1, -ph * 0.45);
+      ctx.lineTo(-1, -ph * 0.3);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const spans = Math.max(1, Math.round((right - left - 10) / 74));
+  for (let k = 0; k <= spans; k++) {
+    const x = left + ((right - left - 10) * k) / spans;
+    const pt = top - 3;
+    const post = ctx.createLinearGradient(x, 0, x + 10, 0);
+    post.addColorStop(0, shadeHex(wood, 1.05));
+    post.addColorStop(0.45, shadeHex(wood, 0.82));
+    post.addColorStop(1, shadeHex(wood, 0.48));
+    ctx.fillStyle = post;
+    ctx.fillRect(x, pt, 10, base - pt + 1);
+    ctx.fillStyle = shadeHex(wood, 1.3);
+    ctx.fillRect(x - 1, pt - 2, 12, 2.4);
+    ctx.fillStyle = shadeHex(wood, 0.5);
+    ctx.fillRect(x - 1, pt + 0.4, 12, 1);
+    ctx.strokeStyle = "rgba(44,26,12,0.8)";
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(x, pt, 10, base - pt + 1);
+  }
 }
 
 function drawPlankWall(
@@ -396,6 +580,8 @@ function drawPlankWall(
     ctx.fillRect(x, top - 2, 8, wallH + 5);
     ctx.fillStyle = dead ? "#5a4830" : "#8a6236";
     ctx.fillRect(x + 1.5, top - 1, 2.4, wallH + 3);
+    ctx.fillStyle = "rgba(24,14,6,0.4)";
+    ctx.fillRect(x + 5.6, top - 2, 2.4, wallH + 5);
   }
 
   const boards = 3;
@@ -512,6 +698,8 @@ function drawSteelWall(
     ctx.fillRect(x, top - 3, 7, wallH + 6);
     ctx.fillStyle = dead ? "#5a6068" : "#9aa4b0";
     ctx.fillRect(x + 1.4, top - 2, 2.2, wallH + 4);
+    ctx.fillStyle = "rgba(10,14,20,0.4)";
+    ctx.fillRect(x + 4.8, top - 3, 2.2, wallH + 6);
     ctx.fillStyle = dead ? "#7a8088" : "#d0d6dc";
     ctx.beginPath();
     ctx.arc(x + 3.5, top + 3, 1.3, 0, Math.PI * 2);
@@ -567,40 +755,62 @@ function drawGlowglassWall(
     ctx.fillRect(x, top - 3, 6.5, wallH + 6);
     ctx.fillStyle = dead ? "#4a5c5a" : "#7ec8c0";
     ctx.fillRect(x + 1.4, top - 2, 1.8, wallH + 4);
+    ctx.fillStyle = "rgba(6,20,22,0.42)";
+    ctx.fillRect(x + 4.4, top - 3, 2.1, wallH + 6);
   }
 
   ctx.fillStyle = dead ? "#2e3c3a" : "#245054";
   ctx.fillRect(left, y + 1, right - left, 5);
 }
 
-/** Draw plank / stone / steel / glowglass as their own shapes, not a tinted picket. */
-export function drawMaterialFence(
-  ctx: CanvasRenderingContext2D,
-  y: number,
-  hp: number,
-  max: number,
-  _color: string,
-  opts: FenceDrawOpts,
-  barFn: FenceBarFn,
-): void {
+/** Fence art spans this far above / below its line y; the cast shadow lands inside FENCE_BELOW. */
+const FENCE_ABOVE = 46;
+const FENCE_BELOW = 30;
+const HURT_STEPS = 20;
+const fenceCache = new Map<string, HTMLCanvasElement>();
+
+function buildFence(hp: number, max: number, color: string, opts: FenceDrawOpts, scale: number): HTMLCanvasElement {
+  const width = opts.width;
+  const height = FENCE_ABOVE + FENCE_BELOW;
+  const y = FENCE_ABOVE;
   const hurt = fenceHurt(hp, max);
-  softShadow(ctx, opts.width / 2, y + 6, opts.width * 0.42, 10, 0.2);
 
-  ctx.save();
-  if (hp <= 0) ctx.globalAlpha = 0.5;
-  else if (hurt > 0.55) ctx.globalAlpha = 0.82;
+  const art = document.createElement("canvas");
+  art.width = Math.ceil(width * scale);
+  art.height = Math.ceil(height * scale);
+  const a = art.getContext("2d")!;
+  a.setTransform(scale, 0, 0, scale, 0, 0);
+  if (hp <= 0) a.globalAlpha = 0.5;
+  else if (hurt > 0.55) a.globalAlpha = 0.82;
+  if (opts.material === "stone") drawStoneWall(a, y, hp, max, width);
+  else if (opts.material === "steel") drawSteelWall(a, y, hp, max, width);
+  else if (opts.material === "glowglass") drawGlowglassWall(a, y, hp, max, width);
+  else if (opts.material === "plank") drawPlankWall(a, y, hp, max, width);
+  else drawPicketWall(a, y, hp, max, width, color);
+  a.globalAlpha = 1;
+  drawFenceOverlays(a, y, opts);
+  // Ambient occlusion where the fence meets the lawn.
+  a.globalCompositeOperation = "source-atop";
+  const ao = a.createLinearGradient(0, y - 10, 0, y + 7);
+  ao.addColorStop(0, "rgba(16,10,4,0)");
+  ao.addColorStop(1, "rgba(16,10,4,0.38)");
+  a.fillStyle = ao;
+  a.fillRect(0, y - 10, width, 17);
 
-  if (opts.material === "stone") drawStoneWall(ctx, y, hp, max, opts.width);
-  else if (opts.material === "steel") drawSteelWall(ctx, y, hp, max, opts.width);
-  else if (opts.material === "glowglass") drawGlowglassWall(ctx, y, hp, max, opts.width);
-  else drawPlankWall(ctx, y, hp, max, opts.width);
-
-  ctx.globalAlpha = 1;
-  drawFenceOverlays(ctx, y, hp, max, opts, barFn);
-  ctx.restore();
+  const out = document.createElement("canvas");
+  out.width = art.width;
+  out.height = art.height;
+  const g = out.getContext("2d")!;
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  groundShadow(g, width / 2, y + 7, width * 0.5, 7, 0.32);
+  const sil = makeSilhouette(art, art.width, art.height, art.width, 2.5 * scale);
+  drawCastSilhouette(g, sil, 0, 0, width, height, y + 6, hp <= 0 ? 0.3 : 0.6, 0.36);
+  g.drawImage(art, 0, 0, width, height);
+  return out;
 }
 
-export function drawSpriteFence(
+/** Every fence material, pre-rendered with its cast shadow and re-rendered only when its damage step changes. */
+export function drawMaterialFence(
   ctx: CanvasRenderingContext2D,
   y: number,
   hp: number,
@@ -608,34 +818,21 @@ export function drawSpriteFence(
   color: string,
   opts: FenceDrawOpts,
   barFn: FenceBarFn,
-): boolean {
-  if (opts.material && opts.material !== "picket") {
-    drawMaterialFence(ctx, y, hp, max, color, opts, barFn);
-    return true;
+): void {
+  const step = hp <= 0 ? -1 : Math.round(fenceHurt(hp, max) * HURT_STEPS);
+  const scale = Math.max(1, Math.min(3, Math.abs(ctx.getTransform().a) || 1));
+  const main = opts.isMain;
+  const key = [opts.material || "picket", opts.width, step, color, main && opts.tallNet, main && opts.spikes, main && opts.deepFoot, scale].join("|");
+  let canvas = fenceCache.get(key);
+  if (!canvas) {
+    const qMax = 1000;
+    const qHp = step < 0 ? 0 : qMax * (1 - step / HURT_STEPS);
+    canvas = buildFence(Math.max(step < 0 ? 0 : 0.001, qHp), qMax, color, opts, scale);
+    if (fenceCache.size >= 24) fenceCache.delete(fenceCache.keys().next().value!);
+    fenceCache.set(key, canvas);
   }
-
-  const img = images.fence;
-  if (!img) return false;
-
-  const hurt = fenceHurt(hp, max);
-  const destH = Math.max(22, 36 - hurt * 10);
-  const destW = destH * (img.width / Math.max(1, img.height));
-  const top = y - destH * 0.72 + hurt * 6;
-
-  softShadow(ctx, opts.width / 2, y + 6, opts.width * 0.42, 10, 0.2);
-
-  ctx.save();
-  if (hp <= 0) ctx.globalAlpha = 0.45;
-
-  for (let x = 8; x < opts.width - 8; x += destW * 0.92) {
-    const w = Math.min(destW, opts.width - 8 - x);
-    ctx.drawImage(img, 0, 0, img.width * (w / destW), img.height, x, top, w, destH);
-  }
-  ctx.globalAlpha = 1;
-
-  drawFenceOverlays(ctx, y, hp, max, opts, barFn);
-  ctx.restore();
-  return true;
+  ctx.drawImage(canvas, 0, y - FENCE_ABOVE, opts.width, FENCE_ABOVE + FENCE_BELOW);
+  barFn(18, y + 16, opts.width - 36, hp / Math.max(1, max), "#e0b15a");
 }
 
 export function drawSpriteTurret(ctx: CanvasRenderingContext2D, x: number, y: number, dead: boolean): boolean {
@@ -643,9 +840,11 @@ export function drawSpriteTurret(ctx: CanvasRenderingContext2D, x: number, y: nu
   if (!img) return false;
   const destH = 46;
   const destW = destH * (img.width / Math.max(1, img.height));
-  softShadow(ctx, x, y + 8, destW * 0.4, 8, 0.28);
+  const top = y - destH + 8;
   ctx.save();
   if (dead) ctx.globalAlpha = 0.45;
+  drawCastSilhouette(ctx, silhouetteOf("turret", img, 96, 2), x - destW / 2, top, destW, destH, y + 7, 0.34);
+  softShadow(ctx, x, y + 6, destW * 0.42, 7, 0.34);
   ctx.drawImage(img, x - destW / 2, y - destH + 8, destW, destH);
   ctx.restore();
   return true;

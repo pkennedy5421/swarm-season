@@ -3,13 +3,8 @@
  */
 
 import { BUGS, H, W, type BugKind } from "./data";
-import {
-  drawMaterialFence,
-  drawSpriteBug,
-  drawSpriteFence,
-  drawSpriteHouse,
-  spritesReady,
-} from "./sprites";
+import { bugHeading, groundShadow } from "./depth";
+import { drawMaterialFence, drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
 
 export interface PaintKit {
   grass: HTMLCanvasElement;
@@ -174,19 +169,7 @@ export function yardTextureForWave(wave: number): HTMLCanvasElement {
 }
 
 export function softShadow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, alpha = 0.48): void {
-  ctx.save();
-  ctx.fillStyle = `rgba(12,10,6,${alpha * 0.55})`;
-  ctx.beginPath();
-  ctx.ellipse(x + 1, y + ry * 0.7, rx * 1.2, ry * 0.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  const shade = ctx.createRadialGradient(x, y + ry * 0.4, 1, x, y + ry * 0.55, Math.max(rx, ry) * 1.1);
-  shade.addColorStop(0, `rgba(18,14,8,${alpha})`);
-  shade.addColorStop(1, "rgba(18,14,8,0)");
-  ctx.fillStyle = shade;
-  ctx.beginPath();
-  ctx.ellipse(x, y + ry * 0.6, rx * 1.25, ry * 0.58, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  groundShadow(ctx, x + 1, y + ry * 0.65, rx * 1.3, ry * 0.7, alpha * 1.25);
 }
 
 export function paintedBody(
@@ -369,6 +352,14 @@ export function drawPaintedBug(
 
   softShadow(ctx, bug.x, bug.y, r * (bug.curled ? 0.9 : 1.15), r * 0.75, 0.3);
 
+  // Painted ants lead with the head at the top of the body; the other families face the viewer.
+  const heading = bugHeading(bug).angle - Math.PI / 2;
+  const rot = bug.kind === "slime" || bug.kind === "hive" ? 0 : family === "ant" ? heading + Math.PI : heading;
+  ctx.save();
+  ctx.translate(bug.x, bug.y);
+  ctx.rotate(rot);
+  ctx.translate(-bug.x, -bug.y);
+
   if (family === "ant") {
     // Three segments
     paintedBody(ctx, bug.x, bug.y + r * 0.35, r * 0.7, r * 0.55, def.color, def.accent);
@@ -496,6 +487,7 @@ export function drawPaintedBug(
   }
 
   cyanCrack(ctx, bug.x, bug.y - r * 0.1, r, bug.kind.length * 17 + Math.floor(bug.x));
+  ctx.restore();
 
   // Kind-specific overlays kept from gameplay readability
   if ((bug.pebble ?? 0) > 0) {
@@ -742,70 +734,7 @@ export function drawPaintedFence(
   },
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
-  if (opts.material && opts.material !== "picket") {
-    drawMaterialFence(ctx, y, hp, max, color, opts, barFn);
-    return;
-  }
-  if (spritesReady() && drawSpriteFence(ctx, y, hp, max, color, opts, barFn)) return;
-
-  const hurt = 1 - hp / max;
-  const wood = getPaintKit().wood;
-  softShadow(ctx, opts.width / 2, y + 6, opts.width * 0.42, 10, 0.2);
-
-  for (let x = 14; x < opts.width - 8; x += 26) {
-    const h = 32 - hurt * 8;
-    const top = y - 20 + hurt * 8;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, top, 9, h);
-    ctx.clip();
-    ctx.globalAlpha = 0.85;
-    ctx.drawImage(wood, x, top, 9, h);
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = hp <= 0 ? "#6a5644" : color;
-    ctx.fillRect(x, top, 9, h);
-    ctx.restore();
-
-    // Picket tip
-    ctx.fillStyle = hp <= 0 ? "#564636" : opts.material === "stone" ? "#5a5e66" : "#8a6a40";
-    ctx.beginPath();
-    ctx.moveTo(x, top);
-    ctx.lineTo(x + 4.5, top - 6);
-    ctx.lineTo(x + 9, top);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  ctx.fillStyle = hp <= 0 ? "#6a5644" : color;
-  ctx.globalAlpha = 0.85;
-  ctx.fillRect(10, y - 8, opts.width - 20, 7);
-  ctx.globalAlpha = 1;
-
-  if (opts.tallNet && opts.isMain) {
-    ctx.strokeStyle = "#dfe8efaa";
-    ctx.lineWidth = 1;
-    for (let x = 20; x < opts.width - 10; x += 16) {
-      ctx.beginPath();
-      ctx.moveTo(x, y - 34);
-      ctx.lineTo(x + 8, y - 18);
-      ctx.stroke();
-    }
-  }
-  if (opts.spikes && opts.isMain) {
-    ctx.fillStyle = "#d0d4d8";
-    for (let x = 22; x < opts.width - 10; x += 28) {
-      ctx.beginPath();
-      ctx.moveTo(x, y - 20);
-      ctx.lineTo(x + 4, y - 30);
-      ctx.lineTo(x + 8, y - 20);
-      ctx.fill();
-    }
-  }
-  if (opts.deepFoot && opts.isMain) {
-    ctx.fillStyle = "#6a5a40";
-    ctx.fillRect(12, y + 4, opts.width - 24, 6);
-  }
-  barFn(18, y + 16, opts.width - 36, hp / max, "#e0b15a");
+  drawMaterialFence(ctx, y, hp, max, color, opts, barFn);
 }
 
 export function drawPaintedYardExtras(ctx: CanvasRenderingContext2D, wave: number): void {

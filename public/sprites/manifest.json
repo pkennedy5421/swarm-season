@@ -1,0 +1,142 @@
+{
+  "nibbler": {
+    "w": 270,
+    "h": 222,
+    "file": "nibbler.png"
+  },
+  "dart": {
+    "w": 301,
+    "h": 225,
+    "file": "dart.png"
+  },
+  "pill": {
+    "w": 308,
+    "h": 287,
+    "file": "pill.png"
+  },
+  "flea": {
+    "w": 284,
+    "h": 274,
+    "file": "flea.png"
+  },
+  "gnat": {
+    "w": 271,
+    "h": 225,
+    "file": "gnat.png"
+  },
+  "shield": {
+    "w": 308,
+    "h": 246,
+    "file": "shield.png"
+  },
+  "jumbo": {
+    "w": 293,
+    "h": 262,
+    "file": "jumbo.png"
+  },
+  "queen": {
+    "w": 302,
+    "h": 263,
+    "file": "queen.png"
+  },
+  "house1": {
+    "w": 300,
+    "h": 251,
+    "file": "house1.png"
+  },
+  "house2": {
+    "w": 341,
+    "h": 269,
+    "file": "house2.png"
+  },
+  "house3": {
+    "w": 356,
+    "h": 254,
+    "file": "house3.png"
+  },
+  "house4": {
+    "w": 319,
+    "h": 255,
+    "file": "house4.png"
+  },
+  "house5": {
+    "w": 304,
+    "h": 233,
+    "file": "house5.png"
+  },
+  "fence": {
+    "w": 233,
+    "h": 126,
+    "file": "fence.png"
+  },
+  "turret": {
+    "w": 97,
+    "h": 195,
+    "file": "turret.png"
+  },
+  "pad": {
+    "w": 127,
+    "h": 97,
+    "file": "pad.png"
+  },
+  "house6": {
+    "w": 386,
+    "h": 415,
+    "file": "house6.png"
+  },
+  "parchment": {
+    "w": 292,
+    "h": 290,
+    "file": "parchment.png"
+  },
+  "woodpanel": {
+    "w": 310,
+    "h": 271,
+    "file": "woodpanel.png"
+  },
+  "framebits": {
+    "w": 338,
+    "h": 230,
+    "file": "framebits.png"
+  },
+  "ovalpill": {
+    "w": 211,
+    "h": 85,
+    "file": "ovalpill.png"
+  },
+  "roundbtn": {
+    "w": 186,
+    "h": 220,
+    "file": "roundbtn.png"
+  },
+  "coin": {
+    "w": 116,
+    "h": 138,
+    "file": "coin.png"
+  },
+  "signpost": {
+    "w": 220,
+    "h": 304,
+    "file": "signpost.png"
+  },
+  "grass": {
+    "w": 320,
+    "h": 263,
+    "file": "grass.png"
+  },
+  "cratergrass": {
+    "w": 325,
+    "h": 255,
+    "file": "cratergrass.png"
+  },
+  "house7": {
+    "w": 379,
+    "h": 401,
+    "file": "house7.png"
+  },
+  "house8": {
+    "w": 460,
+    "h": 459,
+    "file": "house8.png"
+  }
+}

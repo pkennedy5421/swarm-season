@@ -89,12 +89,14 @@ import {
   softShadow,
   yardTextureForWave,
 } from "./paint";
+import { drawSpritePad, drawSpriteTurret, loadSprites } from "./sprites";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
 const overlay = document.querySelector<HTMLDivElement>("#overlay")!;
 const ctx = canvas.getContext("2d")!;
 getPaintKit();
+void loadSprites();
 
 const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
 
@@ -436,6 +438,7 @@ function drawFence(y: number, hp: number, max: number, color: string): void {
 }
 
 function drawGlue(): void {
+  drawSpritePad(ctx, PAD.x, PAD.y + 18);
   softShadow(ctx, PAD.x, PAD.y, 78, 22, 0.12);
   const glue = ctx.createRadialGradient(PAD.x - 20, PAD.y - 6, 4, PAD.x, PAD.y, 78);
   glue.addColorStop(0, "#efe08aee");
@@ -700,6 +703,10 @@ function drawSearchlights(): void {
 }
 
 function drawNail(): void {
+  if (drawSpriteTurret(ctx, NAIL.x, NAIL.y, state.nailHp <= 0)) {
+    bar(NAIL.x - 18, NAIL.y + 14, 36, state.nailHp / state.nailMax, "#d9d3c4");
+    return;
+  }
   softShadow(ctx, NAIL.x, NAIL.y + 8, 14, 8, 0.25);
   const wood = getPaintKit().wood;
   ctx.save();

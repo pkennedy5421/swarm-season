@@ -126,6 +126,7 @@ let saveTimer = 0;
 let pointerId: number | null = null;
 let lastPointer = { x: 0, y: 0 };
 let dragging = false;
+let touchPlay = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 let toast = "";
 let toastLife = 0;
 
@@ -189,7 +190,7 @@ function frame(now: number): void {
   } else if (!paused && state.phase === "play") {
     acc += dt;
     while (acc >= STEP) {
-      tick(state, STEP);
+      tick(state, STEP, gunShouldFire());
       acc -= STEP;
     }
     if (state.phase !== "play") {
@@ -223,10 +224,12 @@ function onPointerDown(event: PointerEvent): void {
   if (state.phase !== "play" || paused) return;
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
+    if (touchPlay) return;
     state.aimX = point.x;
     state.aimY = point.y;
     return;
   }
+  touchPlay = true;
   pointerId = event.pointerId;
   dragging = true;
   lastPointer = point;
@@ -237,6 +240,7 @@ function onPointerMove(event: PointerEvent): void {
   if (state.phase !== "play" || paused) return;
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
+    if (touchPlay) return;
     state.aimX = point.x;
     state.aimY = point.y;
     return;
@@ -252,6 +256,11 @@ function onPointerUp(event: PointerEvent): void {
     dragging = false;
     pointerId = null;
   }
+}
+
+function gunShouldFire(): boolean {
+  if (touchPlay) return dragging;
+  return true;
 }
 
 function beginResume(): void {
@@ -287,6 +296,7 @@ function draw(): void {
   if (defenseActive(state, "snap")) drawSnap();
   if (defenseActive(state, "sprinkler")) drawSprinkler();
   if (defenseActive(state, "zapPole")) drawZapPole();
+  for (const flash of state.zapFlashes) drawZapFlash(flash);
   if (defenseActive(state, "lobPot")) drawLobPot();
   if (defenseActive(state, "yardLamp")) drawLamp();
   if (defenseActive(state, "scarecrow")) drawScarecrow();
@@ -313,6 +323,8 @@ function draw(): void {
     ctx.arc(shot.x, shot.y, shot.from === "turret" ? 2.2 : shot.splash > 0 ? 4.5 : 3.2, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.save();
+  ctx.globalAlpha = gunShouldFire() ? 1 : 0.38;
   ctx.strokeStyle = "#f4efe2";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -322,6 +334,7 @@ function draw(): void {
   ctx.moveTo(state.aimX, state.aimY - 14);
   ctx.lineTo(state.aimX, state.aimY + 14);
   ctx.stroke();
+  ctx.restore();
 
   if (toastLife > 0 && toast) {
     const parchment = getPaintKit().parchment;
@@ -516,11 +529,33 @@ function drawZapPole(): void {
   pole.addColorStop(1, "#4a5a68");
   ctx.fillStyle = pole;
   ctx.fillRect(ZAP_POLE.x - 4, ZAP_POLE.y - 28, 8, 36);
-  ctx.strokeStyle = "#7ec8ff88";
-  ctx.lineWidth = 2;
+  const sparking = state.zapFlashes.length > 0;
+  ctx.strokeStyle = sparking ? "#d8f4ffee" : "#7ec8ff88";
+  ctx.lineWidth = sparking ? 3 : 2;
   ctx.beginPath();
   ctx.arc(ZAP_POLE.x, ZAP_POLE.y - 10, 40, 0, Math.PI * 2);
   ctx.stroke();
+}
+
+function drawZapFlash(flash: GameState["zapFlashes"][number]): void {
+  const fade = Math.max(0.2, flash.life / 0.18);
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.strokeStyle = "#e8fbff";
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = "#7ec8ff";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.moveTo(flash.x, flash.y);
+  const segs = 5;
+  for (let i = 1; i < segs; i++) {
+    const t = i / segs;
+    const jitter = (i % 2 === 0 ? 1 : -1) * (7 + (i % 3) * 2);
+    ctx.lineTo(flash.x + (flash.x2 - flash.x) * t + jitter, flash.y + (flash.y2 - flash.y) * t - jitter * 0.4);
+  }
+  ctx.lineTo(flash.x2, flash.y2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawLobPot(): void {

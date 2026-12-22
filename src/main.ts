@@ -101,6 +101,17 @@ getPaintKit();
 void loadSprites();
 
 const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
+const GUN_SHORT: Record<GunId, string> = {
+  pellet: "Pellet",
+  salt: "Salt",
+  nailGun: "Nail",
+  soaker: "Soaker",
+  spud: "Spud",
+  zap: "Zap",
+  torch: "Torch",
+  firework: "Firework",
+  lance: "Lance",
+};
 
 const saved = loadSave();
 let state = saved ?? newGame();
@@ -131,6 +142,7 @@ let dragging = false;
 let touchPlay = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 let toast = "";
 let toastLife = 0;
+let hudSig = "";
 
 resize();
 window.addEventListener("resize", resize);
@@ -166,9 +178,21 @@ window.addEventListener("keydown", (event) => {
   }
   const gunIndex = Number(event.key) - 1;
   if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
-    const gun = GUN_KEYS[gunIndex];
-    if (state.ownedGuns.includes(gun)) state.gunId = gun;
+    switchGun(GUN_KEYS[gunIndex]);
   }
+});
+hud.addEventListener("click", (event) => {
+  const target = event.target as HTMLElement | null;
+  const button = target?.closest<HTMLElement>("[data-gun], [data-live]");
+  if (!button) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const gun = button.getAttribute("data-gun");
+  if (gun) {
+    switchGun(gun as GunId);
+    return;
+  }
+  onLiveAction(button.getAttribute("data-live") || "");
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) persist();
@@ -812,6 +836,7 @@ function bar(x: number, y: number, w: number, ratio: number, color: string): voi
 function drawHud(): void {
   if (state.phase !== "play") {
     hud.innerHTML = "";
+    hudSig = "";
     return;
   }
   const pending = (Object.keys(state.pending) as ElementId[])
@@ -819,19 +844,41 @@ function drawHud(): void {
     .map((id) => `${ELEMENTS[id].name} ${state.pending[id]}`)
     .join(" · ");
   const live = liveYardActive(state);
-  const gunStrip = live
-    ? `<div class="live-strip guns">${state.ownedGuns
-        .map(
-          (gun) =>
-            `<button class="live-chip ${state.gunId === gun ? "on" : ""}" data-live="gun:${gun}">${GUNS[gun].name.split(" ")[0]}</button>`,
-        )
-        .join("")}</div>`
+  const bugs = livingBugs(state);
+  const slotSig = live
+    ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key))
+        .map((key) => `${key}:${defenseActive(state, key) ? 1 : 0}`)
+        .join(",")
     : "";
+  const sig = [
+    modeLabel(state.mode),
+    waveCapLabel(state),
+    state.credits,
+    Math.floor(state.houseHp),
+    Math.round(state.bounty),
+    pending,
+    state.gunId,
+    bugs,
+    state.bugBombs,
+    state.patchKits,
+    state.picnicDecoys,
+    state.ownedGuns.join(","),
+    live ? 1 : 0,
+    slotSig,
+  ].join("|");
+  if (sig === hudSig) return;
+  hudSig = sig;
+  const gunStrip = `<div class="gun-switcher" role="toolbar" aria-label="Owned guns">${state.ownedGuns
+    .map((gun) => {
+      const id = gun as GunId;
+      return `<button type="button" class="gun-btn ${state.gunId === id ? "on" : ""}" data-gun="${id}">${GUN_SHORT[id]}</button>`;
+    })
+    .join("")}</div>`;
   const slotStrip = live
     ? `<div class="live-strip slots">${LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key))
         .map((key) => {
           const on = defenseActive(state, key);
-          return `<button class="live-chip ${on ? "on" : ""}" data-live="slot:${key}">${slotLabel(key)}${on ? "" : " ·"}</button>`;
+          return `<button type="button" class="live-chip ${on ? "on" : ""}" data-live="slot:${key}">${slotLabel(key)}${on ? "" : " ·"}</button>`;
         })
         .join("")}</div>`
     : "";
@@ -844,18 +891,14 @@ function drawHud(): void {
     <div class="bounty"><span style="width:${(state.bounty / 50) * 100}%"></span></div>
     <div class="topbar topbar-secondary">
       <div class="pill">${pending || "No drops yet"}</div>
-      <div class="pill">${GUNS[state.gunId].name} · ${livingBugs(state)} bugs</div>
+      <div class="pill">${GUNS[state.gunId].name} · ${bugs} bugs</div>
       <div class="pill">B ${state.bugBombs} · K ${state.patchKits} · D ${state.picnicDecoys}</div>
     </div>
-    ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${gunStrip}${slotStrip}</div>` : ""}
+    <div class="play-bottom">
+      ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${slotStrip}</div>` : ""}
+      ${gunStrip}
+    </div>
   </div>`;
-  hud.querySelectorAll("[data-live]").forEach((button) => {
-    button.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const act = (button as HTMLElement).getAttribute("data-live") || "";
-      onLiveAction(act);
-    });
-  });
 }
 
 function slotLabel(key: LiveSlotKey): string {
@@ -877,17 +920,21 @@ function slotLabel(key: LiveSlotKey): string {
   return labels[key];
 }
 
+function switchGun(gun: GunId): void {
+  if (state.phase !== "play") return;
+  if (!state.ownedGuns.includes(gun)) return;
+  if (state.gunId === gun) return;
+  state.gunId = gun;
+  toast = GUNS[gun].name;
+  toastLife = 1;
+  persist();
+  drawHud();
+}
+
 function onLiveAction(act: string): void {
   if (!liveYardActive(state) || state.phase !== "play") return;
   if (act.startsWith("gun:")) {
-    const gun = act.slice(4) as GunId;
-    if (state.ownedGuns.includes(gun)) {
-      state.gunId = gun;
-      toast = GUNS[gun].name;
-      toastLife = 1;
-      persist();
-      drawHud();
-    }
+    switchGun(act.slice(4) as GunId);
     return;
   }
   if (act.startsWith("slot:")) {

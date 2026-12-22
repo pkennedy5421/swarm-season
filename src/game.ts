@@ -268,6 +268,10 @@ export const POP_POTS = { x: 70, y: 480 };
 export const THUMPER = { x: 250, y: 480 };
 export const SPRINKLER = { x: 270, y: 560 };
 export const ZAP_POLE = { x: 60, y: 580 };
+/** Helper turret: chips nearby bugs. The held gun still has to do the real work. */
+export const ZAP_POLE_RANGE = 148;
+export const ZAP_POLE_DAMAGE = 4;
+export const ZAP_POLE_JUMPS = 2;
 export const LOB_POT = { x: 340, y: 520 };
 export const NAIL = { x: 318, y: 600 };
 export const LAMP = { x: 40, y: 640 };
@@ -1285,10 +1289,10 @@ function fireTurrets(state: GameState, dt: number): void {
   if (defenseActive(state, "zapPole") && state.dustTimer <= 0) {
     state.zapPoleCd -= dt;
     if (state.zapPoleCd <= 0) {
-      const target = nearestBug(state, ZAP_POLE.x, ZAP_POLE.y, true);
+      const target = nearestBugInRange(state, ZAP_POLE.x, ZAP_POLE.y, ZAP_POLE_RANGE, true);
       if (target) {
         state.zapPoleCd = 0.55;
-        const hops = chainHit(state, target, 9, 2);
+        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS);
         let fromX = ZAP_POLE.x;
         let fromY = ZAP_POLE.y - 10;
         for (const hop of hops) {
@@ -2146,15 +2150,21 @@ function pay(state: GameState, cost: number, apply: () => void): string {
 }
 
 function nearestBug(state: GameState, x: number, y: number, skipCloud = false): Bug | null {
+  return nearestBugInRange(state, x, y, 9999, skipCloud);
+}
+
+function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false): Bug | null {
   let best: Bug | null = null;
-  let bestD = 9999;
+  let bestD = range;
   for (const bug of state.bugs) {
     if (!bug.alive || bug.kind === "egg") continue;
     if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
-    let d = dist(x, y, bug.x, bug.y);
     if (bug.faded) continue;
+    const reach = dist(x, y, bug.x, bug.y);
+    if (reach > range) continue;
+    let d = reach;
     if (defenseActive(state, "yardLamp") && (bug.kind === "moth" || bug.kind === "gnat" || bug.kind === "phase")) d *= 0.7;
-    if (d < bestD) {
+    if (!best || d < bestD) {
       best = bug;
       bestD = d;
     }

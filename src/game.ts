@@ -297,7 +297,7 @@ export function newGame(): GameState {
     houseMax: 100,
     fenceOwned: false,
     fenceHp: 0,
-    fenceMax: 280,
+    fenceMax: 230,
     fence2Owned: false,
     fence2Hp: 0,
     fence2Max: 320,
@@ -456,6 +456,7 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.campaignPhase) merged.campaignPhase = "shed";
   if (merged.longNightWave == null || merged.longNightWave < 1) merged.longNightWave = 1;
   if (merged.longNightBest == null) merged.longNightBest = 0;
+  if ((raw.version ?? 0) < 10 && merged.fenceOwned) rescaleFences(merged);
   ensureDaily(merged);
   return merged;
 }
@@ -2042,7 +2043,7 @@ function rescaleFences(state: GameState): void {
   const ratio1 = state.fenceOwned ? state.fenceHp / Math.max(1, state.fenceMax) : 1;
   const ratio2 = state.fence2Owned ? state.fence2Hp / Math.max(1, state.fence2Max) : 1;
   const ratio3 = state.fence3Owned ? state.fence3Hp / Math.max(1, state.fence3Max) : 1;
-  state.fenceMax = fenceMaxFor(state.fenceMaterial, 280);
+  state.fenceMax = fenceMaxFor(state.fenceMaterial, 230);
   state.fence2Max = fenceMaxFor(state.fenceMaterial, 320);
   state.fence3Max = fenceMaxFor(state.fenceMaterial, 360);
   if (state.fenceOwned) state.fenceHp = Math.max(1, Math.round(state.fenceMax * ratio1));

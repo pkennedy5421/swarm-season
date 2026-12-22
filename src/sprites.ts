@@ -319,52 +319,34 @@ export function drawSpriteHouse(
   return true;
 }
 
-export function drawSpriteFence(
+type FenceDrawOpts = {
+  material: string;
+  tallNet: boolean;
+  spikes: boolean;
+  deepFoot: boolean;
+  isMain: boolean;
+  width: number;
+};
+
+type FenceBarFn = (x: number, y: number, w: number, ratio: number, color: string) => void;
+
+function fenceHurt(hp: number, max: number): number {
+  return 1 - hp / Math.max(1, max);
+}
+
+function hash01(n: number): number {
+  const x = Math.sin(n * 127.1) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function drawFenceOverlays(
   ctx: CanvasRenderingContext2D,
   y: number,
   hp: number,
   max: number,
-  color: string,
-  opts: {
-    material: string;
-    tallNet: boolean;
-    spikes: boolean;
-    deepFoot: boolean;
-    isMain: boolean;
-    width: number;
-  },
-  barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
-): boolean {
-  const img = images.fence;
-  if (!img) return false;
-
-  const hurt = 1 - hp / max;
-  const destH = Math.max(22, 36 - hurt * 10);
-  const destW = destH * (img.width / Math.max(1, img.height));
-  const top = y - destH * 0.72 + hurt * 6;
-
-  softShadow(ctx, opts.width / 2, y + 6, opts.width * 0.42, 10, 0.2);
-
-  ctx.save();
-  if (hp <= 0) ctx.globalAlpha = 0.45;
-  else if (opts.material === "steel") ctx.filter = "grayscale(0.35) brightness(1.05)";
-  else if (opts.material === "stone") ctx.filter = "grayscale(0.5) contrast(1.05)";
-  else if (opts.material === "glowglass") ctx.filter = "hue-rotate(140deg) saturate(1.2)";
-  else if (opts.material === "plank") ctx.filter = "saturate(1.15) brightness(0.95)";
-
-  for (let x = 8; x < opts.width - 8; x += destW * 0.92) {
-    const w = Math.min(destW, opts.width - 8 - x);
-    ctx.drawImage(img, 0, 0, img.width * (w / destW), img.height, x, top, w, destH);
-  }
-  ctx.filter = "none";
-  ctx.globalAlpha = 1;
-
-  // Mild material wash so damaged / upgraded fences still read
-  ctx.globalAlpha = 0.18;
-  ctx.fillStyle = hp <= 0 ? "#6a5644" : color;
-  ctx.fillRect(10, y - 8, opts.width - 20, 7);
-  ctx.globalAlpha = 1;
-
+  opts: FenceDrawOpts,
+  barFn: FenceBarFn,
+): void {
   if (opts.tallNet && opts.isMain) {
     ctx.strokeStyle = "#dfe8efaa";
     ctx.lineWidth = 1;
@@ -389,7 +371,269 @@ export function drawSpriteFence(
     ctx.fillStyle = "#6a5a40";
     ctx.fillRect(12, y + 4, opts.width - 24, 6);
   }
-  barFn(18, y + 16, opts.width - 36, hp / max, "#e0b15a");
+  barFn(18, y + 16, opts.width - 36, hp / Math.max(1, max), "#e0b15a");
+}
+
+function drawPlankWall(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  hp: number,
+  max: number,
+  width: number,
+): void {
+  const hurt = fenceHurt(hp, max);
+  const wallH = Math.max(16, 30 - hurt * 8);
+  const top = y - wallH + 6;
+  const left = 8;
+  const right = width - 8;
+  const dead = hp <= 0;
+
+  ctx.fillStyle = dead ? "#4a3a28" : "#5a3e22";
+  ctx.fillRect(left, y + 1, right - left, 5);
+
+  for (let x = left; x < right - 4; x += 36) {
+    ctx.fillStyle = dead ? "#4a3824" : "#6a4a28";
+    ctx.fillRect(x, top - 2, 8, wallH + 5);
+    ctx.fillStyle = dead ? "#5a4830" : "#8a6236";
+    ctx.fillRect(x + 1.5, top - 1, 2.4, wallH + 3);
+  }
+
+  const boards = 3;
+  const boardH = (wallH - 3) / boards;
+  for (let i = 0; i < boards; i++) {
+    const by = top + 1 + i * boardH;
+    ctx.fillStyle = dead ? "#6a5644" : i % 2 ? "#a07840" : "#b88848";
+    ctx.fillRect(left + 5, by, right - left - 10, boardH - 1.6);
+    ctx.fillStyle = dead ? "#4a3a2c" : "#7a542c";
+    ctx.fillRect(left + 5, by + boardH - 2.6, right - left - 10, 1.2);
+    ctx.fillStyle = dead ? "#8a7460" : "#d0aa68";
+    ctx.fillRect(left + 5, by, right - left - 10, 1.3);
+  }
+
+  ctx.fillStyle = dead ? "#4a3a28" : "#7a542c";
+  ctx.fillRect(left, top - 3, right - left, 5);
+  ctx.fillStyle = dead ? "#5a4a38" : "#9a6c38";
+  ctx.fillRect(left, top - 3, right - left, 1.6);
+}
+
+function drawStoneWall(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  hp: number,
+  max: number,
+  width: number,
+): void {
+  const hurt = fenceHurt(hp, max);
+  const wallH = Math.max(16, 32 - hurt * 10);
+  const top = y - wallH + 6;
+  const left = 8;
+  const right = width - 8;
+  const dead = hp <= 0;
+
+  ctx.fillStyle = dead ? "#3a3c40" : "#3e4248";
+  ctx.fillRect(left, y + 1, right - left, 6);
+
+  ctx.fillStyle = dead ? "#4a4c50" : "#555a62";
+  ctx.fillRect(left, top, right - left, wallH);
+
+  const rows = 3;
+  const rowH = wallH / rows;
+  const blockW = 20;
+  for (let r = 0; r < rows; r++) {
+    const by = top + r * rowH;
+    const stagger = r % 2 === 0 ? 0 : blockW * 0.5;
+    for (let x = left - stagger; x < right; x += blockW) {
+      const shade = hash01(r * 37 + Math.round(x));
+      const g = dead ? 88 + shade * 18 : 108 + shade * 36;
+      ctx.fillStyle = `rgb(${Math.round(g - 8)},${Math.round(g)},${Math.round(g + 6)})`;
+      const x0 = Math.max(left + 1, x + 1.4);
+      const x1 = Math.min(right - 1, x + blockW - 1.4);
+      if (x1 - x0 < 3) continue;
+      ctx.fillRect(x0, by + 1.3, x1 - x0, rowH - 2.4);
+      ctx.fillStyle = `rgba(236, 238, 242, ${dead ? 0.08 : 0.16 + shade * 0.12})`;
+      ctx.fillRect(x0, by + 1.3, x1 - x0, 1.8);
+      ctx.fillStyle = `rgba(28, 30, 34, ${dead ? 0.18 : 0.22})`;
+      ctx.fillRect(x0, by + rowH - 2.4, x1 - x0, 1.2);
+    }
+  }
+
+  ctx.fillStyle = dead ? "#5a5e64" : "#8a9098";
+  ctx.fillRect(left, top - 3.5, right - left, 5);
+  ctx.fillStyle = dead ? "#4a4e54" : "#6e747c";
+  for (let x = left; x < right; x += 16) {
+    ctx.fillRect(x + 1, top - 4.2, 13, 2.4);
+  }
+
+  if (hurt > 0.35) {
+    ctx.strokeStyle = "#2a2c30cc";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(left + 54, top + 3);
+    ctx.lineTo(left + 66, top + wallH * 0.5);
+    ctx.lineTo(left + 58, top + wallH - 2);
+    ctx.moveTo(right - 78, top + 5);
+    ctx.lineTo(right - 70, top + wallH * 0.62);
+    ctx.stroke();
+  }
+}
+
+function drawSteelWall(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  hp: number,
+  max: number,
+  width: number,
+): void {
+  const hurt = fenceHurt(hp, max);
+  const wallH = Math.max(16, 32 - hurt * 9);
+  const top = y - wallH + 6;
+  const left = 8;
+  const right = width - 8;
+  const dead = hp <= 0;
+
+  ctx.fillStyle = dead ? "#3a3e44" : "#2e343c";
+  ctx.fillRect(left, y + 1, right - left, 5);
+
+  ctx.fillStyle = dead ? "#5a6068" : "#8a94a0";
+  for (let x = left + 10; x < right - 8; x += 9) {
+    ctx.fillRect(x, top + 2, 2.4, wallH - 4);
+  }
+
+  ctx.fillStyle = dead ? "#4a5058" : "#6e7884";
+  ctx.fillRect(left, top + 1, right - left, 4.2);
+  ctx.fillRect(left, top + wallH * 0.48, right - left, 4.2);
+  ctx.fillRect(left, top + wallH - 4.5, right - left, 4.2);
+  ctx.fillStyle = dead ? "#6a7078" : "#c4ccd4";
+  ctx.fillRect(left, top + 1, right - left, 1.2);
+  ctx.fillRect(left, top + wallH * 0.48, right - left, 1.1);
+
+  for (let x = left; x < right - 4; x += 30) {
+    ctx.fillStyle = dead ? "#4a5058" : "#5a646e";
+    ctx.fillRect(x, top - 3, 7, wallH + 6);
+    ctx.fillStyle = dead ? "#5a6068" : "#9aa4b0";
+    ctx.fillRect(x + 1.4, top - 2, 2.2, wallH + 4);
+    ctx.fillStyle = dead ? "#7a8088" : "#d0d6dc";
+    ctx.beginPath();
+    ctx.arc(x + 3.5, top + 3, 1.3, 0, Math.PI * 2);
+    ctx.arc(x + 3.5, top + wallH - 3, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawGlowglassWall(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  hp: number,
+  max: number,
+  width: number,
+): void {
+  const hurt = fenceHurt(hp, max);
+  const wallH = Math.max(16, 32 - hurt * 9);
+  const top = y - wallH + 6;
+  const left = 8;
+  const right = width - 8;
+  const dead = hp <= 0;
+
+  ctx.save();
+  ctx.shadowColor = dead ? "#3a5854" : "#7ef0dc";
+  ctx.shadowBlur = dead ? 2 : 10;
+
+  for (let x = left; x < right - 4; x += 28) {
+    const paneW = Math.min(22, right - 8 - x);
+    const glass = ctx.createLinearGradient(0, top, 0, top + wallH);
+    if (dead) {
+      glass.addColorStop(0, "rgba(110, 140, 136, 0.35)");
+      glass.addColorStop(1, "rgba(60, 80, 78, 0.4)");
+    } else {
+      glass.addColorStop(0, "rgba(190, 246, 236, 0.58)");
+      glass.addColorStop(0.45, "rgba(96, 206, 196, 0.36)");
+      glass.addColorStop(1, "rgba(46, 132, 140, 0.5)");
+    }
+    ctx.fillStyle = glass;
+    ctx.fillRect(x + 6, top + 2, paneW, wallH - 3);
+    ctx.fillStyle = dead ? "rgba(200, 220, 216, 0.12)" : "rgba(236, 255, 250, 0.38)";
+    ctx.fillRect(x + 8, top + 4, 3.2, wallH - 8);
+  }
+  ctx.restore();
+
+  ctx.fillStyle = dead ? "#3a4a48" : "#2a4a4c";
+  ctx.fillRect(left, top + 1, right - left, 3.4);
+  ctx.fillRect(left, top + wallH - 3.5, right - left, 3.4);
+  ctx.fillStyle = dead ? "#5a706c" : "#9ee8dc";
+  ctx.fillRect(left, top + 1, right - left, 1.2);
+
+  for (let x = left; x < right - 4; x += 28) {
+    ctx.fillStyle = dead ? "#3a4848" : "#3a5a5c";
+    ctx.fillRect(x, top - 3, 6.5, wallH + 6);
+    ctx.fillStyle = dead ? "#4a5c5a" : "#7ec8c0";
+    ctx.fillRect(x + 1.4, top - 2, 1.8, wallH + 4);
+  }
+
+  ctx.fillStyle = dead ? "#2e3c3a" : "#245054";
+  ctx.fillRect(left, y + 1, right - left, 5);
+}
+
+/** Draw plank / stone / steel / glowglass as their own shapes, not a tinted picket. */
+export function drawMaterialFence(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  hp: number,
+  max: number,
+  _color: string,
+  opts: FenceDrawOpts,
+  barFn: FenceBarFn,
+): void {
+  const hurt = fenceHurt(hp, max);
+  softShadow(ctx, opts.width / 2, y + 6, opts.width * 0.42, 10, 0.2);
+
+  ctx.save();
+  if (hp <= 0) ctx.globalAlpha = 0.5;
+  else if (hurt > 0.55) ctx.globalAlpha = 0.82;
+
+  if (opts.material === "stone") drawStoneWall(ctx, y, hp, max, opts.width);
+  else if (opts.material === "steel") drawSteelWall(ctx, y, hp, max, opts.width);
+  else if (opts.material === "glowglass") drawGlowglassWall(ctx, y, hp, max, opts.width);
+  else drawPlankWall(ctx, y, hp, max, opts.width);
+
+  ctx.globalAlpha = 1;
+  drawFenceOverlays(ctx, y, hp, max, opts, barFn);
+  ctx.restore();
+}
+
+export function drawSpriteFence(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  hp: number,
+  max: number,
+  color: string,
+  opts: FenceDrawOpts,
+  barFn: FenceBarFn,
+): boolean {
+  if (opts.material && opts.material !== "picket") {
+    drawMaterialFence(ctx, y, hp, max, color, opts, barFn);
+    return true;
+  }
+
+  const img = images.fence;
+  if (!img) return false;
+
+  const hurt = fenceHurt(hp, max);
+  const destH = Math.max(22, 36 - hurt * 10);
+  const destW = destH * (img.width / Math.max(1, img.height));
+  const top = y - destH * 0.72 + hurt * 6;
+
+  softShadow(ctx, opts.width / 2, y + 6, opts.width * 0.42, 10, 0.2);
+
+  ctx.save();
+  if (hp <= 0) ctx.globalAlpha = 0.45;
+
+  for (let x = 8; x < opts.width - 8; x += destW * 0.92) {
+    const w = Math.min(destW, opts.width - 8 - x);
+    ctx.drawImage(img, 0, 0, img.width * (w / destW), img.height, x, top, w, destH);
+  }
+  ctx.globalAlpha = 1;
+
+  drawFenceOverlays(ctx, y, hp, max, opts, barFn);
   ctx.restore();
   return true;
 }

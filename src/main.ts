@@ -1,0 +1,1351 @@
+import {
+  BUGS,
+  ELEMENTS,
+  GUNS,
+  H,
+  MAX_WAVE,
+  PRICES,
+  STEP,
+  W,
+  type BugKind,
+  type ElementId,
+  type GunId,
+} from "./data";
+import {
+  BEE,
+  BELL,
+  BURNER,
+  FENCE2_Y,
+  FENCE3_Y,
+  FENCE_Y,
+  HOUSE_Y,
+  LAMP,
+  LOB_POT,
+  NAIL,
+  PAD,
+  POP_POTS,
+  SALT_RING,
+  SCARECROW,
+  SNAP,
+  SPRINKLER,
+  THUMPER,
+  TOWER,
+  ZAP_POLE,
+  buy,
+  defenseActive,
+  enterLongNight,
+  enterYearTwo,
+  leaveLongNight,
+  liveYardActive,
+  livingBugs,
+  longNightUnlocked,
+  newGame,
+  ownedDefense,
+  repairCost,
+  startWave,
+  tick,
+  toggleLiveSlot,
+  useBugBomb,
+  usePatchKit,
+  usePicnicDecoy,
+  yearTwoUnlocked,
+  type GameState,
+  type Phase,
+} from "./game";
+import {
+  CAMPAIGN_MAX,
+  LIVE_SLOT_KEYS,
+  YEAR_TWO_MAX,
+  chapterTitle,
+  chapterWave,
+  modeLabel,
+  waveCapLabel,
+  type LiveSlotKey,
+} from "./modes";
+import {
+  BUG_FAMILIES,
+  GUIDE_TIPS,
+  claimDailyCrate,
+  claimDailyGoal,
+  claimOvernight,
+  computeOvernight,
+  creditValue,
+  dailyLabel,
+  discoveredCount,
+  ensureDaily,
+  overnightRate,
+  stampLabel,
+  stampTier,
+  threatNote,
+  touchActivity,
+} from "./guide";
+import { clearSave, loadSave, writeSave } from "./save";
+import {
+  drawPaintedBug,
+  drawPaintedFence,
+  drawPaintedHouse,
+  drawPaintedYardExtras,
+  getPaintKit,
+  softShadow,
+  yardTextureForWave,
+} from "./paint";
+
+const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
+const hud = document.querySelector<HTMLDivElement>("#hud")!;
+const overlay = document.querySelector<HTMLDivElement>("#overlay")!;
+const ctx = canvas.getContext("2d")!;
+getPaintKit();
+
+const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
+
+const saved = loadSave();
+let state = saved ?? newGame();
+ensureDaily(state);
+{
+  const wasPlaying = Boolean(saved && (saved.phase === "play" || saved.phase === "resume"));
+  const catchInfo = computeOvernight(state);
+  state.pendingCatch = catchInfo.credits;
+  if (state.pendingCatch > 0) {
+    let back: Phase = wasPlaying ? "resume" : state.phase;
+    if (back === "play" || back === "catch" || back === "guide" || back === "daily") back = "shed";
+    if (wasPlaying) back = "resume";
+    state.uiReturn = back;
+    state.phase = "catch";
+  } else {
+    if (wasPlaying) state.phase = "resume";
+    touchActivity(state);
+  }
+}
+let paused = false;
+let countdown = 0;
+let acc = 0;
+let last = performance.now();
+let saveTimer = 0;
+let pointerId: number | null = null;
+let lastPointer = { x: 0, y: 0 };
+let dragging = false;
+let toast = "";
+let toastLife = 0;
+
+resize();
+window.addEventListener("resize", resize);
+canvas.addEventListener("pointerdown", onPointerDown);
+canvas.addEventListener("pointermove", onPointerMove);
+canvas.addEventListener("pointerup", onPointerUp);
+canvas.addEventListener("pointercancel", onPointerUp);
+window.addEventListener("keydown", (event) => {
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (state.phase === "play") paused = !paused;
+  }
+  if (event.key === "b" || event.key === "B") {
+    if (state.phase === "play") {
+      toast = useBugBomb(state);
+      toastLife = 1.4;
+      persist();
+    }
+  }
+  if (event.key === "p" || event.key === "P") {
+    if (state.phase === "play") {
+      toast = usePatchKit(state);
+      toastLife = 1.4;
+      persist();
+    }
+  }
+  if (event.key === "o" || event.key === "O") {
+    if (state.phase === "play") {
+      toast = usePicnicDecoy(state);
+      toastLife = 1.4;
+      persist();
+    }
+  }
+  const gunIndex = Number(event.key) - 1;
+  if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
+    const gun = GUN_KEYS[gunIndex];
+    if (state.ownedGuns.includes(gun)) state.gunId = gun;
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) persist();
+});
+window.addEventListener("pagehide", persist);
+
+renderUi();
+requestAnimationFrame(frame);
+
+function frame(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (toastLife > 0) toastLife -= dt;
+  if (countdown > 0) {
+    countdown -= dt;
+    if (countdown <= 0) {
+      countdown = 0;
+      state.phase = "play";
+      renderUi();
+    }
+  } else if (!paused && state.phase === "play") {
+    acc += dt;
+    while (acc >= STEP) {
+      tick(state, STEP);
+      acc -= STEP;
+    }
+    if (state.phase !== "play") {
+      persist();
+      renderUi();
+    }
+  }
+  saveTimer += dt;
+  if (saveTimer >= 2) {
+    saveTimer = 0;
+    persist();
+  }
+  draw();
+  drawHud();
+  requestAnimationFrame(frame);
+}
+
+function persist(): void {
+  // Keep the overnight window intact until Collect is pressed.
+  if (!(state.phase === "catch" && state.pendingCatch > 0)) {
+    touchActivity(state);
+  }
+  writeSave(state);
+}
+
+function onPointerDown(event: PointerEvent): void {
+  if (state.phase === "resume") {
+    beginResume();
+    return;
+  }
+  if (state.phase !== "play" || paused) return;
+  const point = toWorld(event);
+  if (event.pointerType === "mouse") {
+    state.aimX = point.x;
+    state.aimY = point.y;
+    return;
+  }
+  pointerId = event.pointerId;
+  dragging = true;
+  lastPointer = point;
+  canvas.setPointerCapture(event.pointerId);
+}
+
+function onPointerMove(event: PointerEvent): void {
+  if (state.phase !== "play" || paused) return;
+  const point = toWorld(event);
+  if (event.pointerType === "mouse") {
+    state.aimX = point.x;
+    state.aimY = point.y;
+    return;
+  }
+  if (!dragging || event.pointerId !== pointerId) return;
+  state.aimX = clamp(state.aimX + (point.x - lastPointer.x) * 1.4, 16, W - 16);
+  state.aimY = clamp(state.aimY + (point.y - lastPointer.y) * 1.4, 16, H - 80);
+  lastPointer = point;
+}
+
+function onPointerUp(event: PointerEvent): void {
+  if (event.pointerId === pointerId) {
+    dragging = false;
+    pointerId = null;
+  }
+}
+
+function beginResume(): void {
+  state.phase = "play";
+  countdown = 3;
+  paused = false;
+  renderUi();
+}
+
+function toWorld(event: PointerEvent): { x: number; y: number } {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * W,
+    y: ((event.clientY - rect.top) / rect.height) * H,
+  };
+}
+
+function resize(): void {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function draw(): void {
+  ctx.clearRect(0, 0, W, H);
+  drawYard();
+  drawHouse();
+  for (const bridge of state.bridges) if (bridge.hp > 0) drawBridge(bridge.x, bridge.hp);
+  if (defenseActive(state, "glue")) drawGlue();
+  if (defenseActive(state, "popPots")) drawPopPots();
+  if (defenseActive(state, "thumper")) drawThumper();
+  if (defenseActive(state, "snap")) drawSnap();
+  if (defenseActive(state, "sprinkler")) drawSprinkler();
+  if (defenseActive(state, "zapPole")) drawZapPole();
+  if (defenseActive(state, "lobPot")) drawLobPot();
+  if (defenseActive(state, "yardLamp")) drawLamp();
+  if (defenseActive(state, "scarecrow")) drawScarecrow();
+  if (defenseActive(state, "beeBox")) drawBeeBox();
+  if (state.lookoutBellOwned) drawBell();
+  if (defenseActive(state, "burnerVent")) drawBurner();
+  if (defenseActive(state, "saltRing")) drawSaltRing();
+  if (state.towerOwned) drawTower();
+  for (const trail of state.slimeTrails) drawSlime(trail.x, trail.y, trail.life);
+  for (const patch of state.sporePatches) drawSpore(patch.x, patch.y, patch.life);
+  for (const mark of state.rumbleMarks) drawRumbleMark(mark.x, mark.y, mark.warn);
+  if (state.decoyLife > 0) drawDecoy(state.decoyX, state.decoyY, state.decoyLife);
+  if (state.searchlightsOwned) drawSearchlights();
+  if (state.fence3Owned) drawFence(FENCE3_Y, state.fence3Hp, state.fence3Max, fenceColor(0.75));
+  if (state.fence2Owned) drawFence(FENCE2_Y, state.fence2Hp, state.fence2Max, fenceColor(0.9));
+  if (state.fenceOwned) drawFence(FENCE_Y, state.fenceHp, state.fenceMax, fenceColor(1));
+  if (defenseActive(state, "nail")) drawNail();
+  for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
+  for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
+  for (const bug of state.bugs) if (bug.alive) drawBug(bug);
+  for (const shot of state.shots) {
+    ctx.fillStyle = shot.from === "turret" ? "#d9d3c4" : shot.from === "roof" ? "#c8a060" : shot.burn > 0 ? "#e87830" : shot.chain > 0 ? "#7ec8ff" : shot.splash > 0 ? "#c9a06a" : shot.slow ? "#7ab0d8" : "#f0d27a";
+    ctx.beginPath();
+    ctx.arc(shot.x, shot.y, shot.from === "turret" ? 2.2 : shot.splash > 0 ? 4.5 : 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "#f4efe2";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(state.aimX, state.aimY, 10, 0, Math.PI * 2);
+  ctx.moveTo(state.aimX - 14, state.aimY);
+  ctx.lineTo(state.aimX + 14, state.aimY);
+  ctx.moveTo(state.aimX, state.aimY - 14);
+  ctx.lineTo(state.aimX, state.aimY + 14);
+  ctx.stroke();
+
+  if (toastLife > 0 && toast) {
+    const parchment = getPaintKit().parchment;
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(parchment, 90, 120, 210, 36);
+    ctx.strokeStyle = "#5a4834";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(90.5, 120.5, 209, 35);
+    ctx.restore();
+    ctx.fillStyle = "#2a2112";
+    ctx.font = "600 15px Georgia, 'Times New Roman', serif";
+    ctx.fillText(toast, 108, 143);
+  }
+
+  if (paused && state.phase === "play") {
+    ctx.fillStyle = "#1a221488";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#f6f0e4";
+    ctx.font = "600 28px Georgia, 'Times New Roman', serif";
+    ctx.fillText("Paused", 148, 380);
+  }
+  if (countdown > 0) {
+    ctx.fillStyle = "#1a221488";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#f6f0e4";
+    ctx.font = "700 42px Georgia, 'Times New Roman', serif";
+    ctx.fillText(String(Math.ceil(countdown)), 180, 390);
+  }
+}
+
+function chapterLabel(): string {
+  const wave = state.mode === "longNight" ? state.longNightWave : state.wave;
+  return chapterTitle(wave, state.mode);
+}
+
+function artWave(): number {
+  const wave = state.mode === "longNight" ? state.longNightWave : state.wave;
+  return chapterWave(wave, state.mode);
+}
+
+function fenceColor(tint: number): string {
+  if (state.fenceMaterial === "glowglass") return tint > 0.9 ? "#9ad0c8" : tint > 0.8 ? "#7ab8b0" : "#5a9890";
+  if (state.fenceMaterial === "steel") return tint > 0.9 ? "#9aa4b0" : tint > 0.8 ? "#8a94a0" : "#7a8490";
+  if (state.fenceMaterial === "stone") return tint > 0.9 ? "#8a8e96" : tint > 0.8 ? "#7a7e86" : "#6a6e76";
+  if (state.fenceMaterial === "plank") return tint > 0.9 ? "#b08a4a" : tint > 0.8 ? "#a07a3a" : "#906a30";
+  return tint > 0.9 ? "#c4a46a" : tint > 0.8 ? "#b8965a" : "#a8864a";
+}
+
+function drawYard(): void {
+  ctx.drawImage(yardTextureForWave(artWave()), 0, 0, W, H);
+  drawPaintedYardExtras(ctx, artWave());
+
+  // Chapter banner — painted wood strip
+  const wood = getPaintKit().wood;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.drawImage(wood, 0, 0, W, 34);
+  ctx.restore();
+  ctx.fillStyle = "#5a403088";
+  ctx.fillRect(0, 0, W, 34);
+  ctx.fillStyle = "#8a7350";
+  ctx.fillRect(0, 30, W, 8);
+  ctx.fillStyle = "#f4efe2";
+  ctx.font = "600 12px Georgia, 'Times New Roman', serif";
+  ctx.fillText(chapterLabel(), 12, 20);
+
+  // Worn dirt path toward the house (muted — must not read as a beam)
+  ctx.fillStyle = "#8a735533";
+  ctx.beginPath();
+  ctx.moveTo(172, 360);
+  ctx.quadraticCurveTo(195, 500, 175, 650);
+  ctx.lineTo(215, 650);
+  ctx.quadraticCurveTo(200, 500, 218, 360);
+  ctx.closePath();
+  ctx.fill();
+  for (let i = 0; i < 14; i++) {
+    ctx.fillStyle = i % 2 ? "#a0906033" : "#6a584033";
+    ctx.beginPath();
+    ctx.arc(168 + (i * 37) % 54, 400 + i * 18, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawHouse(): void {
+  drawPaintedHouse(ctx, state.houseTier, state.houseHp, state.houseMax, bar);
+}
+
+function drawBridge(x: number, hp: number): void {
+  ctx.fillStyle = "#6a5a40";
+  ctx.fillRect(x - 18, 100, 36, 70);
+  ctx.fillStyle = "#8a7a58";
+  for (let i = 0; i < 4; i++) ctx.fillRect(x - 16, 108 + i * 16, 32, 4);
+  bar(x - 20, 94, 40, hp / 80, "#c8a060");
+}
+
+function drawFence(y: number, hp: number, max: number, color: string): void {
+  drawPaintedFence(
+    ctx,
+    y,
+    hp,
+    max,
+    color,
+    {
+      material: state.fenceMaterial,
+      tallNet: state.tallNetOwned,
+      spikes: state.spikesOwned,
+      deepFoot: state.deepFootOwned,
+      isMain: y === FENCE_Y,
+      width: W,
+    },
+    bar,
+  );
+}
+
+function drawGlue(): void {
+  softShadow(ctx, PAD.x, PAD.y, 78, 22, 0.12);
+  const glue = ctx.createRadialGradient(PAD.x - 20, PAD.y - 6, 4, PAD.x, PAD.y, 78);
+  glue.addColorStop(0, "#efe08aee");
+  glue.addColorStop(0.6, "#d7c15acc");
+  glue.addColorStop(1, "#a8903044");
+  ctx.fillStyle = glue;
+  ctx.beginPath();
+  ctx.ellipse(PAD.x, PAD.y, 78, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSnap(): void {
+  softShadow(ctx, SNAP.x, SNAP.y + 4, 18, 8, 0.25);
+  ctx.fillStyle = state.snapReady > 0 ? "#5c5348" : "#8d5a3a";
+  ctx.beginPath();
+  ctx.roundRect(SNAP.x - 16, SNAP.y - 8, 32, 12, 3);
+  ctx.fill();
+  ctx.fillStyle = "#d9d3c4";
+  ctx.fillRect(SNAP.x - 4, SNAP.y - 16, 8, 10);
+  ctx.strokeStyle = "#3a2a20";
+  ctx.strokeRect(SNAP.x - 4, SNAP.y - 16, 8, 10);
+}
+
+function drawPopPots(): void {
+  softShadow(ctx, POP_POTS.x, POP_POTS.y + 6, 18, 8, 0.22);
+  for (const ox of [-8, 8]) {
+    const pot = ctx.createLinearGradient(POP_POTS.x + ox - 6, POP_POTS.y - 16, POP_POTS.x + ox + 6, POP_POTS.y + 8);
+    pot.addColorStop(0, state.popPotsUsed ? "#7a7060" : "#c86848");
+    pot.addColorStop(1, state.popPotsUsed ? "#5c5348" : "#7a3020");
+    ctx.fillStyle = pot;
+    ctx.beginPath();
+    ctx.moveTo(POP_POTS.x + ox - 7, POP_POTS.y - 10);
+    ctx.lineTo(POP_POTS.x + ox - 5, POP_POTS.y + 8);
+    ctx.lineTo(POP_POTS.x + ox + 5, POP_POTS.y + 8);
+    ctx.lineTo(POP_POTS.x + ox + 7, POP_POTS.y - 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#d9d3c4";
+    ctx.fillRect(POP_POTS.x + ox - 4, POP_POTS.y - 16, 8, 6);
+  }
+}
+
+function drawThumper(): void {
+  softShadow(ctx, THUMPER.x, THUMPER.y + 6, 14, 8, 0.25);
+  ctx.fillStyle = "#6a7060";
+  ctx.beginPath();
+  ctx.roundRect(THUMPER.x - 10, THUMPER.y - 8, 20, 16, 3);
+  ctx.fill();
+  const head = ctx.createRadialGradient(THUMPER.x - 2, THUMPER.y - 16, 1, THUMPER.x, THUMPER.y - 14, 8);
+  head.addColorStop(0, "#efe8d0");
+  head.addColorStop(1, "#9a9278");
+  ctx.fillStyle = head;
+  ctx.beginPath();
+  ctx.arc(THUMPER.x, THUMPER.y - 14, 8, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSprinkler(): void {
+  softShadow(ctx, SPRINKLER.x, SPRINKLER.y + 8, 10, 6, 0.22);
+  ctx.fillStyle = "#6a8aaa";
+  ctx.beginPath();
+  ctx.roundRect(SPRINKLER.x - 6, SPRINKLER.y - 10, 12, 20, 2);
+  ctx.fill();
+  ctx.strokeStyle = "#9ad0e888";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(SPRINKLER.x, SPRINKLER.y, 68, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawZapPole(): void {
+  softShadow(ctx, ZAP_POLE.x, ZAP_POLE.y + 4, 10, 8, 0.22);
+  const pole = ctx.createLinearGradient(ZAP_POLE.x - 4, ZAP_POLE.y - 28, ZAP_POLE.x + 4, ZAP_POLE.y + 8);
+  pole.addColorStop(0, "#7a8a98");
+  pole.addColorStop(1, "#4a5a68");
+  ctx.fillStyle = pole;
+  ctx.fillRect(ZAP_POLE.x - 4, ZAP_POLE.y - 28, 8, 36);
+  ctx.strokeStyle = "#7ec8ff88";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(ZAP_POLE.x, ZAP_POLE.y - 10, 40, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawLobPot(): void {
+  softShadow(ctx, LOB_POT.x, LOB_POT.y + 6, 16, 8, 0.22);
+  const pot = ctx.createRadialGradient(LOB_POT.x - 4, LOB_POT.y - 4, 2, LOB_POT.x, LOB_POT.y, 16);
+  pot.addColorStop(0, "#b88858");
+  pot.addColorStop(1, "#6a4028");
+  ctx.fillStyle = pot;
+  ctx.beginPath();
+  ctx.ellipse(LOB_POT.x, LOB_POT.y, 16, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#c8a878";
+  ctx.fillRect(LOB_POT.x - 4, LOB_POT.y - 22, 8, 14);
+}
+
+function drawLamp(): void {
+  softShadow(ctx, LAMP.x, LAMP.y + 6, 10, 6, 0.2);
+  ctx.fillStyle = "#4a4030";
+  ctx.fillRect(LAMP.x - 3, LAMP.y - 20, 6, 28);
+  const glow = ctx.createRadialGradient(LAMP.x, LAMP.y - 24, 1, LAMP.x, LAMP.y - 24, 14);
+  glow.addColorStop(0, "#fff0a0ee");
+  glow.addColorStop(0.5, "#f0d070aa");
+  glow.addColorStop(1, "#f0d07000");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(LAMP.x, LAMP.y - 24, 14, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawScarecrow(): void {
+  const dead = state.scarecrowHp <= 0;
+  softShadow(ctx, SCARECROW.x, SCARECROW.y + 8, 16, 8, 0.25);
+  ctx.fillStyle = dead ? "#5c5348" : "#8a6a40";
+  ctx.fillRect(SCARECROW.x - 3, SCARECROW.y - 30, 6, 40);
+  ctx.fillStyle = dead ? "#6a6050" : "#c8a060";
+  ctx.fillRect(SCARECROW.x - 16, SCARECROW.y - 22, 32, 10);
+  const head = ctx.createRadialGradient(SCARECROW.x - 2, SCARECROW.y - 36, 1, SCARECROW.x, SCARECROW.y - 34, 10);
+  head.addColorStop(0, dead ? "#8a8070" : "#e0c080");
+  head.addColorStop(1, dead ? "#6a6050" : "#a88040");
+  ctx.fillStyle = head;
+  ctx.beginPath();
+  ctx.arc(SCARECROW.x, SCARECROW.y - 34, 10, 0, Math.PI * 2);
+  ctx.fill();
+  if (!dead) bar(SCARECROW.x - 18, SCARECROW.y + 14, 36, state.scarecrowHp / 90, "#c8a060");
+}
+
+function drawBeeBox(): void {
+  softShadow(ctx, BEE.x, BEE.y + 6, 16, 8, 0.22);
+  const box = ctx.createLinearGradient(BEE.x - 14, BEE.y - 12, BEE.x + 14, BEE.y + 8);
+  box.addColorStop(0, "#e0c060");
+  box.addColorStop(1, "#a87828");
+  ctx.fillStyle = box;
+  ctx.beginPath();
+  ctx.roundRect(BEE.x - 14, BEE.y - 12, 28, 20, 3);
+  ctx.fill();
+  ctx.fillStyle = "#3a2a10";
+  ctx.fillRect(BEE.x - 4, BEE.y - 4, 8, 8);
+}
+
+function drawBell(): void {
+  softShadow(ctx, BELL.x, BELL.y + 8, 12, 6, 0.22);
+  const bell = ctx.createRadialGradient(BELL.x - 2, BELL.y - 12, 1, BELL.x, BELL.y - 4, 12);
+  bell.addColorStop(0, "#efe0a0");
+  bell.addColorStop(1, "#a89040");
+  ctx.fillStyle = bell;
+  ctx.beginPath();
+  ctx.arc(BELL.x, BELL.y - 8, 10, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(BELL.x - 8, BELL.y - 8, 16, 10);
+  ctx.fillStyle = "#4a4030";
+  ctx.fillRect(BELL.x - 2, BELL.y + 2, 4, 12);
+}
+
+function drawBurner(): void {
+  softShadow(ctx, BURNER.x, BURNER.y + 6, 14, 8, 0.22);
+  ctx.fillStyle = "#5a4a40";
+  ctx.beginPath();
+  ctx.roundRect(BURNER.x - 10, BURNER.y - 8, 20, 16, 2);
+  ctx.fill();
+  const flame = ctx.createLinearGradient(BURNER.x, BURNER.y - 70, BURNER.x, BURNER.y - 8);
+  flame.addColorStop(0, "#f0e08088");
+  flame.addColorStop(0.5, "#e8783088");
+  flame.addColorStop(1, "#a0302088");
+  ctx.fillStyle = flame;
+  ctx.beginPath();
+  ctx.moveTo(BURNER.x - 18, BURNER.y - 8);
+  ctx.lineTo(BURNER.x, BURNER.y - 70);
+  ctx.lineTo(BURNER.x + 18, BURNER.y - 8);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawSaltRing(): void {
+  ctx.strokeStyle = "#e8e0d0aa";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(SALT_RING.x, SALT_RING.y, 52, 22, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#f4f0e044";
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(SALT_RING.x + Math.cos(a) * 48, SALT_RING.y + Math.sin(a) * 18, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawTower(): void {
+  softShadow(ctx, TOWER.x, TOWER.y + 6, 14, 8, 0.28);
+  const wood = getPaintKit().wood;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(TOWER.x - 10, TOWER.y - 40, 20, 48);
+  ctx.clip();
+  ctx.drawImage(wood, TOWER.x - 10, TOWER.y - 40, 20, 48);
+  ctx.restore();
+  ctx.fillStyle = "#6a5a4888";
+  ctx.fillRect(TOWER.x - 10, TOWER.y - 40, 20, 48);
+  ctx.fillStyle = "#4a3a28";
+  ctx.beginPath();
+  ctx.moveTo(TOWER.x - 14, TOWER.y - 40);
+  ctx.lineTo(TOWER.x, TOWER.y - 58);
+  ctx.lineTo(TOWER.x + 14, TOWER.y - 40);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawSlime(x: number, y: number, life: number): void {
+  ctx.globalAlpha = Math.min(0.35, life / 6);
+  ctx.fillStyle = "#d8c040";
+  ctx.beginPath();
+  ctx.ellipse(x, y, 22, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawRumbleMark(x: number, y: number, warn: number): void {
+  ctx.strokeStyle = warn < 0.6 ? "#e05040" : "#c8a060";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, 22 + Math.sin(warn * 8) * 4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#c8a060aa";
+  ctx.font = "11px Trebuchet MS";
+  ctx.fillText("!", x - 3, y + 4);
+}
+
+function drawSpore(x: number, y: number, life: number): void {
+  ctx.globalAlpha = Math.min(0.4, life / 7);
+  ctx.fillStyle = "#90a868";
+  ctx.beginPath();
+  ctx.ellipse(x, y, 28, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawDecoy(x: number, y: number, life: number): void {
+  ctx.globalAlpha = Math.min(0.9, life / 3);
+  ctx.fillStyle = "#d8c090";
+  ctx.fillRect(x - 14, y - 8, 28, 16);
+  ctx.fillStyle = "#8a5040";
+  ctx.fillRect(x - 8, y - 14, 16, 8);
+  ctx.globalAlpha = 1;
+}
+
+function drawSearchlights(): void {
+  ctx.fillStyle = "#f0e8c022";
+  ctx.beginPath();
+  ctx.moveTo(120, 640);
+  ctx.lineTo(60, 80);
+  ctx.lineTo(140, 80);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(270, 640);
+  ctx.lineTo(250, 80);
+  ctx.lineTo(330, 80);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawNail(): void {
+  softShadow(ctx, NAIL.x, NAIL.y + 8, 14, 8, 0.25);
+  const wood = getPaintKit().wood;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(NAIL.x - 8, NAIL.y - 18, 16, 28);
+  ctx.clip();
+  ctx.drawImage(wood, NAIL.x - 8, NAIL.y - 18, 16, 28);
+  ctx.restore();
+  const metal = state.nailHp > 0 ? (state.nailWebbed > 0 ? "#6a8a6a" : "#8d9096") : "#5c5348";
+  ctx.fillStyle = `${metal}99`;
+  ctx.fillRect(NAIL.x - 8, NAIL.y - 18, 16, 28);
+  const barrel = ctx.createLinearGradient(NAIL.x - 3, NAIL.y - 28, NAIL.x + 3, NAIL.y - 16);
+  barrel.addColorStop(0, "#efe8d8");
+  barrel.addColorStop(1, metal);
+  ctx.fillStyle = barrel;
+  ctx.fillRect(NAIL.x - 3, NAIL.y - 28, 6, 12);
+  bar(NAIL.x - 18, NAIL.y + 14, 36, state.nailHp / state.nailMax, "#d9d3c4");
+}
+
+function drawCloud(x: number, y: number, life: number): void {
+  ctx.globalAlpha = Math.min(0.45, life / 4);
+  ctx.fillStyle = "#6a8a3a";
+  ctx.beginPath();
+  ctx.ellipse(x, y, 52, 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawBug(bug: GameState["bugs"][number]): void {
+  drawPaintedBug(ctx, bug, bar);
+}
+
+function drawDrop(x: number, y: number, element: ElementId, age: number): void {
+  const t = age / 0.7;
+  ctx.globalAlpha = 1 - t;
+  ctx.fillStyle = ELEMENTS[element].color;
+  ctx.beginPath();
+  ctx.arc(x, y - t * 40, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function bar(x: number, y: number, w: number, ratio: number, color: string): void {
+  ctx.fillStyle = "#1a2214aa";
+  ctx.fillRect(x, y, w, 5);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w * Math.max(0, Math.min(1, ratio)), 5);
+}
+
+function drawHud(): void {
+  if (state.phase !== "play") {
+    hud.innerHTML = "";
+    return;
+  }
+  const pending = (Object.keys(state.pending) as ElementId[])
+    .filter((id) => state.pending[id] > 0)
+    .map((id) => `${ELEMENTS[id].name} ${state.pending[id]}`)
+    .join(" · ");
+  const live = liveYardActive(state);
+  const gunStrip = live
+    ? `<div class="live-strip guns">${state.ownedGuns
+        .map(
+          (gun) =>
+            `<button class="live-chip ${state.gunId === gun ? "on" : ""}" data-live="gun:${gun}">${GUNS[gun].name.split(" ")[0]}</button>`,
+        )
+        .join("")}</div>`
+    : "";
+  const slotStrip = live
+    ? `<div class="live-strip slots">${LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key))
+        .map((key) => {
+          const on = defenseActive(state, key);
+          return `<button class="live-chip ${on ? "on" : ""}" data-live="slot:${key}">${slotLabel(key)}${on ? "" : " ·"}</button>`;
+        })
+        .join("")}</div>`
+    : "";
+  hud.innerHTML = `<div class="hud-frame">
+    <div class="topbar">
+      <div class="pill">${modeLabel(state.mode)} ${waveCapLabel(state)}</div>
+      <div class="pill">${state.credits} Credits</div>
+      <div class="pill">House ${Math.floor(state.houseHp)}</div>
+    </div>
+    <div class="bounty"><span style="width:${(state.bounty / 50) * 100}%"></span></div>
+    <div class="topbar" style="top:78px">
+      <div class="pill">${pending || "No drops yet"}</div>
+      <div class="pill">${GUNS[state.gunId].name} · ${livingBugs(state)} bugs</div>
+      <div class="pill">B ${state.bugBombs} · K ${state.patchKits} · D ${state.picnicDecoys}</div>
+    </div>
+    ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${gunStrip}${slotStrip}</div>` : ""}
+  </div>`;
+  hud.querySelectorAll("[data-live]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const act = (button as HTMLElement).getAttribute("data-live") || "";
+      onLiveAction(act);
+    });
+  });
+}
+
+function slotLabel(key: LiveSlotKey): string {
+  const labels: Record<LiveSlotKey, string> = {
+    glue: "Glue",
+    snap: "Snap",
+    popPots: "Pots",
+    thumper: "Thump",
+    nail: "Nail",
+    sprinkler: "Spray",
+    zapPole: "Zap",
+    lobPot: "Lob",
+    yardLamp: "Lamp",
+    scarecrow: "Scare",
+    beeBox: "Bees",
+    burnerVent: "Burn",
+    saltRing: "Salt",
+  };
+  return labels[key];
+}
+
+function onLiveAction(act: string): void {
+  if (!liveYardActive(state) || state.phase !== "play") return;
+  if (act.startsWith("gun:")) {
+    const gun = act.slice(4) as GunId;
+    if (state.ownedGuns.includes(gun)) {
+      state.gunId = gun;
+      toast = GUNS[gun].name;
+      toastLife = 1;
+      persist();
+      drawHud();
+    }
+    return;
+  }
+  if (act.startsWith("slot:")) {
+    toast = toggleLiveSlot(state, act.slice(5) as LiveSlotKey);
+    toastLife = 1.2;
+    persist();
+    drawHud();
+  }
+}
+
+function renderUi(): void {
+  if (state.phase === "play") {
+    overlay.innerHTML = "";
+    return;
+  }
+  if (state.phase === "catch") {
+    const rate = Math.round(overnightRate(state));
+    const hours = computeOvernight(state).hours;
+    overlay.innerHTML = `<div class="panel">
+      <h1>Overnight Catch</h1>
+      <p>Your traps worked while you were away.</p>
+      <p><strong>+${state.pendingCatch} Credits</strong></p>
+      <p class="muted">${hours.toFixed(1)} h · ${rate}/h from house tier ${state.houseTier} and fortifications · cap 8 h</p>
+      <p class="muted">Streak day ${Math.max(1, state.streak || 1)}</p>
+      <button data-act="claim-catch">Collect</button>
+    </div>`;
+  } else if (state.phase === "resume") {
+    overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1><p>Tap to continue</p><p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)}. The yard is paused.</p>
+      <div class="row meta-row">
+        <button class="secondary" data-act="guide">Field Guide</button>
+        <button class="secondary" data-act="daily">Daily</button>
+      </div>
+    </div>`;
+    overlay.querySelector(".panel")?.addEventListener("pointerdown", (event) => {
+      const target = event.target as HTMLElement;
+      if (target.closest("button")) return;
+      beginResume();
+    });
+  } else if (state.phase === "result") {
+    const lost = state.message.startsWith("The house fell") || state.message.startsWith("The Long Night ends");
+    const night = state.mode === "longNight";
+    const news = state.guideNews.length
+      ? `<p class="guide-news">New: ${state.guideNews.map((kind) => BUGS[kind].name).join(", ")}</p>`
+      : "";
+    const nextLabel = lost
+      ? night
+        ? "Retry night"
+        : "Retry"
+      : night
+        ? "Next night"
+        : "Next wave";
+    overlay.innerHTML = `<div class="panel">
+      <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${state.wave} done`}</h1>
+      <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
+      ${news}
+      <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
+      <div class="row">
+        <button data-act="${lost ? "retry" : "next"}">${nextLabel}</button>
+        <button class="secondary" data-act="shed">Dot's Shed</button>
+      </div>
+      <div class="row meta-row">
+        <button class="secondary" data-act="guide">Field Guide</button>
+        <button class="secondary" data-act="daily">Daily</button>
+        ${night ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>` : ""}
+      </div>
+    </div>`;
+  } else if (state.phase === "won") {
+    const yearTwoDone = state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX;
+    overlay.innerHTML = `<div class="panel">
+      <h1>${yearTwoDone ? "Year Two held" : "The Lantern Moth is down"}</h1>
+      <p>${
+        yearTwoDone
+          ? `Waves ${CAMPAIGN_MAX + 1}–${YEAR_TWO_MAX} are clear. The house still stands under glow pressure.`
+          : `All five chapters are clear through wave ${MAX_WAVE}. The house still stands.`
+      }</p>
+      <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
+      <div class="row">
+        ${
+          !yearTwoDone
+            ? `<button data-act="year-two">Enter Year Two</button>`
+            : `<button data-act="long-night">The Long Night</button>`
+        }
+        <button class="secondary" data-act="shed">Dot's Shed</button>
+        <button class="secondary" data-act="guide">Field Guide</button>
+      </div>
+    </div>`;
+  } else if (state.phase === "shed") {
+    overlay.innerHTML = shedHtml();
+  } else if (state.phase === "guide") {
+    overlay.innerHTML = guideHtml();
+  } else if (state.phase === "daily") {
+    overlay.innerHTML = dailyHtml();
+  }
+  overlay.querySelectorAll("button").forEach((button) => {
+    button.addEventListener("click", () => onAction(button.getAttribute("data-act") || ""));
+  });
+}
+
+function shedHtml(): string {
+  const tab = state.shedTab;
+  const gunCost = state.gunLevel < 12 ? PRICES.gunLevel(state.gunLevel + 1) : 0;
+  const repair = repairCost(state);
+  const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
+  const backLabel =
+    state.houseHp <= 0
+      ? "Repair first"
+      : state.mode === "longNight"
+        ? "Resume night"
+        : state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX && (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0
+          ? "Done"
+          : state.mode === "campaign" && state.wave >= MAX_WAVE && (state.stars[MAX_WAVE - 1] ?? 0) > 0
+            ? "Done"
+            : (state.stars[state.wave - 1] ?? 0) > 0
+              ? "Next wave"
+              : "Retry wave";
+  const modeButtons = [
+    longNightUnlocked(state)
+      ? state.mode === "longNight"
+        ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>`
+        : `<button class="secondary" data-act="long-night">The Long Night</button>`
+      : "",
+    yearTwoUnlocked(state) && state.mode === "campaign"
+      ? `<button class="secondary" data-act="year-two">Year Two</button>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+  return `<div class="panel">
+    <h1>Dot's Shed</h1>
+    <p>${state.credits} Credits · House tier ${state.houseTier} · ${state.fenceMaterial} fence</p>
+    <p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
+    <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
+    ${state.message ? `<p class="muted">${state.message}</p>` : ""}
+    <div class="row">
+      <button class="${tab === "offense" ? "" : "secondary"}" data-act="tab:offense">Offense</button>
+      <button class="${tab === "defense" ? "" : "secondary"}" data-act="tab:defense">Defense</button>
+      <button class="${tab === "repairs" ? "" : "secondary"}" data-act="tab:repairs">Repairs</button>
+      <button class="${tab === "helpers" ? "" : "secondary"}" data-act="tab:helpers">Helpers</button>
+    </div>
+    <div class="shop">
+      ${tab === "offense" ? offenseItems(gunCost) : ""}
+      ${tab === "defense" ? defenseItems() : ""}
+      ${tab === "repairs" ? repairItems(repair) : ""}
+      ${tab === "helpers" ? helperItems() : ""}
+    </div>
+    <div class="row">
+      <button data-act="back">${backLabel}</button>
+      <button class="secondary" data-act="guide">Field Guide</button>
+      <button class="secondary" data-act="daily">Daily</button>
+      ${modeButtons}
+      <button class="secondary" data-act="reset">Start over</button>
+    </div>
+  </div>`;
+}
+
+function guideHtml(): string {
+  const focus = state.guideFocus;
+  if (focus && BUGS[focus]) {
+    const def = BUGS[focus];
+    const entry = state.guide[focus];
+    const tier = stampTier(entry.kills);
+    return `<div class="panel">
+      <h1>${entry.discovered ? def.name : "Unknown bug"}</h1>
+      <div class="guide-swatch" style="background:${entry.discovered ? def.color : "#24301c"};border-color:${entry.discovered ? def.accent : "#5a4834"}"></div>
+      <p>${entry.discovered ? GUIDE_TIPS[focus] : "Fight this bug to open its page."}</p>
+      <p class="muted">${entry.discovered ? `${threatNote(focus)} · ${creditValue(focus)}` : "Silhouette only"}</p>
+      <p class="muted">Kills ${entry.kills} · Stamp ${stampLabel(tier)} · +${tier * 2}% damage</p>
+      <button data-act="guide-back">Back to roster</button>
+    </div>`;
+  }
+  const families = BUG_FAMILIES.map((family) => {
+    const cells = family.members
+      .map((kind) => {
+        const entry = state.guide[kind];
+        const def = BUGS[kind];
+        const known = entry?.discovered;
+        return `<button class="guide-cell ${known ? "" : "locked"}" data-act="guide:${kind}" style="--bug:${known ? def.color : "#2a3622"}">
+          <span class="dot"></span>
+          <small>${known ? def.name.split(" ").slice(-1)[0] : "???"}</small>
+        </button>`;
+      })
+      .join("");
+    const done = state.familyBonus.includes(family.id);
+    return `<div class="guide-family"><strong>${family.name}${done ? " ✓" : ""}</strong><div class="guide-grid">${cells}</div></div>`;
+  }).join("");
+  return `<div class="panel">
+    <h1>Field Guide</h1>
+    <p class="muted">${discoveredCount(state)} / ${Object.keys(BUGS).length} bugs · stamps add damage</p>
+    <div class="shop guide-scroll">${families}</div>
+    <button data-act="meta-back">Back</button>
+  </div>`;
+}
+
+function dailyHtml(): string {
+  ensureDaily(state);
+  const goals = state.dailyGoals
+    .map((goal) => {
+      const label = dailyLabel(goal);
+      const status = goal.claimed ? "Claimed" : goal.done ? `${goal.reward}` : `${goal.progress}/${goal.target}`;
+      return `<div class="item"><div><strong>${label}</strong><small>${goal.done && !goal.claimed ? "Ready to claim" : goal.claimed ? "Done" : "In progress"}</small></div>
+        <button data-act="daily-claim:${goal.id}" ${goal.done && !goal.claimed ? "" : "disabled"}>${status}</button></div>`;
+    })
+    .join("");
+  const crateReady = state.dailyGoals.every((goal) => goal.claimed) && !state.dailyCrateClaimed;
+  return `<div class="panel">
+    <h1>Daily goals</h1>
+    <p class="muted">Streak ${state.streak || 0} · finish all three for a crate</p>
+    <div class="shop">${goals}
+      <div class="item"><div><strong>Daily crate</strong><small>${state.dailyCrateClaimed ? "Opened" : "Claim all goals first"}</small></div>
+        <button data-act="daily-crate" ${crateReady ? "" : "disabled"}>${state.dailyCrateClaimed ? "Open" : "500+"}</button></div>
+    </div>
+    <button data-act="meta-back">Back</button>
+  </div>`;
+}
+
+function gunItem(id: GunId, label: string, needWaveClear: number, key: number): string {
+  const owned = state.ownedGuns.includes(id);
+  const unlocked = (state.stars[needWaveClear - 1] ?? 0) > 0;
+  return item(
+    id,
+    label,
+    owned ? `Owned · press ${key}` : unlocked ? GUNS[id].name : `Clear wave ${needWaveClear} first`,
+    owned ? "Owned" : unlocked ? `${GUNS[id].price}` : "Locked",
+    owned || !unlocked,
+  );
+}
+
+function offenseItems(gunCost: number): string {
+  return [
+    item("gun", `Gun level ${Math.min(12, state.gunLevel + 1)}`, state.gunLevel >= 12 ? "Top level for this build" : "More damage for the held gun", state.gunLevel >= 12 ? "Max" : `${gunCost}`, state.gunLevel >= 12),
+    gunItem("salt", "Salt Scatter", 5, 2),
+    gunItem("nailGun", "Nail Driver", 7, 3),
+    gunItem("soaker", "Garden Soaker", 12, 4),
+    gunItem("spud", "Spud Lobber", 16, 5),
+    gunItem("zap", "Zap Wand", 22, 6),
+    gunItem("torch", "Weed Torch", 27, 7),
+    gunItem("firework", "Firework Rack", 33, 8),
+    item(
+      "lance",
+      "Glow Lance",
+      state.ownedGuns.includes("lance")
+        ? "Owned · press 9"
+        : !state.trophies.includes("rumble")
+          ? "Needs Rumblegut Trophy"
+          : (state.stars[40] ?? 0) === 0
+            ? "Clear wave 41 first"
+            : "Beam grows on one target",
+      state.ownedGuns.includes("lance") ? "Owned" : !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0 ? "Locked" : `${GUNS.lance.price}`,
+      state.ownedGuns.includes("lance") || !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0,
+    ),
+    ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${GUNS[gun as GunId].name}`, state.gunId === gun ? "Currently held" : "Switch held gun", state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
+  ].join("");
+}
+
+function defenseItems(): string {
+  const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
+  const liveLocked = state.houseTier < 3 && !liveForced;
+  return [
+    item(
+      "liveYard",
+      "Live Yard",
+      liveForced
+        ? "Forced on in Year Two and The Long Night"
+        : liveLocked
+          ? "Unlocks at house tier 3 (Cottage)"
+          : state.liveYard
+            ? "Place and swap defenses during a wave"
+            : "Optional: change the yard while bugs run",
+      liveForced ? "Forced" : liveLocked ? "Locked" : state.liveYard ? "On" : "Off",
+      liveForced || liveLocked,
+    ),
+    item("fence", "Fence", state.fenceOwned ? "Owned" : "Blocks bugs that walk", state.fenceOwned ? "Owned" : `${PRICES.fence}`, state.fenceOwned),
+    item("fence2", "Second fence", state.fence2Owned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Outer row", state.fence2Owned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.fence2}`, state.fence2Owned || state.houseTier < 3),
+    item("fence3", "Third fence", state.fence3Owned ? "Owned" : state.houseTier < 5 ? "Needs the brick house" : "Front row", state.fence3Owned ? "Owned" : state.houseTier < 5 ? "Locked" : `${PRICES.fence3}`, state.fence3Owned || state.houseTier < 5),
+    item("plank", "Plank Rebuild", state.fenceMaterial !== "picket" ? "Done" : !state.fenceOwned ? "Needs fence" : "Stronger wood fences", state.fenceMaterial !== "picket" ? "Owned" : !state.fenceOwned ? "Locked" : `${PRICES.plank}`, state.fenceMaterial !== "picket" || !state.fenceOwned),
+    item("stone", "Stone Rebuild", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Done" : state.fenceMaterial !== "plank" ? "Needs plank first" : "Hard stone fences", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Owned" : state.fenceMaterial !== "plank" ? "Locked" : `${PRICES.stone}`, state.fenceMaterial === "stone" || state.fenceMaterial === "steel" || state.fenceMaterial !== "plank"),
+    item("steel", "Steel Rebuild", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "stone" ? "Needs stone first" : "Steel fences", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "stone" ? "Locked" : `${PRICES.steel}`, state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" || state.fenceMaterial !== "stone"),
+    item("glowglass", "Glowglass Rebuild", state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "steel" ? "Needs steel first" : "Glowglass fences", state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "steel" ? "Locked" : `${PRICES.glowglass}`, state.fenceMaterial === "glowglass" || state.fenceMaterial !== "steel"),
+    item("glue", "Glue Patch", state.glueOwned ? "Owned" : "Slows bugs and stops a roll", state.glueOwned ? "Owned" : `${PRICES.glue}`, state.glueOwned),
+    item("spikes", "Spikes", state.spikesOwned ? "Owned" : "Hurts bugs while they chew", state.spikesOwned ? "Owned" : state.fenceOwned ? `${PRICES.spikes}` : "Needs fence", state.spikesOwned || !state.fenceOwned),
+    item("tallNet", "Tall Netting", state.tallNetOwned ? "Owned" : "Stops Pogo Fleas", state.tallNetOwned ? "Owned" : state.fenceOwned ? `${PRICES.tallNet}` : "Needs fence", state.tallNetOwned || !state.fenceOwned),
+    item("snap", "Snap Trap", state.snapOwned ? "Owned" : "One hard hit, then resets", state.snapOwned ? "Owned" : `${PRICES.snap}`, state.snapOwned),
+    item("popPots", "Pop Pots", state.popPotsOwned ? "Owned" : "Burst when jumpers land", state.popPotsOwned ? "Owned" : `${PRICES.popPots}`, state.popPotsOwned),
+    item("thumper", "Thumper", state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${PRICES.thumper}`, state.thumperOwned),
+    item("deepFoot", "Deep Footing", state.deepFootOwned ? "Owned" : "Stops Tunnelers", state.deepFootOwned ? "Owned" : state.fenceOwned ? `${PRICES.deepFoot}` : "Needs fence", state.deepFootOwned || !state.fenceOwned),
+    item("nail", "Nail Post", state.nailOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Shoots the nearest bug", state.nailOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.nail}`, state.nailOwned || state.houseTier < 2),
+    item("sprinkler", "Sprinkler", state.sprinklerOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Slows and hurts nearby bugs", state.sprinklerOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.sprinkler}`, state.sprinklerOwned || state.houseTier < 2),
+    item("zapPole", "Zap Pole", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Zaps a nearby bug", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.zapPole}`, state.zapPoleOwned || state.houseTier < 2),
+    item("lobPot", "Lob Pot", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.lobPot}`, state.lobPotOwned || state.houseTier < 3),
+    item("yardLamp", "Yard Lamp", state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${PRICES.yardLamp}`, state.yardLampOwned),
+    item("scarecrow", "Scarecrow", state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${PRICES.scarecrow}`, state.scarecrowOwned),
+    item("beeBox", "Bee Box", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Clear wave 22 first" : "Friendly bees sting bugs", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Locked" : `${PRICES.beeBox}`, state.beeBoxOwned || (state.stars[21] ?? 0) === 0),
+    item("repairBench", "Repair Bench", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Clear wave 25 first" : "Mends fences during a wave", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Locked" : `${PRICES.repairBench}`, state.repairBenchOwned || (state.stars[24] ?? 0) === 0),
+    item("lookoutBell", "Lookout Bell", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Clear wave 26 first" : "Earlier digger warnings", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Locked" : `${PRICES.lookoutBell}`, state.lookoutBellOwned || (state.stars[25] ?? 0) === 0),
+    item("burnerVent", "Burner Vent", state.burnerVentOwned ? "Owned" : (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : "Cone of flame", state.burnerVentOwned ? "Owned" : (state.stars[26] ?? 0) === 0 ? "Locked" : `${PRICES.burnerVent}`, state.burnerVentOwned || (state.stars[26] ?? 0) === 0),
+    item("saltRing", "Salt Ring", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Clear wave 30 first" : "Hurts soft bugs, dries slime", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Locked" : `${PRICES.saltRing}`, state.saltRingOwned || (state.stars[29] ?? 0) === 0),
+    item("cabin", "Cabin", state.houseTier >= 2 ? "Built" : (state.stars[4] ?? 0) === 0 ? "Clear wave 5 first" : "Turret post and more health", state.houseTier >= 2 ? "Built" : `${PRICES.cabin}`, state.houseTier >= 2 || (state.stars[4] ?? 0) === 0),
+    item("cottage", "Cottage", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Needs Queen Crumb Trophy" : "Second fence row", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Locked" : `${PRICES.cottage}`, state.houseTier >= 3 || !state.trophies.includes("queen")),
+    item("farmhouse", "Farmhouse", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Clear wave 16 first" : "Roof gun and more health", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Locked" : `${PRICES.farmhouse}`, state.houseTier >= 4 || (state.stars[15] ?? 0) === 0),
+    item("brick", "Brick House", state.houseTier >= 5 ? "Built" : !state.trophies.includes("pinch") ? "Needs Old Pinch Trophy" : "Third fence row", state.houseTier >= 5 ? "Built" : !state.trophies.includes("pinch") ? "Locked" : `${PRICES.brick}`, state.houseTier >= 5 || !state.trophies.includes("pinch")),
+    item("homestead", "Walled Homestead", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Needs Granny Longlegs Trophy" : "Watchtower and more health", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Locked" : `${PRICES.homestead}`, state.houseTier >= 6 || !state.trophies.includes("granny")),
+    item("stronghold", "Stronghold", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Needs Rumblegut Trophy" : "Second roof mount", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Locked" : `${PRICES.stronghold}`, state.houseTier >= 7 || !state.trophies.includes("rumble")),
+    item("fortress", "Fortress", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Needs Lantern Moth Trophy" : "Searchlights", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Locked" : `${PRICES.fortress}`, state.houseTier >= 8 || !state.trophies.includes("lantern")),
+  ].join("");
+}
+
+function repairItems(repair: number): string {
+  return item("repair", "Repair everything", repair > 0 ? "Mend fences, turret, scarecrow, and house" : "Nothing damaged", repair > 0 ? `${repair}` : "None", repair <= 0);
+}
+
+function helperItems(): string {
+  return [
+    item("bugBomb", "Bug Bomb", `Owned ${state.bugBombs} · press B in a wave`, `${PRICES.bugBomb}`, false),
+    item("patchKit", "Patch Kit", `Owned ${state.patchKits} · press P in a wave`, `${PRICES.patchKit}`, false),
+    item("picnicDecoy", "Picnic Decoy", `Owned ${state.picnicDecoys} · press O in a wave`, `${PRICES.picnicDecoy}`, false),
+  ].join("");
+}
+
+function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {
+  return `<div class="item"><div><strong>${title}</strong><small>${detail}</small></div>
+    <button data-act="buy:${id}" ${disabled ? "disabled" : ""}>${label}</button></div>`;
+}
+
+function onAction(act: string): void {
+  if (act.startsWith("tab:")) {
+    state.shedTab = act.slice(4) as GameState["shedTab"];
+    renderUi();
+    return;
+  }
+  if (act.startsWith("buy:")) {
+    const result = buy(state, act.slice(4));
+    state.message = result;
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "claim-catch") {
+    const gained = claimOvernight(state);
+    state.message = gained > 0 ? `Collected ${gained} Credits` : "Nothing waiting";
+    const next = state.uiReturn === "catch" ? "shed" : state.uiReturn;
+    state.phase = next === "play" ? "resume" : next;
+    if (state.phase === "guide" || state.phase === "daily") state.phase = "shed";
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "guide") {
+    state.uiReturn = state.phase === "guide" ? state.uiReturn : state.phase;
+    state.guideFocus = "";
+    state.phase = "guide";
+    persist();
+    renderUi();
+    return;
+  }
+  if (act.startsWith("guide:")) {
+    state.guideFocus = act.slice(6) as BugKind;
+    renderUi();
+    return;
+  }
+  if (act === "guide-back") {
+    state.guideFocus = "";
+    renderUi();
+    return;
+  }
+  if (act === "daily") {
+    state.uiReturn = state.phase === "daily" ? state.uiReturn : state.phase;
+    ensureDaily(state);
+    state.phase = "daily";
+    persist();
+    renderUi();
+    return;
+  }
+  if (act.startsWith("daily-claim:")) {
+    state.message = claimDailyGoal(state, act.slice(12));
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "daily-crate") {
+    state.message = claimDailyCrate(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "meta-back") {
+    const back = state.uiReturn;
+    state.phase = back === "play" || back === "catch" ? "shed" : back;
+    if (state.phase === "guide" || state.phase === "daily") state.phase = "shed";
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "shed") {
+    state.phase = "shed";
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "year-two") {
+    if (!yearTwoUnlocked(state) && (state.stars[MAX_WAVE - 1] ?? 0) === 0) {
+      state.message = "Clear wave 50 first";
+      persist();
+      renderUi();
+      return;
+    }
+    enterYearTwo(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "long-night") {
+    if (!longNightUnlocked(state)) {
+      state.message = "Clear wave 20 to open The Long Night";
+      persist();
+      renderUi();
+      return;
+    }
+    if (state.houseHp <= 0) {
+      state.phase = "shed";
+      state.shedTab = "repairs";
+      state.message = "Repair the house first.";
+      persist();
+      renderUi();
+      return;
+    }
+    enterLongNight(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "leave-night") {
+    leaveLongNight(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "next") {
+    if (state.mode === "longNight") {
+      if (!state.message.startsWith("The Long Night ends") && !state.message.startsWith("The house fell")) {
+        state.longNightWave += 1;
+        state.longNightBest = Math.max(state.longNightBest, state.longNightWave - 1);
+      }
+      startWave(state);
+      persist();
+      renderUi();
+      return;
+    }
+    state.wave += 1;
+    if (state.mode === "campaign" && state.wave > CAMPAIGN_MAX) {
+      state.mode = "yearTwo";
+      state.liveYard = true;
+    }
+    state.campaignWave = state.wave;
+    startWave(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "retry" || act === "back") {
+    if (
+      state.mode === "campaign" &&
+      state.wave >= MAX_WAVE &&
+      (state.stars[MAX_WAVE - 1] ?? 0) > 0 &&
+      state.houseHp > 0 &&
+      act === "back"
+    ) {
+      state.phase = "won";
+      renderUi();
+      return;
+    }
+    if (
+      state.mode === "yearTwo" &&
+      state.wave >= YEAR_TWO_MAX &&
+      (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0 &&
+      state.houseHp > 0 &&
+      act === "back"
+    ) {
+      state.phase = "won";
+      renderUi();
+      return;
+    }
+    if (state.houseHp <= 0) {
+      state.phase = "shed";
+      state.shedTab = "repairs";
+      state.message = "Repair the house before the retry.";
+      persist();
+      renderUi();
+      return;
+    }
+    if (state.mode === "longNight") {
+      startWave(state);
+      persist();
+      renderUi();
+      return;
+    }
+    if (act === "back" && (state.stars[state.wave - 1] ?? 0) > 0) {
+      state.wave += 1;
+      if (state.mode === "campaign" && state.wave > CAMPAIGN_MAX) {
+        state.mode = "yearTwo";
+        state.liveYard = true;
+      }
+      state.campaignWave = state.wave;
+    }
+    startWave(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "reset") {
+    clearSave();
+    state = newGame();
+    persist();
+    renderUi();
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+void HOUSE_Y;

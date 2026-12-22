@@ -1,0 +1,20 @@
+# Swarm Season prototype
+
+Waves 1 to 50 (Lawn, Creek, Orchard, Quarry Road, and The Crater), then Year Two (51–100 remixed glow pressure) and The Long Night (endless, unlocks after wave 20). Procedural hand-painted 2D look (yard textures, mean bug silhouettes, wood/parchment UI) — still prototype art, not final painted sprites.
+
+## Play
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL. On a computer, the gun follows the mouse and fires by itself. On a phone, drag to aim. Space pauses. Keys 1 to 9 switch owned guns. Press B for a Bug Bomb, P for a Patch Kit, O for a Picnic Decoy.
+
+Kills drop elements. The result card turns them into Credits. Dot's Shed has Offense, Defense, Repairs, and Helpers tabs. House tiers go through Cabin, Cottage, Farmhouse, Brick House, Walled Homestead, Stronghold, and Fortress.
+
+The **Field Guide** unlocks bug pages as you fight them (stamps and family bonuses). **Overnight Catch** pays Credits from your fortifications while you are away (up to 8 hours). A light **Daily** set of three goals refreshes each day.
+
+After wave 50, **Year Two** keeps the house, forts, guns, and Field Guide under remixed threats. **The Long Night** opens after wave 20 for personal bests. **Live Yard** is forced in Year Two and The Long Night (optional from the Cottage in the campaign) so you can swap guns and place or pull owned defenses mid-wave.
+
+Progress saves on this device, including a wave in progress.

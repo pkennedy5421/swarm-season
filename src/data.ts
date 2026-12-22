@@ -1,0 +1,680 @@
+export const W = 390;
+export const H = 780;
+export const STEP = 1 / 60;
+export const SAVE_KEY = "swarm-season-save";
+export const SAVE_VERSION = 9;
+/** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
+export const MAX_WAVE = 50;
+
+export type ElementId = "waxolith" | "chitinium" | "carapacine" | "swarmium" | "queenstone";
+export type BugKind =
+  | "nibbler"
+  | "dart"
+  | "pill"
+  | "flea"
+  | "gnat"
+  | "shield"
+  | "hauler"
+  | "jumbo"
+  | "queen"
+  | "spit"
+  | "stink"
+  | "hornet"
+  | "rammer"
+  | "twins"
+  | "sipper"
+  | "pop"
+  | "tunneler"
+  | "pack"
+  | "spiderling"
+  | "pinch"
+  | "jumper"
+  | "termite"
+  | "moth"
+  | "netter"
+  | "boots"
+  | "chirp"
+  | "cicada"
+  | "roach"
+  | "egg"
+  | "airlift"
+  | "granny"
+  | "rhino"
+  | "slime"
+  | "nurse"
+  | "shard"
+  | "hive"
+  | "worm"
+  | "phase"
+  | "crystal"
+  | "pouncer"
+  | "rumble"
+  | "magnet"
+  | "spore"
+  | "prism"
+  | "lantern"
+  | "glowDart"
+  | "glowHornet"
+  | "glowShield"
+  | "glowRammer";
+
+export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance";
+export type FenceMaterial = "picket" | "plank" | "stone" | "steel" | "glowglass";
+
+export const ELEMENTS: Record<ElementId, { name: string; credits: number; color: string }> = {
+  waxolith: { name: "Waxolith", credits: 20, color: "#d9c27a" },
+  chitinium: { name: "Chitinium", credits: 50, color: "#c9844a" },
+  carapacine: { name: "Carapacine", credits: 100, color: "#8ea0b5" },
+  swarmium: { name: "Swarmium", credits: 40, color: "#d36b62" },
+  queenstone: { name: "Queenstone", credits: 0, color: "#7d5cff" },
+};
+
+export interface BugDef {
+  name: string;
+  element: ElementId;
+  queenCredits?: number;
+  hp: number;
+  speed: number;
+  radius: number;
+  houseDps: number;
+  fenceDps: number;
+  flying?: boolean;
+  hops?: boolean;
+  shell?: boolean;
+  spit?: boolean;
+  dig?: boolean;
+  charge?: boolean;
+  pack?: boolean;
+  pop?: boolean;
+  sip?: boolean;
+  leap?: boolean;
+  wood?: boolean;
+  dust?: boolean;
+  web?: boolean;
+  segment?: boolean;
+  aura?: boolean;
+  bury?: boolean;
+  eggs?: boolean;
+  carry?: boolean;
+  bridges?: boolean;
+  mound?: boolean;
+  slime?: boolean;
+  heal?: boolean;
+  dash?: boolean;
+  hive?: boolean;
+  split?: boolean;
+  phase?: boolean;
+  crystal?: boolean;
+  pounce?: boolean;
+  rumble?: boolean;
+  magnet?: boolean;
+  spore?: boolean;
+  prism?: boolean;
+  lantern?: boolean;
+  glow?: boolean;
+  trail?: boolean;
+  boss?: boolean;
+  color: string;
+  accent: string;
+}
+
+export const BUGS: Record<BugKind, BugDef> = {
+  nibbler: { name: "Lawn Nibbler", element: "waxolith", hp: 16, speed: 20, radius: 14, houseDps: 6, fenceDps: 5, color: "#5f8a32", accent: "#2f4a18" },
+  dart: { name: "Dart Ant", element: "swarmium", hp: 9, speed: 52, radius: 9, houseDps: 4, fenceDps: 2, color: "#a8322a", accent: "#4a1410" },
+  pill: { name: "Pill Roller", element: "carapacine", hp: 32, speed: 30, radius: 13, houseDps: 7, fenceDps: 8, color: "#7a7872", accent: "#3a3834" },
+  flea: { name: "Pogo Flea", element: "waxolith", hp: 13, speed: 36, radius: 10, houseDps: 5, fenceDps: 3, hops: true, color: "#2e2822", accent: "#6a5a40" },
+  gnat: { name: "Gnat Cloud", element: "swarmium", hp: 26, speed: 34, radius: 16, houseDps: 5, fenceDps: 0, flying: true, color: "#8a9096", accent: "#3a4044" },
+  shield: { name: "Shield Beetle", element: "carapacine", hp: 44, speed: 26, radius: 15, houseDps: 8, fenceDps: 7, shell: true, color: "#355a3a", accent: "#1a2e1c" },
+  hauler: { name: "Hauler Ant", element: "chitinium", hp: 38, speed: 24, radius: 14, houseDps: 7, fenceDps: 6, color: "#7a4228", accent: "#3a2010" },
+  jumbo: { name: "Jumbo Nibbler", element: "queenstone", queenCredits: 1500, hp: 200, speed: 18, radius: 28, houseDps: 14, fenceDps: 12, color: "#4a7224", accent: "#203810" },
+  queen: { name: "Queen Crumb", element: "queenstone", queenCredits: 5000, hp: 560, speed: 10, radius: 32, houseDps: 16, fenceDps: 10, boss: true, color: "#5a3568", accent: "#2a1834" },
+  spit: { name: "Spit Bug", element: "waxolith", hp: 28, speed: 22, radius: 13, houseDps: 5, fenceDps: 3, spit: true, color: "#6a8a4a", accent: "#304020" },
+  stink: { name: "Stink Marcher", element: "chitinium", hp: 40, speed: 24, radius: 15, houseDps: 7, fenceDps: 6, color: "#5a7040", accent: "#3a5020" },
+  hornet: { name: "Dive Hornet", element: "chitinium", hp: 28, speed: 40, radius: 12, houseDps: 8, fenceDps: 0, flying: true, color: "#c8a020", accent: "#1a1a12" },
+  rammer: { name: "Stag Rammer", element: "carapacine", hp: 75, speed: 22, radius: 17, houseDps: 10, fenceDps: 14, charge: true, color: "#4a3a28", accent: "#1a1410" },
+  twins: { name: "Battering Twins", element: "queenstone", queenCredits: 1500, hp: 280, speed: 20, radius: 26, houseDps: 14, fenceDps: 16, charge: true, color: "#5a4030", accent: "#201810" },
+  sipper: { name: "Sipper", element: "waxolith", hp: 24, speed: 36, radius: 11, houseDps: 4, fenceDps: 5, flying: true, sip: true, color: "#7a6a88", accent: "#2a2030" },
+  pop: { name: "Pop Beetle", element: "waxolith", hp: 22, speed: 28, radius: 12, houseDps: 6, fenceDps: 10, pop: true, color: "#c86428", accent: "#502010" },
+  tunneler: { name: "Tunneler", element: "chitinium", hp: 42, speed: 30, radius: 14, houseDps: 9, fenceDps: 8, dig: true, color: "#6a5a40", accent: "#2a2418" },
+  pack: { name: "Pack Spider", element: "swarmium", hp: 50, speed: 26, radius: 16, houseDps: 8, fenceDps: 6, pack: true, color: "#4a3a48", accent: "#1a1018" },
+  spiderling: { name: "Spiderling", element: "swarmium", hp: 8, speed: 48, radius: 7, houseDps: 3, fenceDps: 2, color: "#5a4a58", accent: "#201820" },
+  pinch: { name: "Old Pinch", element: "queenstone", queenCredits: 5000, hp: 700, speed: 12, radius: 34, houseDps: 18, fenceDps: 12, boss: true, color: "#3a5a68", accent: "#142028" },
+  jumper: { name: "Long Jumper", element: "chitinium", hp: 58, speed: 18, radius: 18, houseDps: 9, fenceDps: 4, leap: true, color: "#6a9a38", accent: "#284818" },
+  termite: { name: "Termite Gnawer", element: "chitinium", hp: 38, speed: 28, radius: 13, houseDps: 0, fenceDps: 22, wood: true, color: "#d8c8a0", accent: "#6a5a40" },
+  moth: { name: "Moth Duster", element: "chitinium", hp: 36, speed: 30, radius: 16, houseDps: 5, fenceDps: 0, flying: true, dust: true, color: "#e8e0d0", accent: "#7a7060" },
+  netter: { name: "Net Caster", element: "chitinium", hp: 42, speed: 24, radius: 15, houseDps: 6, fenceDps: 3, web: true, color: "#5a4a3a", accent: "#2a2018" },
+  boots: { name: "Hundred Boots", element: "queenstone", queenCredits: 1500, hp: 340, speed: 22, radius: 30, houseDps: 14, fenceDps: 12, segment: true, color: "#4a6040", accent: "#1a2818" },
+  chirp: { name: "Chirp Caller", element: "chitinium", hp: 48, speed: 16, radius: 14, houseDps: 4, fenceDps: 2, aura: true, color: "#8a6a30", accent: "#3a2a10" },
+  cicada: { name: "Cicada Sleeper", element: "swarmium", hp: 52, speed: 26, radius: 15, houseDps: 8, fenceDps: 7, bury: true, color: "#6a4a28", accent: "#a02020" },
+  roach: { name: "Nest Roach", element: "swarmium", hp: 54, speed: 22, radius: 16, houseDps: 7, fenceDps: 6, eggs: true, color: "#5a3a28", accent: "#2a1810" },
+  egg: { name: "Egg Case", element: "swarmium", hp: 16, speed: 0, radius: 10, houseDps: 0, fenceDps: 0, color: "#c8b090", accent: "#6a5a40" },
+  airlift: { name: "Airlift Dragonfly", element: "chitinium", hp: 44, speed: 34, radius: 15, houseDps: 6, fenceDps: 0, flying: true, carry: true, color: "#3a6a98", accent: "#142838" },
+  granny: { name: "Granny Longlegs", element: "queenstone", queenCredits: 5000, hp: 780, speed: 8, radius: 36, houseDps: 16, fenceDps: 8, bridges: true, boss: true, color: "#7a6a58", accent: "#2a2218" },
+  rhino: { name: "Rhino Plow", element: "carapacine", hp: 120, speed: 16, radius: 22, houseDps: 12, fenceDps: 14, mound: true, color: "#5a5040", accent: "#2a2418" },
+  slime: { name: "Slime Slug", element: "waxolith", hp: 50, speed: 14, radius: 18, houseDps: 5, fenceDps: 4, slime: true, color: "#d8c040", accent: "#6a5820" },
+  nurse: { name: "Nurse Ant", element: "waxolith", hp: 42, speed: 22, radius: 13, houseDps: 3, fenceDps: 2, heal: true, color: "#e8e0d8", accent: "#a05040" },
+  shard: { name: "Shard Mantis", element: "chitinium", hp: 75, speed: 28, radius: 16, houseDps: 10, fenceDps: 8, dash: true, color: "#7ad0d8", accent: "#2a5860" },
+  hive: { name: "Hive Balloon", element: "queenstone", queenCredits: 1500, hp: 400, speed: 12, radius: 30, houseDps: 6, fenceDps: 0, flying: true, hive: true, color: "#c8a878", accent: "#5a4030" },
+  worm: { name: "Split Worm", element: "carapacine", hp: 95, speed: 24, radius: 18, houseDps: 9, fenceDps: 10, split: true, color: "#8a6068", accent: "#3a2030" },
+  phase: { name: "Phase Moth", element: "chitinium", hp: 60, speed: 32, radius: 15, houseDps: 7, fenceDps: 0, flying: true, phase: true, color: "#3a2a48", accent: "#7a5aa8" },
+  crystal: { name: "Crystal Back", element: "carapacine", hp: 110, speed: 18, radius: 20, houseDps: 11, fenceDps: 10, crystal: true, color: "#6a8ab8", accent: "#d0e8f8" },
+  pouncer: { name: "Pouncer", element: "chitinium", hp: 70, speed: 20, radius: 15, houseDps: 8, fenceDps: 6, pounce: true, color: "#4a3a28", accent: "#c8a040" },
+  rumble: { name: "Rumblegut", element: "queenstone", queenCredits: 5000, hp: 920, speed: 10, radius: 38, houseDps: 20, fenceDps: 14, rumble: true, dig: true, boss: true, color: "#4a3828", accent: "#1a140e" },
+  magnet: { name: "Magnet Scarab", element: "chitinium", hp: 85, speed: 20, radius: 17, houseDps: 8, fenceDps: 7, magnet: true, color: "#2a4a78", accent: "#6ad0e8" },
+  spore: { name: "Spore Puffer", element: "swarmium", hp: 75, speed: 16, radius: 20, houseDps: 5, fenceDps: 0, flying: true, spore: true, color: "#90a868", accent: "#3a5020" },
+  prism: { name: "Prism Beetle", element: "queenstone", queenCredits: 1500, hp: 450, speed: 14, radius: 32, houseDps: 14, fenceDps: 12, crystal: true, prism: true, color: "#8ab0d8", accent: "#e8f4ff" },
+  lantern: { name: "Lantern Moth", element: "queenstone", queenCredits: 5000, hp: 1050, speed: 8, radius: 40, houseDps: 18, fenceDps: 0, flying: true, lantern: true, boss: true, color: "#5a4068", accent: "#c8e090" },
+  glowDart: { name: "Glow Dart Ant", element: "swarmium", hp: 20, speed: 54, radius: 10, houseDps: 5, fenceDps: 3, glow: true, trail: true, color: "#c84840", accent: "#6fe0d6" },
+  glowHornet: { name: "Glow Dive Hornet", element: "chitinium", hp: 46, speed: 42, radius: 13, houseDps: 10, fenceDps: 0, flying: true, glow: true, color: "#e0c040", accent: "#6fe0d6" },
+  glowShield: { name: "Glow Shield Beetle", element: "carapacine", hp: 78, speed: 24, radius: 16, houseDps: 10, fenceDps: 9, shell: true, glow: true, crystal: true, color: "#457a4a", accent: "#6fe0d6" },
+  glowRammer: { name: "Glow Stag Rammer", element: "carapacine", hp: 120, speed: 22, radius: 18, houseDps: 12, fenceDps: 16, charge: true, glow: true, color: "#5a4a30", accent: "#6fe0d6" },
+};
+
+export type Spawn = { at: number; kind: BugKind; x: number };
+
+// Balance pass (smooth easy→hard ramp): denser mid/late spawns, spaced early dart lines,
+// sawtooth breathers after elites/bosses, timelines closer to design chapter lengths.
+export const WAVES: Spawn[][] = [
+  // 1–10 Lawn
+  // 1: teach aim — 8 nibblers, cannot lose
+  wave([
+    [0.8, "nibbler", 195], [5, "nibbler", 120], [9.5, "nibbler", 270], [14, "nibbler", 160],
+    [19, "nibbler", 230], [24, "nibbler", 90], [29, "nibbler", 300], [34, "nibbler", 195],
+  ]),
+  // 2: dart lines of 5, spaced so they do not all overlap (was peak ~18)
+  merge(dartLine(1, 150, 5), dartLine(16, 240, 5), dartLine(30, 195, 5), wave([[10, "nibbler", 100], [22, "nibbler", 290]])),
+  // 3: mix, still soft
+  wave([
+    [0.4, "nibbler", 100], [0.4, "nibbler", 290], [2, "dart", 180], [2.5, "dart", 200], [3, "dart", 220],
+    [8, "nibbler", 195], [12, "nibbler", 140], [12.5, "nibbler", 250], [16, "dart", 160], [16.5, "dart", 190],
+    [22, "nibbler", 110], [26, "nibbler", 280], [30, "dart", 195],
+  ]),
+  // 4: Pill Roller intro
+  wave([
+    [0.6, "pill", 195], [5, "nibbler", 110], [5.5, "nibbler", 280], [10, "pill", 140],
+    [14, "dart", 200], [14.5, "dart", 220], [18, "nibbler", 195], [24, "nibbler", 90], [28, "pill", 250], [32, "dart", 180],
+  ]),
+  // 5: Jumbo elite
+  merge(
+    wave([[0.8, "jumbo", 195], [8, "nibbler", 90], [8.5, "nibbler", 300], [18, "nibbler", 150], [22, "nibbler", 240]]),
+    dartLine(12, 180, 4),
+    dartLine(28, 210, 4),
+  ),
+  // 6: breather — Pogo Flea intro, light
+  wave([
+    [0.5, "flea", 120], [1.2, "flea", 260], [6, "nibbler", 195], [10, "flea", 195],
+    [16, "dart", 160], [16.4, "dart", 190], [22, "flea", 80], [23, "flea", 310], [30, "nibbler", 200],
+  ]),
+  // 7: Gnat Cloud intro + mix
+  wave([
+    [0.5, "gnat", 195], [5, "nibbler", 130], [5.5, "nibbler", 260], [10, "gnat", 110],
+    [14, "flea", 280], [18, "gnat", 240], [22, "dart", 170], [22.4, "dart", 200],
+    [28, "nibbler", 100], [32, "flea", 300], [36, "gnat", 180], [40, "nibbler", 220],
+  ]),
+  // 8: Shield Beetle intro
+  wave([
+    [0.6, "shield", 195], [6, "shield", 120], [10, "nibbler", 270], [14, "gnat", 180],
+    [18, "shield", 250], [22, "flea", 150], [26, "dart", 210], [30, "nibbler", 100],
+    [34, "gnat", 280], [38, "shield", 160], [42, "dart", 200],
+  ]),
+  // 9: Hauler Ant intro, denser lawn close
+  merge(
+    wave([
+      [0.5, "hauler", 195], [8, "hauler", 110], [14, "shield", 270], [20, "gnat", 200],
+      [26, "flea", 90], [32, "nibbler", 300], [38, "hauler", 160], [44, "shield", 240],
+    ]),
+    dartLine(4, 150, 4),
+    dartLine(24, 210, 4),
+    dartLine(40, 180, 4),
+  ),
+  // 10: Queen Crumb boss
+  merge(
+    wave([
+      [0.8, "queen", 195], [18, "nibbler", 280], [28, "shield", 150], [40, "gnat", 240],
+      [52, "hauler", 120], [64, "flea", 260], [76, "shield", 200],
+    ]),
+    dartLine(8, 130, 5),
+    dartLine(22, 220, 5),
+    dartLine(36, 160, 5),
+    dartLine(50, 250, 5),
+    dartLine(68, 190, 5),
+  ),
+  // 11–20 Creek
+  // 11: breather — Spit Bug intro
+  wave([
+    [0.6, "spit", 195], [6, "nibbler", 110], [6.5, "nibbler", 280], [12, "dart", 180], [12.5, "dart", 200],
+    [20, "spit", 140], [28, "nibbler", 200], [36, "spit", 250], [44, "dart", 160],
+  ]),
+  // 12: Stink Marcher
+  wave([
+    [0.5, "stink", 195], [5, "nibbler", 100], [5.5, "nibbler", 290], [12, "stink", 160],
+    [18, "flea", 220], [24, "dart", 180], [24.5, "dart", 200], [32, "spit", 140],
+    [40, "stink", 250], [48, "nibbler", 120], [52, "dart", 270],
+  ]),
+  // 13: Dive Hornet
+  wave([
+    [0.5, "hornet", 195], [5, "hornet", 120], [12, "nibbler", 260], [18, "gnat", 180],
+    [24, "hornet", 250], [30, "spit", 140], [36, "stink", 220], [42, "hornet", 100],
+    [48, "dart", 200], [48.5, "dart", 230], [54, "gnat", 160],
+  ]),
+  // 14: Stag Rammer
+  merge(
+    wave([
+      [0.6, "rammer", 195], [8, "stink", 110], [16, "rammer", 160], [24, "hornet", 220],
+      [32, "spit", 280], [40, "stink", 140], [48, "rammer", 250], [56, "hornet", 180],
+    ]),
+    dartLine(12, 240, 4),
+    dartLine(36, 170, 4),
+  ),
+  // 15: Battering Twins elite
+  merge(
+    wave([
+      [0.8, "twins", 195], [10, "nibbler", 90], [10.5, "nibbler", 300], [20, "spit", 150],
+      [30, "hornet", 240], [40, "rammer", 180], [50, "stink", 120], [58, "hornet", 260],
+    ]),
+    dartLine(16, 200, 4),
+  ),
+  // 16: breather — Sipper intro
+  wave([
+    [0.5, "sipper", 195], [6, "sipper", 120], [14, "shield", 260], [22, "nibbler", 180],
+    [30, "sipper", 250], [38, "stink", 140], [46, "gnat", 220], [54, "sipper", 100],
+  ]),
+  // 17: Pop Beetle
+  wave([
+    [0.5, "pop", 195], [4, "pop", 120], [10, "dart", 250], [16, "pop", 180],
+    [22, "nibbler", 100], [22.5, "nibbler", 290], [28, "hornet", 220], [34, "pop", 150],
+    [40, "sipper", 260], [46, "pop", 200], [52, "dart", 140], [58, "stink", 280],
+  ]),
+  // 18: Tunneler
+  wave([
+    [0.6, "tunneler", 195], [8, "tunneler", 120], [16, "flea", 260], [24, "tunneler", 180],
+    [32, "spit", 140], [40, "sipper", 250], [48, "tunneler", 100], [56, "pop", 220],
+    [64, "hornet", 160], [70, "tunneler", 280],
+  ]),
+  // 19: Pack Spider
+  wave([
+    [0.5, "pack", 195], [8, "pack", 140], [16, "tunneler", 250], [24, "hornet", 180],
+    [32, "pop", 120], [40, "stink", 280], [48, "pack", 160], [56, "sipper", 240],
+    [64, "tunneler", 100], [70, "hornet", 300],
+  ]),
+  // 20: Old Pinch boss
+  merge(
+    wave([
+      [0.8, "pinch", 195], [20, "tunneler", 250], [36, "pack", 150], [52, "hornet", 220],
+      [68, "rammer", 180], [84, "sipper", 120], [100, "pop", 280], [110, "stink", 200],
+    ]),
+    dartLine(10, 130, 5),
+    dartLine(28, 220, 5),
+    dartLine(48, 160, 5),
+    dartLine(72, 250, 5),
+    dartLine(96, 190, 5),
+  ),
+  // 21–30 Orchard
+  // 21: breather — Long Jumper intro
+  wave([
+    [0.6, "jumper", 195], [8, "nibbler", 110], [8.5, "nibbler", 280], [18, "jumper", 150],
+    [28, "flea", 240], [38, "dart", 180], [48, "nibbler", 200], [58, "jumper", 120],
+  ]),
+  // 22: Termite Gnawer
+  wave([
+    [0.5, "termite", 195], [8, "termite", 120], [16, "shield", 260], [24, "termite", 180],
+    [32, "spit", 140], [40, "nibbler", 300], [48, "termite", 100], [56, "jumper", 240],
+    [64, "dart", 160], [64.4, "dart", 190], [70, "shield", 280],
+  ]),
+  // 23: Moth Duster
+  wave([
+    [0.5, "moth", 195], [6, "moth", 120], [14, "gnat", 250], [22, "moth", 180],
+    [30, "hornet", 140], [38, "jumper", 220], [46, "termite", 100], [54, "moth", 280],
+    [62, "gnat", 160], [70, "sipper", 240],
+  ]),
+  // 24: Net Caster
+  wave([
+    [0.5, "netter", 195], [8, "netter", 140], [16, "sipper", 250], [24, "moth", 180],
+    [32, "termite", 120], [40, "pack", 280], [48, "netter", 160], [56, "jumper", 240],
+    [64, "hornet", 100], [72, "moth", 300],
+  ]),
+  // 25: Hundred Boots elite
+  merge(
+    wave([
+      [0.8, "boots", 195], [16, "jumper", 260], [28, "moth", 180], [40, "termite", 120],
+      [52, "netter", 240], [64, "pack", 160],
+    ]),
+    dartLine(8, 110, 5),
+    dartLine(24, 220, 5),
+    dartLine(48, 170, 5),
+  ),
+  // 26: breather — Chirp Caller intro
+  wave([
+    [0.5, "chirp", 195], [5, "nibbler", 100], [5.5, "nibbler", 290], [12, "dart", 160],
+    [12.5, "dart", 180], [13, "dart", 200], [22, "chirp", 140], [34, "rammer", 250],
+    [46, "nibbler", 180], [58, "chirp", 220],
+  ]),
+  // 27: Cicada Sleeper
+  wave([
+    [0.5, "cicada", 120], [0.5, "cicada", 260], [12, "cicada", 195], [22, "termite", 150],
+    [32, "moth", 240], [42, "pack", 180], [52, "cicada", 100], [62, "chirp", 280],
+    [72, "jumper", 160], [80, "termite", 240],
+  ]),
+  // 28: Nest Roach
+  wave([
+    [0.5, "roach", 195], [8, "roach", 140], [18, "netter", 250], [28, "chirp", 180],
+    [38, "jumper", 120], [48, "hornet", 280], [58, "roach", 160], [68, "cicada", 240],
+    [78, "moth", 100], [86, "pack", 300],
+  ]),
+  // 29: Airlift Dragonfly (no recycled elite)
+  wave([
+    [0.5, "airlift", 195], [6, "airlift", 120], [14, "airlift", 260], [24, "cicada", 140],
+    [34, "termite", 240], [44, "roach", 180], [54, "airlift", 100], [64, "chirp", 280],
+    [74, "moth", 160], [84, "jumper", 220], [92, "pack", 300],
+  ]),
+  // 30: Granny Longlegs boss
+  merge(
+    wave([
+      [0.8, "granny", 195], [20, "airlift", 250], [40, "roach", 150], [60, "moth", 220],
+      [80, "chirp", 180], [100, "jumper", 280], [120, "cicada", 120], [140, "termite", 240],
+    ]),
+    dartLine(10, 110, 5),
+    dartLine(32, 210, 5),
+    dartLine(56, 160, 5),
+    dartLine(88, 250, 5),
+    dartLine(118, 190, 5),
+  ),
+  // 31–40 Quarry Road
+  // 31: breather — Rhino Plow intro
+  wave([
+    [0.6, "rhino", 195], [8, "nibbler", 110], [8.5, "nibbler", 280], [18, "rhino", 140],
+    [28, "dart", 220], [28.5, "dart", 240], [40, "shield", 180], [52, "nibbler", 200],
+    [64, "rhino", 260], [74, "dart", 120],
+  ]),
+  // 32: Slime Slug
+  wave([
+    [0.5, "slime", 195], [8, "slime", 120], [18, "nibbler", 260], [18.5, "nibbler", 160],
+    [28, "dart", 200], [38, "slime", 250], [48, "spit", 140], [58, "rhino", 180],
+    [68, "slime", 100], [78, "dart", 280], [86, "nibbler", 220],
+  ]),
+  // 33: Nurse Ant
+  wave([
+    [0.5, "nurse", 195], [5, "nibbler", 100], [5.5, "nibbler", 290], [14, "nurse", 150],
+    [24, "rammer", 240], [34, "dart", 180], [44, "nurse", 220], [54, "hornet", 120],
+    [64, "slime", 260], [74, "nurse", 160], [84, "rhino", 300],
+  ]),
+  // 34: Shard Mantis
+  wave([
+    [0.5, "shard", 195], [8, "shard", 120], [18, "slime", 250], [28, "nurse", 180],
+    [38, "rhino", 140], [48, "hornet", 280], [58, "dart", 200], [68, "shard", 100],
+    [78, "slime", 240], [88, "nurse", 160], [96, "rammer", 280],
+  ]),
+  // 35: Hive Balloon elite
+  merge(
+    wave([
+      [0.8, "hive", 195], [16, "hornet", 260], [32, "nurse", 160], [48, "rhino", 220],
+      [64, "shard", 140], [80, "slime", 280], [96, "hornet", 120],
+    ]),
+    dartLine(8, 110, 5),
+    dartLine(40, 200, 5),
+    dartLine(72, 170, 5),
+  ),
+  // 36: breather — Split Worm intro
+  wave([
+    [0.5, "worm", 195], [8, "worm", 120], [18, "nibbler", 260], [28, "slime", 180],
+    [38, "dart", 140], [38.5, "dart", 160], [50, "worm", 250], [62, "nibbler", 200],
+    [74, "slime", 100], [84, "worm", 280],
+  ]),
+  // 37: Phase Moth
+  wave([
+    [0.5, "phase", 195], [6, "phase", 120], [16, "moth", 250], [26, "phase", 180],
+    [36, "gnat", 140], [46, "nurse", 280], [56, "worm", 200], [66, "phase", 100],
+    [76, "hornet", 240], [86, "slime", 160], [96, "moth", 300],
+  ]),
+  // 38: Crystal Back
+  wave([
+    [0.5, "crystal", 195], [10, "crystal", 140], [22, "shard", 250], [34, "phase", 180],
+    [46, "rhino", 120], [58, "worm", 280], [70, "crystal", 160], [82, "nurse", 240],
+    [92, "shard", 100], [100, "phase", 300],
+  ]),
+  // 39: Pouncer
+  wave([
+    [0.5, "pouncer", 195], [6, "pouncer", 120], [16, "crystal", 250], [28, "pouncer", 180],
+    [40, "phase", 140], [52, "nurse", 280], [64, "hornet", 200], [76, "pouncer", 100],
+    [86, "worm", 240], [96, "crystal", 160], [104, "shard", 300],
+  ]),
+  // 40: Rumblegut boss
+  merge(
+    wave([
+      [0.8, "rumble", 195], [24, "tunneler", 250], [44, "pouncer", 150], [64, "crystal", 220],
+      [84, "worm", 180], [104, "phase", 280], [124, "shard", 120], [140, "nurse", 240],
+    ]),
+    dartLine(10, 110, 5),
+    dartLine(36, 210, 5),
+    dartLine(60, 160, 5),
+    dartLine(92, 250, 5),
+    dartLine(120, 190, 5),
+  ),
+  // 41–50 The Crater
+  // 41: breather — Magnet Scarab intro
+  wave([
+    [0.5, "magnet", 195], [8, "nibbler", 110], [8.5, "nibbler", 280], [18, "magnet", 140],
+    [28, "dart", 200], [28.5, "dart", 220], [40, "crystal", 180], [52, "hornet", 250],
+    [64, "magnet", 160], [76, "nibbler", 240], [88, "dart", 120],
+  ]),
+  // 42: Glow variants + Spore
+  merge(
+    wave([
+      [0.5, "spore", 195], [10, "magnet", 250], [22, "glowShield", 140], [34, "nurse", 280],
+      [46, "phase", 180], [58, "spore", 120], [70, "magnet", 260], [82, "glowShield", 200],
+      [94, "nurse", 100],
+    ]),
+    dartLine(4, 130, 5, "glowDart"),
+    dartLine(40, 200, 4, "glowDart"),
+  ),
+  // 43: Spore pressure
+  merge(
+    wave([
+      [0.5, "spore", 195], [6, "spore", 120], [16, "magnet", 260], [26, "glowHornet", 180],
+      [38, "worm", 250], [50, "spore", 200], [62, "magnet", 140], [74, "glowHornet", 280],
+      [86, "phase", 160], [96, "spore", 240],
+    ]),
+    dartLine(32, 150, 4, "glowDart"),
+    dartLine(70, 210, 4, "glowDart"),
+  ),
+  // 44: Glow armor mix
+  wave([
+    [0.5, "glowShield", 195], [8, "glowRammer", 140], [18, "magnet", 250], [28, "spore", 180],
+    [38, "crystal", 120], [48, "glowHornet", 280], [58, "phase", 200], [68, "glowShield", 100],
+    [78, "glowRammer", 240], [88, "magnet", 160], [98, "spore", 300], [108, "worm", 180],
+  ]),
+  // 45: Prism Beetle elite
+  merge(
+    wave([
+      [0.8, "prism", 195], [18, "magnet", 260], [34, "spore", 160], [50, "glowRammer", 220],
+      [66, "glowHornet", 140], [82, "glowShield", 280], [98, "crystal", 180],
+    ]),
+    dartLine(8, 110, 5, "glowDart"),
+    dartLine(40, 200, 5, "glowDart"),
+    dartLine(72, 170, 4, "glowDart"),
+  ),
+  // 46: breather after Prism
+  wave([
+    [0.5, "glowHornet", 195], [6, "glowHornet", 120], [16, "magnet", 250], [28, "spore", 180],
+    [40, "glowShield", 140], [52, "crystal", 280], [64, "phase", 200], [76, "glowHornet", 100],
+    [88, "magnet", 240], [100, "spore", 160],
+  ]),
+  // 47: escalate without early recycled Prism
+  merge(
+    wave([
+      [0.5, "glowRammer", 195], [10, "magnet", 250], [22, "spore", 180], [34, "glowHornet", 280],
+      [46, "nurse", 200], [58, "glowShield", 140], [70, "crystal", 260], [82, "glowRammer", 120],
+      [94, "phase", 220], [106, "spore", 100],
+    ]),
+    dartLine(6, 130, 4, "glowDart"),
+    dartLine(50, 200, 4, "glowDart"),
+  ),
+  // 48: dual spore open
+  wave([
+    [0.5, "spore", 120], [0.5, "spore", 260], [10, "magnet", 195], [20, "glowShield", 150],
+    [32, "glowRammer", 240], [44, "crystal", 180], [56, "glowHornet", 100], [68, "phase", 300],
+    [80, "worm", 200], [92, "spore", 140], [104, "magnet", 260], [116, "glowShield", 180],
+  ]),
+  // 49: pre-boss full mix (one Prism late)
+  merge(
+    wave([
+      [0.5, "magnet", 250], [8, "spore", 120], [18, "glowRammer", 200], [28, "glowHornet", 280],
+      [40, "glowShield", 220], [52, "pouncer", 180], [64, "prism", 160], [78, "crystal", 240],
+      [90, "phase", 100], [102, "spore", 300], [114, "glowRammer", 150],
+    ]),
+    dartLine(12, 140, 5, "glowDart"),
+    dartLine(56, 200, 4, "glowDart"),
+  ),
+  // 50: Lantern Moth boss
+  merge(
+    wave([
+      [0.8, "lantern", 195], [18, "glowHornet", 100], [28, "glowHornet", 280], [44, "magnet", 150],
+      [60, "spore", 240], [90, "glowRammer", 200], [110, "prism", 180], [130, "glowShield", 260],
+      [150, "phase", 120], [170, "crystal", 300],
+    ]),
+    dartLine(36, 130, 5, "glowDart"),
+    dartLine(76, 210, 5, "glowDart"),
+    dartLine(120, 170, 5, "glowDart"),
+    dartLine(160, 240, 4, "glowDart"),
+  ),
+].map((plan, index) => withPressure(plan, index + 1));
+
+function wave(rows: [number, BugKind, number][]): Spawn[] {
+  return rows.map(([at, kind, x]) => ({ at, kind, x }));
+}
+
+function merge(...parts: Spawn[][]): Spawn[] {
+  return parts.flat().sort((a, b) => a.at - b.at || a.x - b.x);
+}
+
+function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spawn[] {
+  return Array.from({ length: count }, (_, i) => ({
+    at: at + i * 0.28,
+    kind,
+    x: x + (i % 2 === 0 ? -6 : 6),
+  }));
+}
+
+/** Extra staggered fodder so mid/late waves approach design concurrent targets. Breathers stay light. */
+function withPressure(plan: Spawn[], waveNumber: number): Spawn[] {
+  const breathers = new Set([6, 11, 16, 21, 26, 31, 36, 41, 46]);
+  if (waveNumber <= 5 || breathers.has(waveNumber)) return plan;
+
+  let packSize = 2;
+  let every = 14;
+  let fodder: BugKind[] = ["nibbler", "dart"];
+  if (waveNumber >= 42) {
+    packSize = 4;
+    every = 10;
+    fodder = ["glowDart", "nibbler", "spore", "dart"];
+  } else if (waveNumber >= 32) {
+    packSize = 4;
+    every = 11;
+    fodder = ["nibbler", "dart", "hornet", "slime"];
+  } else if (waveNumber >= 22) {
+    packSize = 3;
+    every = 12;
+    fodder = ["nibbler", "dart", "flea"];
+  } else if (waveNumber >= 12) {
+    packSize = 3;
+    every = 12;
+    fodder = ["nibbler", "dart"];
+  } else if (waveNumber >= 7) {
+    packSize = 2;
+    every = 13;
+    fodder = ["nibbler", "dart"];
+  }
+
+  // Boss waves already carry dart lines; lighter pressure only.
+  if ([10, 20, 30, 40, 50].includes(waveNumber)) {
+    packSize = Math.max(2, packSize - 1);
+    every += 4;
+  }
+
+  const lastAt = plan.reduce((max, spawn) => Math.max(max, spawn.at), 0);
+  const extra: Spawn[] = [];
+  const xs = [90, 150, 210, 270, 120, 240, 180];
+  for (let t = every; t < lastAt - 2; t += every) {
+    for (let i = 0; i < packSize; i++) {
+      extra.push({
+        at: Number((t + i * 0.22).toFixed(2)),
+        kind: fodder[i % fodder.length],
+        x: xs[(i + Math.floor(t)) % xs.length],
+      });
+    }
+  }
+  return merge(plan, extra);
+}
+
+export const GUNS: Record<
+  GunId,
+  { name: string; unlockWave: number; price: number; damage: number; interval: number; spread?: number; pierce?: boolean; slow?: boolean; splash?: boolean; chain?: boolean; burn?: boolean; seek?: boolean }
+> = {
+  pellet: { name: "Pellet Popper", unlockWave: 1, price: 0, damage: 8, interval: 0.32 },
+  salt: { name: "Salt Scatter", unlockWave: 5, price: 800, damage: 5, interval: 0.38, spread: 0.28 },
+  nailGun: { name: "Nail Driver", unlockWave: 7, price: 1200, damage: 11, interval: 0.42, pierce: true },
+  soaker: { name: "Garden Soaker", unlockWave: 12, price: 2000, damage: 4, interval: 0.12, slow: true },
+  spud: { name: "Spud Lobber", unlockWave: 16, price: 2800, damage: 18, interval: 0.7, splash: true },
+  zap: { name: "Zap Wand", unlockWave: 22, price: 4000, damage: 10, interval: 0.36, chain: true },
+  torch: { name: "Weed Torch", unlockWave: 27, price: 5500, damage: 7, interval: 0.2, burn: true, spread: 0.22 },
+  firework: { name: "Firework Rack", unlockWave: 33, price: 7500, damage: 28, interval: 0.9, splash: true, seek: true },
+  lance: { name: "Glow Lance", unlockWave: 41, price: 12000, damage: 6, interval: 0.08 },
+};
+
+export const PRICES = {
+  fence: 300,
+  fence2: 750,
+  fence3: 1300,
+  glue: 400,
+  spikes: 350,
+  tallNet: 450,
+  snap: 650,
+  popPots: 1000,
+  thumper: 1200,
+  sprinkler: 850,
+  zapPole: 1300,
+  lobPot: 1650,
+  deepFoot: 900,
+  yardLamp: 750,
+  scarecrow: 800,
+  beeBox: 1800,
+  repairBench: 2000,
+  lookoutBell: 1450,
+  burnerVent: 2400,
+  saltRing: 2200,
+  nail: 550,
+  plank: 750,
+  stone: 1600,
+  steel: 3200,
+  glowglass: 6200,
+  bugBomb: 400,
+  patchKit: 350,
+  picnicDecoy: 300,
+  gunLevel: (level: number) => Math.round(200 * Math.pow(1.15, level - 1)),
+  cabin: 1200,
+  cottage: 2500,
+  farmhouse: 4800,
+  brick: 8000,
+  homestead: 12500,
+  stronghold: 19000,
+  fortress: 28000,
+  fenceRepair: 70,
+  pieceRepair: 45,
+  houseRepair: 110,
+};
+
+export function gunStats(gun: GunId, level: number): { damage: number; interval: number } {
+  const base = GUNS[gun];
+  return {
+    damage: base.damage * (1 + 0.08 * (level - 1)),
+    interval: Math.max(0.1, base.interval - (level - 1) * 0.01),
+  };
+}
+
+export function fenceMaxFor(material: FenceMaterial, base: number): number {
+  if (material === "plank") return Math.round(base * 1.45);
+  if (material === "stone") return Math.round(base * 2.1);
+  if (material === "steel") return Math.round(base * 2.8);
+  if (material === "glowglass") return Math.round(base * 3.4);
+  return base;
+}

@@ -1,0 +1,84 @@
+import { buy, newGame, startWave, tick, useBugBomb } from "../src/game.ts";
+
+function gearUp(state) {
+  state.credits = 400000;
+  state.stars = Array.from({ length: 40 }, () => 3);
+  state.trophies = ["queen", "pinch", "granny"];
+  state.gunLevel = 12;
+  for (const item of [
+    "cabin",
+    "cottage",
+    "farmhouse",
+    "brick",
+    "homestead",
+    "fence",
+    "fence2",
+    "fence3",
+    "plank",
+    "stone",
+    "steel",
+    "glue",
+    "spikes",
+    "tallNet",
+    "snap",
+    "popPots",
+    "thumper",
+    "deepFoot",
+    "nail",
+    "sprinkler",
+    "zapPole",
+    "lobPot",
+    "yardLamp",
+    "scarecrow",
+    "beeBox",
+    "repairBench",
+    "lookoutBell",
+    "burnerVent",
+    "saltRing",
+    "salt",
+    "nailGun",
+    "soaker",
+    "spud",
+    "zap",
+    "torch",
+    "firework",
+    "bugBomb",
+    "bugBomb",
+    "patchKit",
+  ]) {
+    buy(state, item);
+  }
+  state.gunId = "firework";
+  state.houseHp = state.houseMax;
+}
+
+const results = [];
+for (const wave of [31, 32, 35, 36, 38, 39, 40]) {
+  const state = newGame();
+  gearUp(state);
+  state.wave = wave;
+  startWave(state);
+  for (let i = 0; i < 60 * 300; i++) {
+    const bug = state.bugs.filter((item) => item.alive && !item.dug).sort((a, b) => b.y - a.y)[0]
+      || state.bugs.filter((item) => item.alive).sort((a, b) => b.y - a.y)[0];
+    if (bug) {
+      state.aimX = bug.x;
+      state.aimY = bug.y;
+    }
+    if (i % 200 === 0 && state.bugBombs > 0) useBugBomb(state);
+    tick(state, 1 / 60);
+    if (state.phase !== "play") break;
+  }
+  results.push({
+    wave,
+    phase: state.phase,
+    time: Number(state.time.toFixed(1)),
+    kills: state.kills,
+    houseHp: Math.ceil(state.houseHp),
+    trophies: state.trophies,
+    message: state.message,
+  });
+}
+
+console.log(JSON.stringify(results, null, 2));
+if (results.some((row) => row.phase === "play")) process.exit(1);

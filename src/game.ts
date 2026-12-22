@@ -1,0 +1,2146 @@
+import {
+  BUGS,
+  ELEMENTS,
+  GUNS,
+  MAX_WAVE,
+  PRICES,
+  SAVE_VERSION,
+  STEP,
+  W,
+  H,
+  fenceMaxFor,
+  gunStats,
+  type BugKind,
+  type ElementId,
+  type FenceMaterial,
+  type GunId,
+} from "./data";
+import {
+  CAMPAIGN_MAX,
+  LONG_NIGHT_UNLOCK_WAVE,
+  YEAR_TWO_MAX,
+  emptyLiveSlots,
+  getWavePlan,
+  threatScale,
+  type LiveSlotKey,
+  type LiveSlots,
+  type PlayMode,
+} from "./modes";
+import {
+  bumpDaily,
+  emptyGuide,
+  ensureDaily,
+  guideDamageBonus,
+  recordGuideKill,
+  type DailyGoal,
+  type GuideEntry,
+} from "./guide";
+
+export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily";
+
+export interface Bug {
+  id: number;
+  kind: BugKind;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  pebble: number;
+  curled: boolean;
+  hop: number;
+  spawnAt: number;
+  alive: boolean;
+  bite: number;
+  charge: number;
+  spitCd: number;
+  sipTarget: "fence" | "nail" | "scarecrow" | "none";
+  dug: boolean;
+  shielded: boolean;
+  shieldTimer: number;
+  leapPhase: number;
+  buryTimer: number;
+  eggCd: number;
+  passenger: boolean;
+  splitOnce: boolean;
+  burnSlow: boolean;
+  fadeTimer: number;
+  faded: boolean;
+  crystalHp: number;
+  splitGen: number;
+  dashTimer: number;
+  healCd: number;
+  pounceCd: number;
+  rumblePhase: number;
+  lanternStage: number;
+  wingHp: number;
+}
+
+export interface Shot {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  from: "gun" | "turret" | "roof";
+  pierce: number;
+  splash: number;
+  chain: number;
+  burn: number;
+  slow: boolean;
+  seek: boolean;
+  life: number;
+}
+
+export interface Drop {
+  x: number;
+  y: number;
+  element: ElementId;
+  credits: number;
+  age: number;
+}
+
+export interface Cloud {
+  x: number;
+  y: number;
+  life: number;
+}
+
+export interface Bridge {
+  x: number;
+  hp: number;
+}
+
+export interface SlimeTrail {
+  x: number;
+  y: number;
+  life: number;
+}
+
+export interface RumbleMark {
+  x: number;
+  y: number;
+  warn: number;
+}
+
+export interface SporePatch {
+  x: number;
+  y: number;
+  life: number;
+  spawnCd: number;
+  spawns: number;
+}
+
+export interface GameState {
+  version: number;
+  phase: Phase;
+  wave: number;
+  time: number;
+  credits: number;
+  pending: Record<ElementId, number>;
+  kills: number;
+  bounty: number;
+  gunId: GunId;
+  ownedGuns: GunId[];
+  gunLevel: number;
+  houseTier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  houseHp: number;
+  houseMax: number;
+  fenceOwned: boolean;
+  fenceHp: number;
+  fenceMax: number;
+  fence2Owned: boolean;
+  fence2Hp: number;
+  fence2Max: number;
+  fence3Owned: boolean;
+  fence3Hp: number;
+  fence3Max: number;
+  fenceMaterial: FenceMaterial;
+  glueOwned: boolean;
+  spikesOwned: boolean;
+  tallNetOwned: boolean;
+  snapOwned: boolean;
+  snapReady: number;
+  popPotsOwned: boolean;
+  popPotsUsed: boolean;
+  thumperOwned: boolean;
+  thumperCd: number;
+  sprinklerOwned: boolean;
+  sprinklerCd: number;
+  zapPoleOwned: boolean;
+  zapPoleCd: number;
+  lobPotOwned: boolean;
+  lobPotCd: number;
+  deepFootOwned: boolean;
+  yardLampOwned: boolean;
+  scarecrowOwned: boolean;
+  scarecrowHp: number;
+  beeBoxOwned: boolean;
+  beeBoxCd: number;
+  repairBenchOwned: boolean;
+  lookoutBellOwned: boolean;
+  burnerVentOwned: boolean;
+  burnerCd: number;
+  saltRingOwned: boolean;
+  towerOwned: boolean;
+  towerCd: number;
+  roof2Owned: boolean;
+  roof2Cd: number;
+  searchlightsOwned: boolean;
+  nailOwned: boolean;
+  nailHp: number;
+  nailMax: number;
+  nailWebbed: number;
+  dustTimer: number;
+  bridges: Bridge[];
+  slimeTrails: SlimeTrail[];
+  rumbleMarks: RumbleMark[];
+  sporePatches: SporePatch[];
+  bugBombs: number;
+  patchKits: number;
+  picnicDecoys: number;
+  decoyX: number;
+  decoyY: number;
+  decoyLife: number;
+  lanceHold: number;
+  lanceTargetId: number;
+  aimX: number;
+  aimY: number;
+  fireCd: number;
+  nailCd: number;
+  roofCd: number;
+  bossCd: number;
+  nextId: number;
+  rng: number;
+  losses: number;
+  bugs: Bug[];
+  shots: Shot[];
+  drops: Drop[];
+  clouds: Cloud[];
+  spawned: number;
+  stars: number[];
+  trophies: string[];
+  message: string;
+  paidOut: boolean;
+  lastGain: number;
+  shedTab: "offense" | "defense" | "repairs" | "helpers";
+  guide: Record<BugKind, GuideEntry>;
+  guideNews: BugKind[];
+  familyBonus: string[];
+  lastActiveAt: number;
+  pendingCatch: number;
+  dailyDay: string;
+  dailyGoals: DailyGoal[];
+  dailyCrateClaimed: boolean;
+  streak: number;
+  streakDay: string;
+  streakGraceUsed: boolean;
+  uiReturn: Phase;
+  guideFocus: BugKind | "";
+  /** campaign | yearTwo (waves 51–100) | longNight (endless). */
+  mode: PlayMode;
+  /** Player preference; forced on in Year Two and The Long Night. */
+  liveYard: boolean;
+  /** Owned defenses currently placed in the yard (Live Yard can toggle these mid-wave). */
+  liveSlots: LiveSlots;
+  /** Campaign / Year Two wave to restore when leaving The Long Night. */
+  campaignWave: number;
+  campaignPhase: Phase;
+  longNightWave: number;
+  longNightBest: number;
+}
+
+export const FENCE_Y = 548;
+export const FENCE2_Y = 500;
+export const FENCE3_Y = 452;
+export const HOUSE_Y = 690;
+export const PAD = { x: 195, y: 430 };
+export const SNAP = { x: 120, y: 520 };
+export const POP_POTS = { x: 70, y: 480 };
+export const THUMPER = { x: 250, y: 480 };
+export const SPRINKLER = { x: 270, y: 560 };
+export const ZAP_POLE = { x: 60, y: 580 };
+export const LOB_POT = { x: 340, y: 520 };
+export const NAIL = { x: 318, y: 600 };
+export const LAMP = { x: 40, y: 640 };
+export const SCARECROW = { x: 195, y: 620 };
+export const BEE = { x: 100, y: 640 };
+export const BURNER = { x: 330, y: 460 };
+export const SALT_RING = { x: 195, y: 380 };
+export const BELL = { x: 50, y: 420 };
+export const TOWER = { x: 340, y: 620 };
+export const ROOF2 = { x: 260, y: 640 };
+export const RUMBLE_SPOTS = [
+  { x: 90, y: 460 },
+  { x: 195, y: 500 },
+  { x: 300, y: 460 },
+];
+
+export function emptyPending(): Record<ElementId, number> {
+  return { waxolith: 0, chitinium: 0, carapacine: 0, swarmium: 0, queenstone: 0 };
+}
+
+export function newGame(): GameState {
+  return {
+    version: SAVE_VERSION,
+    phase: "play",
+    wave: 1,
+    time: 0,
+    credits: 0,
+    pending: emptyPending(),
+    kills: 0,
+    bounty: 0,
+    gunId: "pellet",
+    ownedGuns: ["pellet"],
+    gunLevel: 1,
+    houseTier: 1,
+    houseHp: 100,
+    houseMax: 100,
+    fenceOwned: false,
+    fenceHp: 0,
+    fenceMax: 280,
+    fence2Owned: false,
+    fence2Hp: 0,
+    fence2Max: 320,
+    fence3Owned: false,
+    fence3Hp: 0,
+    fence3Max: 360,
+    fenceMaterial: "picket",
+    glueOwned: false,
+    spikesOwned: false,
+    tallNetOwned: false,
+    snapOwned: false,
+    snapReady: 0,
+    popPotsOwned: false,
+    popPotsUsed: false,
+    thumperOwned: false,
+    thumperCd: 0,
+    sprinklerOwned: false,
+    sprinklerCd: 0,
+    zapPoleOwned: false,
+    zapPoleCd: 0,
+    lobPotOwned: false,
+    lobPotCd: 0,
+    deepFootOwned: false,
+    yardLampOwned: false,
+    scarecrowOwned: false,
+    scarecrowHp: 0,
+    beeBoxOwned: false,
+    beeBoxCd: 0,
+    repairBenchOwned: false,
+    lookoutBellOwned: false,
+    burnerVentOwned: false,
+    burnerCd: 0,
+    saltRingOwned: false,
+    towerOwned: false,
+    towerCd: 0,
+    roof2Owned: false,
+    roof2Cd: 0,
+    searchlightsOwned: false,
+    nailOwned: false,
+    nailHp: 0,
+    nailMax: 80,
+    nailWebbed: 0,
+    dustTimer: 0,
+    bridges: [],
+    slimeTrails: [],
+    rumbleMarks: [],
+    sporePatches: [],
+    bugBombs: 0,
+    patchKits: 0,
+    picnicDecoys: 0,
+    decoyX: 195,
+    decoyY: 360,
+    decoyLife: 0,
+    lanceHold: 0,
+    lanceTargetId: 0,
+    aimX: 195,
+    aimY: 220,
+    fireCd: 0,
+    nailCd: 0,
+    roofCd: 0,
+    bossCd: 3.5,
+    nextId: 1,
+    rng: 1234567,
+    losses: 0,
+    bugs: [],
+    shots: [],
+    drops: [],
+    clouds: [],
+    spawned: 0,
+    stars: [],
+    trophies: [],
+    message: "",
+    paidOut: false,
+    lastGain: 0,
+    shedTab: "offense",
+    guide: emptyGuide(),
+    guideNews: [],
+    familyBonus: [],
+    lastActiveAt: Date.now(),
+    pendingCatch: 0,
+    dailyDay: "",
+    dailyGoals: [],
+    dailyCrateClaimed: false,
+    streak: 0,
+    streakDay: "",
+    streakGraceUsed: false,
+    uiReturn: "shed",
+    guideFocus: "",
+    mode: "campaign",
+    liveYard: false,
+    liveSlots: emptyLiveSlots(false),
+    campaignWave: 1,
+    campaignPhase: "shed",
+    longNightWave: 1,
+    longNightBest: 0,
+  };
+}
+
+export function migrateSave(raw: GameState): GameState {
+  const base = newGame();
+  const merged = { ...base, ...raw, version: SAVE_VERSION };
+  if (!merged.ownedGuns?.length) merged.ownedGuns = ["pellet"];
+  if (!merged.gunId || !(merged.gunId in GUNS)) merged.gunId = "pellet";
+  if (!merged.clouds) merged.clouds = [];
+  if (!merged.trophies) merged.trophies = [];
+  if (!merged.bridges) merged.bridges = [];
+  if (!merged.slimeTrails) merged.slimeTrails = [];
+  if (!merged.rumbleMarks) merged.rumbleMarks = [];
+  if (!merged.sporePatches) merged.sporePatches = [];
+  if (!merged.shedTab) merged.shedTab = "offense";
+  if (!merged.fenceMaterial) merged.fenceMaterial = "picket";
+  if (merged.houseTier < 1) merged.houseTier = 1;
+  if (merged.bugBombs == null) merged.bugBombs = 0;
+  if (merged.patchKits == null) merged.patchKits = 0;
+  if (merged.picnicDecoys == null) merged.picnicDecoys = 0;
+  if (merged.lanceHold == null) merged.lanceHold = 0;
+  if (merged.lanceTargetId == null) merged.lanceTargetId = 0;
+  if (merged.decoyLife == null) merged.decoyLife = 0;
+  if (!merged.guide) merged.guide = emptyGuide();
+  else {
+    const filled = emptyGuide();
+    for (const kind of Object.keys(filled) as BugKind[]) {
+      filled[kind] = merged.guide[kind] ?? filled[kind];
+    }
+    merged.guide = filled;
+  }
+  if (!merged.guideNews) merged.guideNews = [];
+  if (!merged.familyBonus) merged.familyBonus = [];
+  if (!merged.lastActiveAt) merged.lastActiveAt = Date.now();
+  if (merged.pendingCatch == null) merged.pendingCatch = 0;
+  if (!merged.dailyDay) merged.dailyDay = "";
+  if (!merged.dailyGoals) merged.dailyGoals = [];
+  if (merged.dailyCrateClaimed == null) merged.dailyCrateClaimed = false;
+  if (merged.streak == null) merged.streak = 0;
+  if (!merged.streakDay) merged.streakDay = "";
+  if (merged.streakGraceUsed == null) merged.streakGraceUsed = false;
+  if (!merged.uiReturn) merged.uiReturn = "shed";
+  if (merged.guideFocus == null) merged.guideFocus = "";
+  if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "yearTwo" : "campaign";
+  if (merged.liveYard == null) merged.liveYard = false;
+  if (merged.mode === "yearTwo" || merged.mode === "longNight") merged.liveYard = true;
+  const hadSlots = Boolean(raw.liveSlots);
+  if (!merged.liveSlots) merged.liveSlots = emptyLiveSlots(false);
+  for (const key of Object.keys(emptyLiveSlots()) as LiveSlotKey[]) {
+    if (merged.liveSlots[key] == null) merged.liveSlots[key] = false;
+  }
+  if (!hadSlots) {
+    // First migrate onto Live Yard: place everything already owned.
+    for (const key of Object.keys(emptyLiveSlots()) as LiveSlotKey[]) {
+      if (ownedDefense(merged, key)) merged.liveSlots[key] = true;
+    }
+  }
+  if (merged.campaignWave == null || merged.campaignWave < 1) {
+    merged.campaignWave = merged.mode === "longNight" ? Math.min(merged.wave, YEAR_TWO_MAX) : merged.wave;
+  }
+  if (!merged.campaignPhase) merged.campaignPhase = "shed";
+  if (merged.longNightWave == null || merged.longNightWave < 1) merged.longNightWave = 1;
+  if (merged.longNightBest == null) merged.longNightBest = 0;
+  ensureDaily(merged);
+  return merged;
+}
+
+export function liveYardActive(state: GameState): boolean {
+  return state.liveYard || state.mode === "yearTwo" || state.mode === "longNight";
+}
+
+export function defenseActive(state: GameState, key: LiveSlotKey): boolean {
+  if (!ownedDefense(state, key)) return false;
+  if (!liveYardActive(state)) return true;
+  return Boolean(state.liveSlots[key]);
+}
+
+export function ownedDefense(state: GameState, key: LiveSlotKey): boolean {
+  switch (key) {
+    case "glue":
+      return state.glueOwned;
+    case "snap":
+      return state.snapOwned;
+    case "popPots":
+      return state.popPotsOwned;
+    case "thumper":
+      return state.thumperOwned;
+    case "nail":
+      return state.nailOwned;
+    case "sprinkler":
+      return state.sprinklerOwned;
+    case "zapPole":
+      return state.zapPoleOwned;
+    case "lobPot":
+      return state.lobPotOwned;
+    case "yardLamp":
+      return state.yardLampOwned;
+    case "scarecrow":
+      return state.scarecrowOwned;
+    case "beeBox":
+      return state.beeBoxOwned;
+    case "burnerVent":
+      return state.burnerVentOwned;
+    case "saltRing":
+      return state.saltRingOwned;
+  }
+}
+
+/** When a defense is first bought, place it in the yard. */
+export function placeLiveSlot(state: GameState, key: LiveSlotKey): void {
+  state.liveSlots[key] = true;
+}
+
+export function toggleLiveSlot(state: GameState, key: LiveSlotKey): string {
+  if (!liveYardActive(state)) return "Live Yard is off";
+  if (!ownedDefense(state, key)) return "Not owned";
+  state.liveSlots[key] = !state.liveSlots[key];
+  if (key === "nail" && state.liveSlots.nail && state.nailHp <= 0) state.nailHp = state.nailMax;
+  if (key === "scarecrow" && state.liveSlots.scarecrow && state.scarecrowHp <= 0) state.scarecrowHp = 90;
+  return state.liveSlots[key] ? "Placed" : "Pulled";
+}
+
+export function syncLiveSlotsFromOwned(state: GameState): void {
+  if (!liveYardActive(state)) {
+    for (const key of Object.keys(emptyLiveSlots()) as LiveSlotKey[]) {
+      if (ownedDefense(state, key)) state.liveSlots[key] = true;
+    }
+  }
+}
+
+export function longNightUnlocked(state: GameState): boolean {
+  return (state.stars[LONG_NIGHT_UNLOCK_WAVE - 1] ?? 0) > 0 || state.longNightBest > 0 || state.mode === "longNight";
+}
+
+export function yearTwoUnlocked(state: GameState): boolean {
+  return (state.stars[CAMPAIGN_MAX - 1] ?? 0) > 0 || state.mode === "yearTwo" || state.wave > CAMPAIGN_MAX;
+}
+
+export function enterYearTwo(state: GameState): void {
+  state.mode = "yearTwo";
+  state.liveYard = true;
+  state.wave = Math.max(CAMPAIGN_MAX + 1, state.wave);
+  if (state.wave > YEAR_TWO_MAX) state.wave = CAMPAIGN_MAX + 1;
+  state.campaignWave = state.wave;
+  syncLiveSlotsFromOwned(state);
+  startWave(state);
+}
+
+export function enterLongNight(state: GameState): void {
+  if (state.mode !== "longNight") {
+    state.campaignWave = state.wave;
+    state.campaignPhase = state.phase === "play" ? "shed" : state.phase;
+  }
+  state.mode = "longNight";
+  state.liveYard = true;
+  state.longNightWave = Math.max(1, state.longNightWave || 1);
+  syncLiveSlotsFromOwned(state);
+  startWave(state);
+}
+
+export function leaveLongNight(state: GameState): void {
+  state.mode = state.campaignWave > CAMPAIGN_MAX ? "yearTwo" : "campaign";
+  state.wave = Math.max(1, state.campaignWave || 1);
+  if (state.mode === "yearTwo") state.liveYard = true;
+  state.phase = "shed";
+  state.message = `Back from The Long Night. Best night ${state.longNightBest}.`;
+}
+
+export function startWave(state: GameState): void {
+  ensureDaily(state);
+  state.guideNews = [];
+  state.phase = "play";
+  state.time = 0;
+  state.bugs = [];
+  state.shots = [];
+  state.drops = [];
+  state.clouds = [];
+  state.bridges = [];
+  state.slimeTrails = [];
+  state.rumbleMarks = [];
+  state.sporePatches = [];
+  state.decoyLife = 0;
+  state.lanceHold = 0;
+  state.lanceTargetId = 0;
+  state.spawned = 0;
+  state.paidOut = false;
+  state.lastGain = 0;
+  state.fireCd = 0;
+  state.nailCd = 0;
+  state.roofCd = 0;
+  state.bossCd = 3.5;
+  state.snapReady = 0;
+  state.sprinklerCd = 0;
+  state.zapPoleCd = 0;
+  state.lobPotCd = 0;
+  state.thumperCd = 0;
+  state.beeBoxCd = 0;
+  state.burnerCd = 0;
+  state.towerCd = 0;
+  state.roof2Cd = 0;
+  state.popPotsUsed = false;
+  state.nailWebbed = 0;
+  state.dustTimer = 0;
+  state.pending = emptyPending();
+  state.message = "";
+  if (defenseActive(state, "scarecrow")) state.scarecrowHp = 90;
+}
+
+export function convertPending(state: GameState): number {
+  let gained = 0;
+  (Object.keys(state.pending) as ElementId[]).forEach((id) => {
+    const count = state.pending[id];
+    if (!count) return;
+    if (id === "queenstone") gained += count;
+    else gained += count * ELEMENTS[id].credits;
+    state.pending[id] = 0;
+  });
+  const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
+  const clear = 250 + 55 * waveNum;
+  gained += clear;
+  state.credits += gained;
+  return gained;
+}
+
+export function tick(state: GameState, dt: number): void {
+  if (state.phase !== "play") return;
+  state.time += dt;
+  if (state.dustTimer > 0) state.dustTimer -= dt;
+  if (state.nailWebbed > 0) state.nailWebbed -= dt;
+  spawnDue(state);
+  moveBugs(state, dt);
+  fireGun(state, dt);
+  fireTurrets(state, dt);
+  fireRoof(state, dt);
+  moveShots(state, dt);
+  bumpDrops(state, dt);
+  bumpClouds(state, dt);
+  bumpSlime(state, dt);
+  bumpSpores(state, dt);
+  if (state.decoyLife > 0) state.decoyLife -= dt;
+  mendFences(state, dt);
+  bossLogic(state, dt);
+  checkEnd(state);
+}
+
+function spawnDue(state: GameState): void {
+  const plan = getWavePlan(state);
+  while (state.spawned < plan.length && plan[state.spawned].at <= state.time) {
+    const spawn = plan[state.spawned++];
+    addBug(state, spawn.kind, spawn.x, spawn.kind === "cicada" ? 420 : 36);
+  }
+}
+
+function addBug(state: GameState, kind: BugKind, x: number, y: number): void {
+  const def = BUGS[kind];
+  const mercy = state.losses >= 2 ? Math.max(0.85, 1 - 0.05 * (state.losses - 1)) : 1;
+  const hp = Math.round(def.hp * mercy * threatScale(state));
+  state.bugs.push({
+    id: state.nextId++,
+    kind,
+    x: clamp(x, 24, W - 24),
+    y,
+    hp,
+    maxHp: hp,
+    pebble: kind === "hauler" ? 22 : 0,
+    curled: false,
+    hop: 0,
+    spawnAt: state.time,
+    alive: true,
+    bite: 0,
+    charge: 0,
+    spitCd: 1.2,
+    sipTarget: "none",
+    dug: kind === "rumble",
+    shielded: kind === "pinch",
+    shieldTimer: kind === "pinch" ? 2.4 : 0,
+    leapPhase: 0,
+    buryTimer: kind === "cicada" ? 3 : 0,
+    eggCd: kind === "hive" ? 1.2 : 2.5,
+    passenger: kind === "airlift",
+    splitOnce: false,
+    burnSlow: false,
+    fadeTimer: 0,
+    faded: false,
+    crystalHp: kind === "prism" ? 80 : kind === "glowShield" ? 24 : kind === "crystal" ? 40 : 0,
+    splitGen: 0,
+    dashTimer: 0,
+    healCd: 1.5,
+    pounceCd: 1.8,
+    rumblePhase: 0,
+    lanternStage: kind === "lantern" ? 1 : 0,
+    wingHp: kind === "lantern" ? 120 : 0,
+  });
+}
+
+function moveBugs(state: GameState, dt: number): void {
+  const chirpBoost = state.bugs.some((bug) => bug.alive && bug.kind === "chirp") ? 1.35 : 1;
+  for (const bug of state.bugs) {
+    if (!bug.alive) continue;
+    const def = BUGS[bug.kind];
+
+    if (bug.kind === "egg") {
+      bug.buryTimer += dt;
+      if (bug.buryTimer >= 5) {
+        bug.alive = false;
+        addBug(state, "nibbler", bug.x, bug.y);
+      }
+      continue;
+    }
+
+    if (def.bury && bug.buryTimer > 0) {
+      bug.buryTimer -= dt;
+      continue;
+    }
+
+    if (def.phase) {
+      bug.fadeTimer += dt;
+      const cycle = bug.fadeTimer % 4;
+      bug.faded = defenseActive(state, "yardLamp") || state.searchlightsOwned ? false : cycle >= 2;
+    }
+
+    if (def.heal) {
+      bug.healCd -= dt;
+      if (bug.healCd <= 0) {
+        bug.healCd = 1.8;
+        for (const other of state.bugs) {
+          if (!other.alive || other.id === bug.id) continue;
+          if (dist(bug.x, bug.y, other.x, other.y) < 70) {
+            other.hp = Math.min(other.maxHp, other.hp + 8);
+          }
+        }
+      }
+    }
+
+    if (def.slime && Math.floor(state.time * 2) !== Math.floor((state.time - dt) * 2)) {
+      state.slimeTrails.push({ x: bug.x, y: bug.y, life: 6 });
+    }
+    if (def.trail && Math.floor(state.time * 4) !== Math.floor((state.time - dt) * 4)) {
+      state.clouds.push({ x: bug.x, y: bug.y + 4, life: 1.2 });
+      for (const other of state.bugs) {
+        if (!other.alive || other.id === bug.id) continue;
+        if (dist(bug.x, bug.y, other.x, other.y) < 22) {
+          other.hp -= 2;
+          other.burnSlow = true;
+          if (other.hp <= 0) killBug(state, other);
+        }
+      }
+    }
+    if (state.decoyLife > 0 && !def.flying && !def.boss) {
+      const dx = state.decoyX - bug.x;
+      const dy = state.decoyY - bug.y;
+      const len = Math.hypot(dx, dy) || 1;
+      if (len > 12) {
+        bug.x += (dx / len) * def.speed * 1.2 * dt;
+        bug.y += (dy / len) * def.speed * 1.2 * dt;
+        continue;
+      }
+    }
+
+    if (def.bridges && state.bridges.length === 0 && bug.y < 80) {
+      // wait until bridges exist; granny stays back
+    }
+
+    const onBridge = state.bridges.some((bridge) => bridge.hp > 0 && Math.abs(bug.x - bridge.x) < 36 && bug.y > 80 && bug.y < FENCE_Y + 20);
+    const onSlime = state.slimeTrails.some((trail) => trail.life > 0 && dist(bug.x, bug.y, trail.x, trail.y) < 28);
+    const saltSlow = defenseActive(state, "saltRing") && dist(bug.x, bug.y, SALT_RING.x, SALT_RING.y) < 55 ? 0.55 : 1;
+    const slowed =
+      (onGlue(state, bug) ? 0.45 : 1) *
+      (onSprinkler(state, bug) ? 0.55 : 1) *
+      (bug.burnSlow ? 0.7 : 1) *
+      saltSlow *
+      (onSlime && !def.slime ? 1.45 : 1);
+    let speed = def.speed * slowed * (def.aura ? 1 : chirpBoost);
+
+    if (bug.kind === "pill" && bug.curled) speed = onGlue(state, bug) ? 8 : 92;
+    if (def.hops) {
+      bug.hop += dt;
+      speed = bug.hop % 0.7 < 0.28 ? speed * 2.4 : speed * 0.35;
+    }
+    if (def.leap) {
+      bug.leapPhase += dt;
+      const cycle = bug.leapPhase % 2.4;
+      if (cycle < 0.55) speed *= 3.4;
+      else if (cycle < 1.3) speed = 0;
+      else speed *= 0.5;
+    }
+    if (def.charge) {
+      bug.charge += dt;
+      if (bug.charge > 1.8) speed *= 2.6;
+    }
+    if (def.dash) {
+      bug.dashTimer += dt;
+      const cycle = bug.dashTimer % 2.2;
+      if (cycle < 0.35) {
+        speed *= 3.8;
+        bug.x += Math.sin(bug.id) * 90 * dt;
+      } else if (cycle < 1.1) speed = 0;
+    }
+    if (def.flying && bug.kind === "hornet" && bug.y > 280) speed *= 1.45;
+    if (def.hive) {
+      bug.eggCd -= dt;
+      if (bug.eggCd <= 0) {
+        bug.eggCd = 2.8;
+        addBug(state, "hornet", bug.x + 16, bug.y + 10);
+      }
+      bug.x += Math.sin(state.time * 0.8) * 40 * dt;
+    }
+    if (def.pounce) {
+      bug.pounceCd -= dt;
+      if (bug.pounceCd <= 0) {
+        const target =
+          defenseActive(state, "scarecrow") && state.scarecrowHp > 0
+            ? SCARECROW
+            : defenseActive(state, "nail") && state.nailHp > 0
+              ? NAIL
+              : null;
+        if (target) {
+          bug.pounceCd = 3.2;
+          bug.x = target.x;
+          bug.y = target.y - 8;
+          if (target === NAIL) state.nailHp = Math.max(0, state.nailHp - 18);
+          if (target === SCARECROW) state.scarecrowHp = Math.max(0, state.scarecrowHp - 22);
+          continue;
+        }
+        bug.pounceCd = 1.2;
+      }
+    }
+
+    if (def.spit && bug.y >= 300) {
+      bug.y = 300;
+      bug.spitCd -= dt;
+      if (bug.spitCd <= 0) {
+        bug.spitCd = 1.6;
+        damageNearestFence(state, 8);
+      }
+      continue;
+    }
+
+    if (def.dust && bug.y > 200) {
+      bug.spitCd -= dt;
+      if (bug.spitCd <= 0) {
+        bug.spitCd = 2.2;
+        state.dustTimer = Math.max(state.dustTimer, 2.5);
+      }
+    }
+
+    if (def.web) {
+      bug.spitCd -= dt;
+      if (bug.spitCd <= 0 && defenseActive(state, "nail") && state.nailHp > 0) {
+        bug.spitCd = 3.5;
+        state.nailWebbed = 4;
+      }
+    }
+
+    if (def.eggs) {
+      bug.eggCd -= dt;
+      if (bug.eggCd <= 0) {
+        bug.eggCd = 4.5;
+        addBug(state, "egg", bug.x, bug.y + 8);
+      }
+    }
+
+    if (def.sip) {
+      if (bug.sipTarget === "none") {
+        if (defenseActive(state, "scarecrow") && state.scarecrowHp > 0) bug.sipTarget = "scarecrow";
+        else if (defenseActive(state, "nail") && state.nailHp > 0) bug.sipTarget = "nail";
+        else if (state.fenceOwned && state.fenceHp > 0) bug.sipTarget = "fence";
+      }
+      const target =
+        bug.sipTarget === "nail"
+          ? NAIL
+          : bug.sipTarget === "scarecrow"
+            ? SCARECROW
+            : null;
+      if (target) {
+        const dx = target.x - bug.x;
+        const dy = target.y - 10 - bug.y;
+        const len = Math.hypot(dx, dy) || 1;
+        if (len < 14) {
+          if (bug.sipTarget === "nail") state.nailHp = Math.max(0, state.nailHp - 10 * dt);
+          if (bug.sipTarget === "scarecrow") state.scarecrowHp = Math.max(0, state.scarecrowHp - 12 * dt);
+          bug.hp = Math.min(bug.maxHp, bug.hp + 4 * dt);
+          continue;
+        }
+        bug.x += (dx / len) * speed * dt;
+        bug.y += (dy / len) * speed * dt;
+        continue;
+      }
+    }
+
+    if (def.carry && bug.passenger && bug.y > FENCE_Y - 40) {
+      bug.passenger = false;
+      addBug(state, "nibbler", bug.x, Math.min(bug.y + 10, FENCE_Y + 10));
+    }
+
+    if (def.rumble) {
+      // boss movement handled in bossLogic
+      if (bug.dug) continue;
+    }
+
+    if (def.dig && !def.rumble && !bug.dug && bug.y + def.radius >= activeFenceY(state) - 10) {
+      if (!state.deepFootOwned && state.thumperCd <= 0) {
+        bug.dug = true;
+        bug.y = activeFenceY(state) + 20;
+        continue;
+      }
+    }
+
+    if (defenseActive(state, "snap")) state.snapReady = Math.max(0, state.snapReady - dt);
+
+    const canHopFence = Boolean((def.hops || def.leap) && !state.tallNetOwned && (def.leap || bug.hop % 0.7 < 0.28));
+    if (!def.flying && !canHopFence && !onBridge) {
+      const hit = firstFenceHit(state, bug, def.radius);
+      if (hit) {
+        bug.y = hit.y - def.radius - 8;
+        let dps = def.fenceDps;
+        if (def.charge && bug.charge > 1.8) dps *= 2.2;
+        if (def.wood && (state.fenceMaterial === "picket" || state.fenceMaterial === "plank")) dps *= 1.6;
+        if (def.wood && state.fenceMaterial === "stone") dps *= 0.55;
+        if (def.wood && state.fenceMaterial === "steel") dps *= 0.25;
+        if (def.wood && state.fenceMaterial === "glowglass") dps *= 0.15;
+        if (defenseActive(state, "saltRing") && dist(bug.x, bug.y, SALT_RING.x, SALT_RING.y) < 55 && !def.shell) {
+          bug.hp -= 5 * dt;
+          if (bug.hp <= 0) {
+            killBug(state, bug);
+            continue;
+          }
+        }
+        if (state.spikesOwned) {
+          bug.hp -= 6 * dt;
+          if (bug.hp <= 0) {
+            killBug(state, bug);
+            continue;
+          }
+        }
+        hit.apply(-dps * dt);
+        if (defenseActive(state, "snap") && state.snapReady <= 0 && Math.abs(bug.x - SNAP.x) < 40) {
+          bug.hp -= 45;
+          state.snapReady = 4;
+          if (bug.hp <= 0) killBug(state, bug);
+        }
+        if (def.wood && bug.alive) {
+          // termites ignore the house and stay on the fence
+          continue;
+        }
+        continue;
+      }
+    }
+
+    if (defenseActive(state, "scarecrow") && state.scarecrowHp > 0 && !def.flying && dist(bug.x, bug.y, SCARECROW.x, SCARECROW.y) < def.radius + 18) {
+      state.scarecrowHp -= def.houseDps * dt;
+      continue;
+    }
+
+    if (defenseActive(state, "nail") && state.nailHp > 0 && !def.flying && dist(bug.x, bug.y, NAIL.x, NAIL.y) < def.radius + 16) {
+      state.nailHp = Math.max(0, state.nailHp - def.fenceDps * 0.4 * dt);
+    }
+
+    if (bug.kind === "pinch") {
+      bug.shieldTimer -= dt;
+      if (bug.shieldTimer <= 0) {
+        bug.shielded = !bug.shielded;
+        bug.shieldTimer = bug.shielded ? 2.2 : 1.6;
+      }
+    }
+
+    if (def.bridges) {
+      // stay back while bridges remain
+      if (state.bridges.some((bridge) => bridge.hp > 0)) {
+        bug.y = Math.min(bug.y + speed * 0.15 * dt, 70);
+        bug.x += Math.sin(state.time * 0.7) * 10 * dt;
+        continue;
+      }
+    }
+
+    bug.y += speed * dt;
+    const wobble = def.flying ? 18 : cloudAt(state, bug.x, bug.y) ? 10 : 6;
+    bug.x += Math.sin((bug.id + state.time) * 1.7) * wobble * dt;
+    bug.x = clamp(bug.x, 20, W - 20);
+
+    if (bug.y + def.radius >= HOUSE_Y) {
+      bug.y = HOUSE_Y - def.radius;
+      if ((state.mode === "longNight" ? state.longNightWave : state.wave) > 3 && !def.wood) {
+        state.houseHp -= def.houseDps * dt;
+      }
+      bug.bite += dt;
+    }
+  }
+  if (state.houseHp < 0) state.houseHp = 0;
+}
+
+function activeFenceY(state: GameState): number {
+  if (state.fence3Owned && state.fence3Hp > 0) return FENCE3_Y;
+  if (state.fence2Owned && state.fence2Hp > 0) return FENCE2_Y;
+  return FENCE_Y;
+}
+
+function firstFenceHit(
+  state: GameState,
+  bug: Bug,
+  radius: number,
+): { y: number; apply: (delta: number) => void } | null {
+  const rows: { y: number; hp: number; apply: (delta: number) => void }[] = [];
+  if (state.fence3Owned && state.fence3Hp > 0) {
+    rows.push({
+      y: FENCE3_Y,
+      hp: state.fence3Hp,
+      apply: (delta) => {
+        state.fence3Hp = Math.max(0, state.fence3Hp + delta);
+      },
+    });
+  }
+  if (state.fence2Owned && state.fence2Hp > 0) {
+    rows.push({
+      y: FENCE2_Y,
+      hp: state.fence2Hp,
+      apply: (delta) => {
+        state.fence2Hp = Math.max(0, state.fence2Hp + delta);
+      },
+    });
+  }
+  if (state.fenceOwned && state.fenceHp > 0) {
+    rows.push({
+      y: FENCE_Y,
+      hp: state.fenceHp,
+      apply: (delta) => {
+        state.fenceHp = Math.max(0, state.fenceHp + delta);
+      },
+    });
+  }
+  for (const row of rows) {
+    if (bug.y + radius >= row.y - 8) return row;
+  }
+  return null;
+}
+
+function damageNearestFence(state: GameState, amount: number): void {
+  if (state.fence3Owned && state.fence3Hp > 0) state.fence3Hp = Math.max(0, state.fence3Hp - amount);
+  else if (state.fence2Owned && state.fence2Hp > 0) state.fence2Hp = Math.max(0, state.fence2Hp - amount);
+  else if (state.fenceOwned && state.fenceHp > 0) state.fenceHp = Math.max(0, state.fenceHp - amount);
+}
+
+function onGlue(state: GameState, bug: Bug): boolean {
+  if (!defenseActive(state, "glue") || BUGS[bug.kind].flying) return false;
+  return Math.abs(bug.x - PAD.x) < 78 && Math.abs(bug.y - PAD.y) < 28;
+}
+
+function onSprinkler(state: GameState, bug: Bug): boolean {
+  if (!defenseActive(state, "sprinkler") || BUGS[bug.kind].flying) return false;
+  return dist(bug.x, bug.y, SPRINKLER.x, SPRINKLER.y) < 70;
+}
+
+function cloudAt(state: GameState, x: number, y: number): boolean {
+  return state.clouds.some((cloud) => cloud.life > 0 && dist(x, y, cloud.x, cloud.y) < 55);
+}
+
+function fireGun(state: GameState, dt: number): void {
+  if (state.gunId === "lance") {
+    fireLance(state, dt);
+    return;
+  }
+  state.fireCd -= dt;
+  if (state.fireCd > 0) return;
+  const stats = gunStats(state.gunId, state.gunLevel);
+  state.fireCd = stats.interval;
+  const ox = 195;
+  const oy = 668;
+  let aimX = state.aimX;
+  let aimY = state.aimY;
+  const gun = GUNS[state.gunId];
+  if (gun.seek) {
+    const target = nearestBug(state, aimX, aimY, false);
+    if (target) {
+      aimX = target.x;
+      aimY = target.y;
+    }
+  }
+  const dx = aimX - ox;
+  const dy = aimY - oy;
+  const len = Math.hypot(dx, dy) || 1;
+  const speed = state.gunId === "spud" ? 280 : state.gunId === "firework" ? 320 : 430;
+  const angles = gun.spread ? [-gun.spread, 0, gun.spread] : [0];
+  const base = Math.atan2(dy / len, dx / len);
+  for (const a of angles) {
+    const ang = base + a;
+    state.shots.push({
+      x: ox,
+      y: oy,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      damage: stats.damage,
+      from: "gun",
+      pierce: gun.pierce ? 2 : 0,
+      splash: gun.splash ? (gun.seek ? 56 : 48) : 0,
+      chain: gun.chain ? 3 : 0,
+      burn: gun.burn ? 1.5 : 0,
+      slow: Boolean(gun.slow),
+      seek: Boolean(gun.seek),
+      life: gun.seek ? 1.6 : 1.2,
+    });
+  }
+}
+
+function fireLance(state: GameState, dt: number): void {
+  const stats = gunStats("lance", state.gunLevel);
+  state.fireCd -= dt;
+  if (state.fireCd > 0) return;
+  state.fireCd = stats.interval;
+  let target = state.bugs.find((bug) => bug.alive && bug.id === state.lanceTargetId) ?? null;
+  if (!target || dist(target.x, target.y, state.aimX, state.aimY) > 70) {
+    target = nearestBug(state, state.aimX, state.aimY, false);
+    state.lanceHold = 0;
+    state.lanceTargetId = target?.id ?? 0;
+  } else {
+    state.lanceHold += stats.interval;
+  }
+  if (!target) {
+    state.lanceHold = 0;
+    return;
+  }
+  const scale = 1 + Math.min(3.5, state.lanceHold * 1.4);
+  const damage = stats.damage * scale;
+  // lance ignores magnet and hits lantern wings / crystals directly
+  if (target.kind === "lantern" && target.wingHp > 0) {
+    target.wingHp -= damage;
+    if (target.wingHp <= 0) {
+      target.wingHp = 0;
+      target.lanternStage = Math.min(3, target.lanternStage + 1);
+      if (target.lanternStage < 3) target.wingHp = 120;
+      state.dustTimer = 0;
+    }
+  } else {
+    const killed = hitBug(state, target, {
+      x: target.x,
+      y: target.y,
+      vx: 0,
+      vy: 0,
+      damage,
+      from: "gun",
+      pierce: 1,
+      splash: 0,
+      chain: 0,
+      burn: 0.5,
+      slow: false,
+      seek: false,
+      life: 0.1,
+    });
+    if (killed) {
+      state.lanceHold = 0;
+      state.lanceTargetId = 0;
+    }
+  }
+  // visual beam shot
+  state.shots.push({
+    x: 195,
+    y: 668,
+    vx: (target.x - 195) * 8,
+    vy: (target.y - 668) * 8,
+    damage: 0,
+    from: "gun",
+    pierce: 9,
+    splash: 0,
+    chain: 0,
+    burn: 0,
+    slow: false,
+    seek: false,
+    life: 0.08,
+  });
+}
+
+function fireRoof(state: GameState, dt: number): void {
+  if (state.houseTier < 4) return;
+  state.roofCd -= dt;
+  if (state.roofCd <= 0) {
+    const target = nearestBug(state, 195, 640, true);
+    if (target) {
+      state.roofCd = state.houseTier >= 6 ? 0.42 : 0.55;
+      const dx = target.x - 195;
+      const dy = target.y - 640;
+      const len = Math.hypot(dx, dy) || 1;
+      state.shots.push({
+        x: 195,
+        y: 640,
+        vx: (dx / len) * 360,
+        vy: (dy / len) * 360,
+        damage: gunStats(state.gunId, state.gunLevel).damage * (state.houseTier >= 6 ? 0.7 : 0.5),
+        from: "roof",
+        pierce: 0,
+        splash: 0,
+        chain: 0,
+        burn: 0,
+        slow: false,
+        seek: false,
+        life: 1,
+      });
+    } else state.roofCd = 0.2;
+  }
+  if (state.roof2Owned) {
+    state.roof2Cd -= dt;
+    if (state.roof2Cd <= 0) {
+      const target = nearestBug(state, ROOF2.x, ROOF2.y, true);
+      if (target) {
+        state.roof2Cd = 0.4;
+        const dx = target.x - ROOF2.x;
+        const dy = target.y - ROOF2.y;
+        const len = Math.hypot(dx, dy) || 1;
+        state.shots.push({
+          x: ROOF2.x,
+          y: ROOF2.y,
+          vx: (dx / len) * 380,
+          vy: (dy / len) * 380,
+          damage: gunStats(state.gunId, state.gunLevel).damage * 0.55,
+          from: "roof",
+          pierce: 0,
+          splash: 0,
+          chain: 0,
+          burn: 0,
+          slow: false,
+          seek: false,
+          life: 1,
+        });
+      } else state.roof2Cd = 0.2;
+    }
+  }
+}
+
+function fireTurrets(state: GameState, dt: number): void {
+  if (state.repairBenchOwned) {
+    // handled in mendFences
+  }
+  if (defenseActive(state, "thumper")) {
+    state.thumperCd -= dt;
+    if (state.thumperCd <= 0) {
+      state.thumperCd = 3.2;
+      for (const bug of state.bugs) {
+        if (!bug.alive) continue;
+        if (BUGS[bug.kind].dig && bug.dug) {
+          bug.dug = false;
+          bug.y = THUMPER.y - 10;
+        }
+        if (dist(bug.x, bug.y, THUMPER.x, THUMPER.y) < 70 && !BUGS[bug.kind].flying) {
+          bug.hp -= 8;
+          if (bug.hp <= 0) killBug(state, bug);
+        }
+      }
+    }
+  }
+  if (defenseActive(state, "popPots") && !state.popPotsUsed) {
+    const near = state.bugs.some((bug) => bug.alive && dist(bug.x, bug.y, POP_POTS.x, POP_POTS.y) < 60);
+    if (near) {
+      state.popPotsUsed = true;
+      for (const bug of state.bugs) {
+        if (!bug.alive) continue;
+        if (dist(bug.x, bug.y, POP_POTS.x, POP_POTS.y) < 80) {
+          bug.hp -= 40;
+          if (bug.hp <= 0) killBug(state, bug);
+        }
+      }
+    }
+  }
+  if (defenseActive(state, "sprinkler")) {
+    state.sprinklerCd -= dt;
+    if (state.sprinklerCd <= 0) {
+      state.sprinklerCd = 0.35;
+      for (const bug of state.bugs) {
+        if (!bug.alive) continue;
+        if (dist(bug.x, bug.y, SPRINKLER.x, SPRINKLER.y) < 70) bug.hp -= 2.2;
+        if (bug.hp <= 0) killBug(state, bug);
+      }
+      // soaker washes stink clouds near sprinkler
+      state.clouds = state.clouds.filter((cloud) => dist(cloud.x, cloud.y, SPRINKLER.x, SPRINKLER.y) > 80);
+    }
+  }
+  if (defenseActive(state, "zapPole") && state.dustTimer <= 0) {
+    state.zapPoleCd -= dt;
+    if (state.zapPoleCd <= 0) {
+      const target = nearestBug(state, ZAP_POLE.x, ZAP_POLE.y, true);
+      if (target) {
+        state.zapPoleCd = 0.55;
+        chainHit(state, target, 9, 2);
+      } else state.zapPoleCd = 0.2;
+    }
+  }
+  if (defenseActive(state, "lobPot")) {
+    state.lobPotCd -= dt;
+    if (state.lobPotCd <= 0) {
+      const target = nearestBug(state, LOB_POT.x, LOB_POT.y, false);
+      if (target) {
+        state.lobPotCd = 1.4;
+        state.shots.push({
+          x: LOB_POT.x,
+          y: LOB_POT.y,
+          vx: (target.x - LOB_POT.x) * 1.2,
+          vy: (target.y - LOB_POT.y) * 1.2,
+          damage: 16,
+          from: "turret",
+          pierce: 0,
+          splash: 42,
+          chain: 0,
+          burn: 0,
+          slow: false,
+          seek: false,
+          life: 1.2,
+        });
+      } else state.lobPotCd = 0.3;
+    }
+  }
+  if (defenseActive(state, "beeBox")) {
+    state.beeBoxCd -= dt;
+    if (state.beeBoxCd <= 0) {
+      const flyer = state.bugs.find((bug) => bug.alive && BUGS[bug.kind].flying);
+      if (flyer) {
+        state.beeBoxCd = 0.4;
+        flyer.hp -= 5;
+        if (flyer.hp <= 0) killBug(state, flyer);
+      } else state.beeBoxCd = 0.2;
+    }
+  }
+  if (state.towerOwned) {
+    state.towerCd -= dt;
+    if (state.towerCd <= 0) {
+      const towerTarget = nearestBug(state, TOWER.x, TOWER.y, true);
+      if (towerTarget) {
+        state.towerCd = 0.48;
+        const tdx = towerTarget.x - TOWER.x;
+        const tdy = towerTarget.y - TOWER.y;
+        const tlen = Math.hypot(tdx, tdy) || 1;
+        state.shots.push({
+          x: TOWER.x,
+          y: TOWER.y,
+          vx: (tdx / tlen) * 400,
+          vy: (tdy / tlen) * 400,
+          damage: 10,
+          from: "turret",
+          pierce: 1,
+          splash: 0,
+          chain: 0,
+          burn: 0,
+          slow: false,
+          seek: false,
+          life: 1,
+        });
+      } else state.towerCd = 0.2;
+    }
+  }
+  if (defenseActive(state, "burnerVent")) {
+    state.burnerCd -= dt;
+    if (state.burnerCd <= 0) {
+      state.burnerCd = 0.25;
+      for (const bug of state.bugs) {
+        if (!bug.alive) continue;
+        if (Math.abs(bug.x - BURNER.x) < 36 && bug.y > BURNER.y - 70 && bug.y < BURNER.y + 10) {
+          bug.hp -= 6;
+          bug.burnSlow = true;
+          if (bug.hp <= 0) killBug(state, bug);
+        }
+      }
+    }
+  }
+  if (defenseActive(state, "saltRing")) {
+    for (const trail of state.slimeTrails) {
+      if (dist(trail.x, trail.y, SALT_RING.x, SALT_RING.y) < 70) trail.life = 0;
+    }
+  }
+  if (state.gunId === "soaker") {
+    for (const trail of state.slimeTrails) {
+      if (dist(trail.x, trail.y, state.aimX, state.aimY) < 40) trail.life -= dt * 3;
+    }
+  }
+  if (!defenseActive(state, "nail") || state.nailHp <= 0 || state.nailWebbed > 0 || state.dustTimer > 0) return;
+  state.nailCd -= dt;
+  if (state.nailCd > 0) return;
+  const target = nearestBug(state, NAIL.x, NAIL.y, true);
+  if (!target) return;
+  // yard lamp pulls moths/gnats toward lamp, so prefer others if lamp owned
+  state.nailCd = 0.5;
+  const dx = target.x - NAIL.x;
+  const dy = target.y - NAIL.y;
+  const len = Math.hypot(dx, dy) || 1;
+  state.shots.push({
+    x: NAIL.x,
+    y: NAIL.y,
+    vx: (dx / len) * 380,
+    vy: (dy / len) * 380,
+    damage: 8,
+    from: "turret",
+    pierce: 1,
+    splash: 0,
+    chain: 0,
+    burn: 0,
+    slow: false,
+    seek: false,
+    life: 1,
+  });
+}
+
+function mendFences(state: GameState, dt: number): void {
+  if (!state.repairBenchOwned) return;
+  if (state.fenceOwned && state.fenceHp > 0 && state.fenceHp < state.fenceMax) state.fenceHp = Math.min(state.fenceMax, state.fenceHp + 4 * dt);
+  if (state.fence2Owned && state.fence2Hp > 0 && state.fence2Hp < state.fence2Max) state.fence2Hp = Math.min(state.fence2Max, state.fence2Hp + 4 * dt);
+  if (state.fence3Owned && state.fence3Hp > 0 && state.fence3Hp < state.fence3Max) state.fence3Hp = Math.min(state.fence3Max, state.fence3Hp + 4 * dt);
+}
+
+function moveShots(state: GameState, dt: number): void {
+  for (const shot of state.shots) {
+    if (shot.seek) {
+      const target = nearestBug(state, shot.x, shot.y, false);
+      if (target) {
+        const dx = target.x - shot.x;
+        const dy = target.y - shot.y;
+        const len = Math.hypot(dx, dy) || 1;
+        shot.vx += (dx / len) * 220 * dt;
+        shot.vy += (dy / len) * 220 * dt;
+        const speed = Math.hypot(shot.vx, shot.vy) || 1;
+        shot.vx = (shot.vx / speed) * 320;
+        shot.vy = (shot.vy / speed) * 320;
+      }
+    }
+    // magnet pulls pellets and nails (not zap/flame/water/splash/seek)
+    if (shot.from === "gun" && !shot.slow && shot.burn <= 0 && shot.chain <= 0 && shot.splash <= 0 && !shot.seek) {
+      const magnet = state.bugs.find((bug) => bug.alive && BUGS[bug.kind].magnet);
+      if (magnet) {
+        const dx = magnet.x - shot.x;
+        const dy = magnet.y - shot.y;
+        const len = Math.hypot(dx, dy) || 1;
+        shot.vx += (dx / len) * 520 * dt;
+        shot.vy += (dy / len) * 520 * dt;
+      }
+    }
+    shot.x += shot.vx * dt;
+    shot.y += shot.vy * dt;
+    shot.life -= dt;
+    if (shot.life <= 0 || shot.x < -10 || shot.x > W + 10 || shot.y < -10 || shot.y > H + 10) {
+      shot.life = 0;
+      continue;
+    }
+    // hit bridges
+    for (const bridge of state.bridges) {
+      if (bridge.hp <= 0) continue;
+      if (dist(shot.x, shot.y, bridge.x, 120) < 18) {
+        bridge.hp = Math.max(0, bridge.hp - shot.damage);
+        shot.life = 0;
+        break;
+      }
+    }
+    if (shot.life <= 0) continue;
+    // rhino mound blocks non-arcing shots
+    const mound = state.bugs.find((bug) => bug.alive && BUGS[bug.kind].mound);
+    if (mound && shot.splash <= 0 && shot.from === "gun" && !shot.slow && shot.burn <= 0 && shot.chain <= 0) {
+      if (shot.y < mound.y + 8 && shot.y > mound.y - 50 && Math.abs(shot.x - mound.x) < 34) {
+        shot.life = 0;
+        continue;
+      }
+    }
+    for (const bug of state.bugs) {
+      if (!bug.alive) continue;
+      if (bug.faded) continue;
+      if (cloudAt(state, bug.x, bug.y) && shot.from === "turret") continue;
+      const def = BUGS[bug.kind];
+      if (dist(shot.x, shot.y, bug.x, bug.y) > def.radius + (shot.splash ? 8 : 4)) continue;
+      const killed = hitBug(state, bug, shot);
+      if (shot.splash > 0) {
+        for (const other of state.bugs) {
+          if (!other.alive || other.id === bug.id) continue;
+          if (dist(bug.x, bug.y, other.x, other.y) < shot.splash) {
+            other.hp -= shot.damage * 0.55;
+            if (other.hp <= 0) killBug(state, other);
+          }
+        }
+        shot.life = 0;
+        break;
+      }
+      if (shot.chain > 0) {
+        chainHit(state, bug, shot.damage * 0.7, shot.chain - 1);
+        shot.life = 0;
+        break;
+      }
+      if (shot.pierce > 0 && !killed) {
+        shot.pierce -= 1;
+        continue;
+      }
+      shot.life = 0;
+      break;
+    }
+  }
+  state.shots = state.shots.filter((shot) => shot.life > 0);
+  // pull moths/gnats/phase moths toward lamp
+  if (defenseActive(state, "yardLamp")) {
+    for (const bug of state.bugs) {
+      if (!bug.alive) continue;
+      if (bug.kind !== "moth" && bug.kind !== "gnat" && bug.kind !== "phase") continue;
+      const dx = LAMP.x - bug.x;
+      const dy = LAMP.y - bug.y;
+      const len = Math.hypot(dx, dy) || 1;
+      bug.x += (dx / len) * 18 * dt;
+      bug.y += (dy / len) * 10 * dt;
+    }
+  }
+}
+
+function bumpSlime(state: GameState, dt: number): void {
+  for (const trail of state.slimeTrails) trail.life -= dt;
+  state.slimeTrails = state.slimeTrails.filter((trail) => trail.life > 0);
+}
+
+function bumpSpores(state: GameState, dt: number): void {
+  for (const patch of state.sporePatches) {
+    patch.life -= dt;
+    patch.spawnCd -= dt;
+    if (patch.spawnCd <= 0 && patch.spawns < 3 && patch.life > 0) {
+      patch.spawnCd = 1.8;
+      patch.spawns += 1;
+      addBug(state, "spiderling", patch.x + (patch.spawns - 2) * 12, patch.y + 8);
+    }
+    // torch / burner burns the patch
+    if (state.gunId === "torch" && dist(patch.x, patch.y, state.aimX, state.aimY) < 50) patch.life -= dt * 4;
+    if (defenseActive(state, "burnerVent") && Math.abs(patch.x - BURNER.x) < 40 && patch.y > BURNER.y - 80) patch.life -= dt * 3;
+  }
+  state.sporePatches = state.sporePatches.filter((patch) => patch.life > 0);
+}
+
+function chainHit(state: GameState, start: Bug, damage: number, jumps: number): void {
+  let current: Bug | null = start;
+  const hit = new Set<number>();
+  for (let i = 0; i <= jumps; i++) {
+    if (!current || !current.alive) break;
+    hit.add(current.id);
+    current.hp -= damage;
+    if (current.hp <= 0) killBug(state, current);
+    let next: Bug | null = null;
+    let best = 90;
+    for (const bug of state.bugs) {
+      if (!bug.alive || hit.has(bug.id)) continue;
+      const d = dist(current.x, current.y, bug.x, bug.y);
+      if (d < best) {
+        best = d;
+        next = bug;
+      }
+    }
+    current = next;
+    damage *= 0.75;
+  }
+}
+
+function hitBug(state: GameState, bug: Bug, shot: Shot): boolean {
+  let damage = shot.damage * guideDamageBonus(state, bug.kind);
+  if (bug.kind === "pinch" && bug.shielded) return false;
+  if (bug.faded) return false;
+  if (bug.pebble > 0) {
+    bug.pebble -= damage;
+    if (bug.pebble < 0) {
+      damage = -bug.pebble;
+      bug.pebble = 0;
+    } else return false;
+  }
+  if (bug.crystalHp > 0) {
+    // Prism faces the player's aim — gun shots from the aim side bounce
+    if (BUGS[bug.kind].prism && shot.from === "gun") {
+      const toAimX = state.aimX - bug.x;
+      const toAimY = state.aimY - bug.y;
+      const toShotX = shot.x - bug.x;
+      const toShotY = shot.y - bug.y;
+      const aimLen = Math.hypot(toAimX, toAimY) || 1;
+      const shotLen = Math.hypot(toShotX, toShotY) || 1;
+      const facing = (toAimX / aimLen) * (toShotX / shotLen) + (toAimY / aimLen) * (toShotY / shotLen);
+      if (facing > 0.15) return false;
+    }
+    bug.crystalHp -= damage;
+    if (bug.crystalHp <= 0) {
+      bug.crystalHp = 0;
+      for (const other of state.bugs) {
+        if (!other.alive || other.id === bug.id) continue;
+        if (dist(bug.x, bug.y, other.x, other.y) < 60) {
+          other.hp -= 22;
+          if (other.hp <= 0) killBug(state, other);
+        }
+      }
+    }
+    return false;
+  }
+  if (bug.kind === "lantern" && bug.lanternStage < 3) {
+    bug.wingHp -= shot.from === "gun" ? damage : damage * 0.4;
+    if (bug.wingHp <= 0) {
+      bug.wingHp = 0;
+      bug.lanternStage = Math.min(3, bug.lanternStage + 1);
+      if (bug.lanternStage < 3) bug.wingHp = 120;
+      else state.message = "Wings shattered — dive!";
+    }
+    return false;
+  }
+  if (BUGS[bug.kind].shell && shot.from === "gun" && !GUNS[state.gunId]?.pierce && shot.pierce <= 0) damage *= 0.28;
+  if (bug.kind === "pill" && !bug.curled) bug.curled = true;
+  if (shot.slow) bug.charge = Math.max(0, bug.charge - 0.4);
+  if (shot.burn > 0) {
+    bug.hp -= damage * 0.25;
+    bug.burnSlow = true;
+  }
+  if (shot.burn > 0) state.nailWebbed = 0;
+  bug.hp -= damage;
+  if (bug.kind === "gnat") bug.maxHp = Math.max(bug.hp, 1);
+  if (bug.hp <= 0) {
+    killBug(state, bug);
+    return true;
+  }
+  return false;
+}
+
+function killBug(state: GameState, bug: Bug): void {
+  if (!bug.alive) return;
+  bug.alive = false;
+  if (bug.kind === "egg") {
+    recordGuideKill(state, bug.kind);
+    return;
+  }
+  state.kills += 1;
+  state.bounty += 1;
+  const notes = recordGuideKill(state, bug.kind);
+  if (notes.length && !state.message.startsWith("Field Guide")) state.message = notes[0];
+  const def = BUGS[bug.kind];
+  if (bug.kind === "stink") state.clouds.push({ x: bug.x, y: bug.y, life: 4.5 });
+  if (def.pop) {
+    for (const other of state.bugs) {
+      if (!other.alive || other.id === bug.id) continue;
+      if (dist(bug.x, bug.y, other.x, other.y) < 55) {
+        other.hp -= 18;
+        if (other.hp <= 0) killBug(state, other);
+      }
+    }
+    damageNearestFence(state, 18);
+  }
+  if (def.pack) {
+    for (let i = 0; i < 4; i++) addBug(state, "spiderling", bug.x + (i - 1.5) * 14, bug.y + 8);
+  }
+  if (def.segment && !bug.splitOnce && bug.maxHp > 80) {
+    bug.splitOnce = true;
+    addBug(state, "boots", bug.x - 20, bug.y);
+    const child = state.bugs[state.bugs.length - 1];
+    child.hp = Math.round(bug.maxHp * 0.4);
+    child.maxHp = child.hp;
+    child.splitOnce = true;
+  }
+  if (def.split && bug.splitGen < 2) {
+    for (const side of [-1, 1]) {
+      addBug(state, "worm", bug.x + side * 16, bug.y + 6);
+      const child = state.bugs[state.bugs.length - 1];
+      child.splitGen = bug.splitGen + 1;
+      child.hp = Math.round(bug.maxHp * 0.45);
+      child.maxHp = child.hp;
+    }
+  }
+  if (def.carry && bug.passenger) addBug(state, "nibbler", bug.x, bug.y + 12);
+  if (def.spore) {
+    state.sporePatches.push({ x: bug.x, y: bug.y, life: 7, spawnCd: 0.8, spawns: 0 });
+  }
+  const credits = def.element === "queenstone" ? def.queenCredits ?? 1500 : ELEMENTS[def.element].credits;
+  if (def.element === "queenstone") state.pending.queenstone += credits;
+  else state.pending[def.element] += 1;
+  state.drops.push({ x: bug.x, y: bug.y, element: def.element, credits, age: 0 });
+  if (state.bounty >= 50) {
+    state.bounty -= 50;
+    state.credits += 100 * (state.mode === "longNight" ? state.longNightWave : state.wave);
+    state.message = "Bounty crate";
+  }
+  if (bug.kind === "queen" && !state.trophies.includes("queen")) state.trophies.push("queen");
+  if (bug.kind === "pinch" && !state.trophies.includes("pinch")) state.trophies.push("pinch");
+  if (bug.kind === "granny" && !state.trophies.includes("granny")) state.trophies.push("granny");
+  if (bug.kind === "rumble" && !state.trophies.includes("rumble")) state.trophies.push("rumble");
+  if (bug.kind === "lantern" && !state.trophies.includes("lantern")) state.trophies.push("lantern");
+}
+
+function bumpDrops(state: GameState, dt: number): void {
+  for (const drop of state.drops) drop.age += dt;
+  state.drops = state.drops.filter((drop) => drop.age < 0.7);
+}
+
+function bumpClouds(state: GameState, dt: number): void {
+  for (const cloud of state.clouds) cloud.life -= dt;
+  state.clouds = state.clouds.filter((cloud) => cloud.life > 0);
+}
+
+function bossLogic(state: GameState, dt: number): void {
+  const queen = state.bugs.find((bug) => bug.alive && bug.kind === "queen");
+  if (queen) {
+    state.bossCd -= dt;
+    if (state.bossCd <= 0) {
+      state.bossCd = 3.2;
+      addBug(state, "dart", queen.x - 24, queen.y + 20);
+      addBug(state, "dart", queen.x + 24, queen.y + 20);
+    }
+  }
+  const pinch = state.bugs.find((bug) => bug.alive && bug.kind === "pinch");
+  if (pinch && !pinch.shielded) {
+    state.bossCd -= dt;
+    if (state.bossCd <= 0) {
+      state.bossCd = 4;
+      damageNearestFence(state, 35);
+    }
+  }
+  const granny = state.bugs.find((bug) => bug.alive && bug.kind === "granny");
+  if (granny) {
+    if (state.bridges.length === 0) {
+      state.bridges = [
+        { x: 90, hp: 40 },
+        { x: 195, hp: 40 },
+        { x: 300, hp: 40 },
+      ];
+    }
+    state.bossCd -= dt;
+    if (state.bossCd <= 0 && state.bridges.some((bridge) => bridge.hp > 0)) {
+      state.bossCd = 5;
+      addBug(state, "dart", 90, 100);
+      addBug(state, "nibbler", 195, 100);
+    }
+  }
+  const rumble = state.bugs.find((bug) => bug.alive && bug.kind === "rumble");
+  if (rumble) {
+    rumble.rumblePhase += dt;
+    if (rumble.dug) {
+      rumble.y = -40;
+      if (state.rumbleMarks.length === 0) {
+        const spot = RUMBLE_SPOTS[Math.floor(state.time) % RUMBLE_SPOTS.length];
+        const warn = state.lookoutBellOwned ? 2.8 : 1.6;
+        state.rumbleMarks = [{ x: spot.x, y: spot.y, warn }];
+      }
+      for (const mark of state.rumbleMarks) {
+        mark.warn -= dt;
+        if (mark.warn <= 0) {
+          rumble.dug = false;
+          rumble.x = mark.x;
+          rumble.y = mark.y;
+          rumble.rumblePhase = 0;
+          // knock down nearby fortifications
+          if (dist(mark.x, mark.y, NAIL.x, NAIL.y) < 70 && defenseActive(state, "nail")) state.nailHp = Math.max(0, state.nailHp - 25);
+          if (dist(mark.x, mark.y, SCARECROW.x, SCARECROW.y) < 70 && defenseActive(state, "scarecrow")) {
+            state.scarecrowHp = Math.max(0, state.scarecrowHp - 30);
+          }
+          damageNearestFence(state, 40);
+          // pop pots / thumper on mark hurt the boss
+          if (defenseActive(state, "popPots") && dist(mark.x, mark.y, POP_POTS.x, POP_POTS.y) < 90) rumble.hp -= 60;
+          if (defenseActive(state, "thumper") && dist(mark.x, mark.y, THUMPER.x, THUMPER.y) < 90) rumble.hp -= 45;
+          if (rumble.hp <= 0) killBug(state, rumble);
+          state.rumbleMarks = [];
+        }
+      }
+    } else if (rumble.rumblePhase > 3.5) {
+      rumble.dug = true;
+      rumble.rumblePhase = 0;
+      state.rumbleMarks = [];
+    }
+  }
+  const lantern = state.bugs.find((bug) => bug.alive && bug.kind === "lantern");
+  if (lantern) {
+    state.bossCd -= dt;
+    if (lantern.lanternStage <= 1) {
+      lantern.y = Math.min(lantern.y, 90);
+      lantern.x += Math.sin(state.time * 0.6) * 30 * dt;
+      if (state.bossCd <= 0) {
+        state.bossCd = 2.8;
+        addBug(state, "glowHornet", lantern.x - 20, lantern.y + 20);
+        addBug(state, "hornet", lantern.x + 20, lantern.y + 20);
+      }
+    } else if (lantern.lanternStage === 2) {
+      lantern.y = Math.min(lantern.y, 140);
+      state.dustTimer = Math.max(state.dustTimer, 2.2);
+      if (state.bossCd <= 0) {
+        state.bossCd = 3.5;
+        addBug(state, "glowDart", lantern.x - 30, lantern.y + 16);
+        addBug(state, "glowDart", lantern.x + 30, lantern.y + 16);
+      }
+    } else {
+      // stage 3 dive
+      lantern.y += 26 * dt;
+      if (lantern.y >= HOUSE_Y - BUGS.lantern.radius) {
+        lantern.y = HOUSE_Y - BUGS.lantern.radius;
+        state.houseHp -= 14 * dt;
+      }
+    }
+  }
+}
+
+function checkEnd(state: GameState): void {
+  const plan = getWavePlan(state);
+  const living = state.bugs.some((bug) => bug.alive);
+  const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
+  if (state.houseHp <= 0 && waveNum > 3) {
+    state.losses += 1;
+    settle(state, true);
+    return;
+  }
+  if (state.spawned >= plan.length && !living && state.drops.length === 0) {
+    const kept = state.houseHp / state.houseMax;
+    const stars = kept >= 0.999 ? 3 : kept > 0.5 ? 2 : 1;
+    if (state.mode === "longNight") {
+      state.longNightBest = Math.max(state.longNightBest, state.longNightWave);
+    } else {
+      state.stars[state.wave - 1] = Math.max(state.stars[state.wave - 1] ?? 0, stars);
+    }
+    settle(state, false);
+  }
+}
+
+function settle(state: GameState, lost: boolean): void {
+  if (state.paidOut) return;
+  const gained = convertPending(state);
+  state.paidOut = true;
+  state.lastGain = gained;
+  if (!lost) {
+    bumpDaily(state, "waves", 1);
+    bumpDaily(state, "credits", gained);
+    if (state.houseHp >= state.houseMax - 0.5) bumpDaily(state, "clean", 1);
+  }
+  const news = state.guideNews.length
+    ? ` New Field Guide: ${state.guideNews.map((kind) => BUGS[kind].name).join(", ")}.`
+    : "";
+  if (state.mode === "longNight") {
+    state.phase = "result";
+    state.message = lost
+      ? `The Long Night ends on night ${state.longNightWave}. Kept ${gained} Credits. Best ${state.longNightBest}.${news}`
+      : `Night ${state.longNightWave} held. +${gained} Credits. Best ${Math.max(state.longNightBest, state.longNightWave)}.${news}`;
+    return;
+  }
+  if (!lost && state.mode === "campaign" && state.wave >= MAX_WAVE) {
+    state.phase = "won";
+    state.message = `Wave ${state.wave} done. +${gained} Credits.${news}`;
+    return;
+  }
+  if (!lost && state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX) {
+    state.phase = "won";
+    state.message = `Year Two wave ${state.wave} done. +${gained} Credits.${news}`;
+    return;
+  }
+  state.phase = "result";
+  state.message = lost
+    ? `The house fell. Kept ${gained} Credits.${news}`
+    : `Wave ${state.wave} done. +${gained} Credits.${news}`;
+}
+
+export function buy(state: GameState, item: string): string {
+  if (item === "fence" && !state.fenceOwned) return pay(state, PRICES.fence, () => {
+    state.fenceOwned = true;
+    state.fenceHp = fenceMaxFor(state.fenceMaterial, state.fenceMax);
+    state.fenceMax = state.fenceHp;
+  });
+  if (item === "fence2" && !state.fence2Owned && state.houseTier >= 3) return pay(state, PRICES.fence2, () => {
+    state.fence2Owned = true;
+    state.fence2Max = fenceMaxFor(state.fenceMaterial, 320);
+    state.fence2Hp = state.fence2Max;
+  });
+  if (item === "fence3" && !state.fence3Owned && state.houseTier >= 5) return pay(state, PRICES.fence3, () => {
+    state.fence3Owned = true;
+    state.fence3Max = fenceMaxFor(state.fenceMaterial, 360);
+    state.fence3Hp = state.fence3Max;
+  });
+  if (item === "plank" && state.fenceMaterial === "picket" && state.fenceOwned) return pay(state, PRICES.plank, () => {
+    state.fenceMaterial = "plank";
+    rescaleFences(state);
+  });
+  if (item === "stone" && state.fenceMaterial === "plank" && state.fenceOwned) return pay(state, PRICES.stone, () => {
+    state.fenceMaterial = "stone";
+    rescaleFences(state);
+  });
+  if (item === "steel" && state.fenceMaterial === "stone" && state.fenceOwned) return pay(state, PRICES.steel, () => {
+    state.fenceMaterial = "steel";
+    rescaleFences(state);
+  });
+  if (item === "glowglass" && state.fenceMaterial === "steel" && state.fenceOwned) return pay(state, PRICES.glowglass, () => {
+    state.fenceMaterial = "glowglass";
+    rescaleFences(state);
+  });
+  if (item === "glue" && !state.glueOwned) return pay(state, PRICES.glue, () => {
+    state.glueOwned = true;
+    placeLiveSlot(state, "glue");
+  });
+  if (item === "spikes" && !state.spikesOwned && state.fenceOwned) return pay(state, PRICES.spikes, () => {
+    state.spikesOwned = true;
+  });
+  if (item === "tallNet" && !state.tallNetOwned && state.fenceOwned) return pay(state, PRICES.tallNet, () => {
+    state.tallNetOwned = true;
+  });
+  if (item === "snap" && !state.snapOwned) return pay(state, PRICES.snap, () => {
+    state.snapOwned = true;
+    placeLiveSlot(state, "snap");
+  });
+  if (item === "popPots" && !state.popPotsOwned) return pay(state, PRICES.popPots, () => {
+    state.popPotsOwned = true;
+    placeLiveSlot(state, "popPots");
+  });
+  if (item === "thumper" && !state.thumperOwned) return pay(state, PRICES.thumper, () => {
+    state.thumperOwned = true;
+    placeLiveSlot(state, "thumper");
+  });
+  if (item === "sprinkler" && !state.sprinklerOwned && state.houseTier >= 2) return pay(state, PRICES.sprinkler, () => {
+    state.sprinklerOwned = true;
+    placeLiveSlot(state, "sprinkler");
+  });
+  if (item === "zapPole" && !state.zapPoleOwned && state.houseTier >= 2) return pay(state, PRICES.zapPole, () => {
+    state.zapPoleOwned = true;
+    placeLiveSlot(state, "zapPole");
+  });
+  if (item === "lobPot" && !state.lobPotOwned && state.houseTier >= 3) return pay(state, PRICES.lobPot, () => {
+    state.lobPotOwned = true;
+    placeLiveSlot(state, "lobPot");
+  });
+  if (item === "deepFoot" && !state.deepFootOwned && state.fenceOwned) return pay(state, PRICES.deepFoot, () => {
+    state.deepFootOwned = true;
+  });
+  if (item === "yardLamp" && !state.yardLampOwned) return pay(state, PRICES.yardLamp, () => {
+    state.yardLampOwned = true;
+    placeLiveSlot(state, "yardLamp");
+  });
+  if (item === "scarecrow" && !state.scarecrowOwned) return pay(state, PRICES.scarecrow, () => {
+    state.scarecrowOwned = true;
+    state.scarecrowHp = 90;
+    placeLiveSlot(state, "scarecrow");
+  });
+  if (item === "beeBox" && !state.beeBoxOwned && (state.stars[21] ?? 0) > 0) return pay(state, PRICES.beeBox, () => {
+    state.beeBoxOwned = true;
+    placeLiveSlot(state, "beeBox");
+  });
+  if (item === "repairBench" && !state.repairBenchOwned && (state.stars[24] ?? 0) > 0) return pay(state, PRICES.repairBench, () => {
+    state.repairBenchOwned = true;
+  });
+  if (item === "lookoutBell" && !state.lookoutBellOwned && (state.stars[25] ?? 0) > 0) return pay(state, PRICES.lookoutBell, () => {
+    state.lookoutBellOwned = true;
+  });
+  if (item === "burnerVent" && !state.burnerVentOwned && (state.stars[26] ?? 0) > 0) return pay(state, PRICES.burnerVent, () => {
+    state.burnerVentOwned = true;
+    placeLiveSlot(state, "burnerVent");
+  });
+  if (item === "saltRing" && !state.saltRingOwned && (state.stars[29] ?? 0) > 0) return pay(state, PRICES.saltRing, () => {
+    state.saltRingOwned = true;
+    placeLiveSlot(state, "saltRing");
+  });
+  if (item === "nail" && !state.nailOwned && state.houseTier >= 2) return pay(state, PRICES.nail, () => {
+    state.nailOwned = true;
+    state.nailHp = state.nailMax;
+    placeLiveSlot(state, "nail");
+  });
+  if (item === "liveYard") {
+    if (state.mode === "yearTwo" || state.mode === "longNight") return "Forced on in this mode";
+    if (state.houseTier < 3) return "Needs the Cottage";
+    state.liveYard = !state.liveYard;
+    if (!state.liveYard) syncLiveSlotsFromOwned(state);
+    return state.liveYard ? "Live Yard on" : "Live Yard off";
+  }
+  for (const gun of ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"] as GunId[]) {
+    if (item === gun && !state.ownedGuns.includes(gun)) {
+      const need =
+        gun === "salt"
+          ? (state.stars[4] ?? 0) > 0
+          : gun === "nailGun"
+            ? (state.stars[6] ?? 0) > 0
+            : gun === "soaker"
+              ? (state.stars[11] ?? 0) > 0
+              : gun === "spud"
+                ? (state.stars[15] ?? 0) > 0
+                : gun === "zap"
+                  ? (state.stars[21] ?? 0) > 0
+                  : gun === "torch"
+                    ? (state.stars[26] ?? 0) > 0
+                    : gun === "firework"
+                      ? (state.stars[32] ?? 0) > 0
+                      : (state.stars[40] ?? 0) > 0 && state.trophies.includes("rumble");
+      if (!need) return "Locked";
+      return pay(state, GUNS[gun].price, () => {
+        state.ownedGuns.push(gun);
+        state.gunId = gun;
+      });
+    }
+  }
+  if (item.startsWith("equip:")) {
+    const gun = item.slice(6) as GunId;
+    if (state.ownedGuns.includes(gun)) {
+      state.gunId = gun;
+      return "Equipped";
+    }
+  }
+  if (item === "gun" && state.gunLevel < 12) {
+    const cost = PRICES.gunLevel(state.gunLevel + 1);
+    return pay(state, cost, () => {
+      state.gunLevel += 1;
+    });
+  }
+  if (item === "cabin" && state.houseTier === 1 && (state.stars[4] ?? 0) > 0) return pay(state, PRICES.cabin, () => {
+    state.houseTier = 2;
+    state.houseMax = 140;
+    state.houseHp = state.houseMax;
+  });
+  if (item === "cottage" && state.houseTier === 2 && state.trophies.includes("queen")) return pay(state, PRICES.cottage, () => {
+    state.houseTier = 3;
+    state.houseMax = 180;
+    state.houseHp = state.houseMax;
+  });
+  if (item === "farmhouse" && state.houseTier === 3 && (state.stars[15] ?? 0) > 0) return pay(state, PRICES.farmhouse, () => {
+    state.houseTier = 4;
+    state.houseMax = 220;
+    state.houseHp = state.houseMax;
+  });
+  if (item === "brick" && state.houseTier === 4 && state.trophies.includes("pinch")) return pay(state, PRICES.brick, () => {
+    state.houseTier = 5;
+    state.houseMax = 280;
+    state.houseHp = state.houseMax;
+  });
+  if (item === "homestead" && state.houseTier === 5 && state.trophies.includes("granny")) return pay(state, PRICES.homestead, () => {
+    state.houseTier = 6;
+    state.houseMax = 340;
+    state.houseHp = state.houseMax;
+    state.towerOwned = true;
+  });
+  if (item === "stronghold" && state.houseTier === 6 && state.trophies.includes("rumble")) return pay(state, PRICES.stronghold, () => {
+    state.houseTier = 7;
+    state.houseMax = 400;
+    state.houseHp = state.houseMax;
+    state.roof2Owned = true;
+  });
+  if (item === "fortress" && state.houseTier === 7 && state.trophies.includes("lantern")) return pay(state, PRICES.fortress, () => {
+    state.houseTier = 8;
+    state.houseMax = 480;
+    state.houseHp = state.houseMax;
+    state.searchlightsOwned = true;
+  });
+  if (item === "bugBomb") return pay(state, PRICES.bugBomb, () => {
+    state.bugBombs += 1;
+  });
+  if (item === "patchKit") return pay(state, PRICES.patchKit, () => {
+    state.patchKits += 1;
+  });
+  if (item === "picnicDecoy") return pay(state, PRICES.picnicDecoy, () => {
+    state.picnicDecoys += 1;
+  });
+  if (item === "repair") {
+    const cost = repairCost(state);
+    if (cost <= 0) return "Nothing to repair";
+    return pay(state, cost, () => {
+      if (state.fenceOwned) state.fenceHp = state.fenceMax;
+      if (state.fence2Owned) state.fence2Hp = state.fence2Max;
+      if (state.fence3Owned) state.fence3Hp = state.fence3Max;
+      if (state.nailOwned) state.nailHp = state.nailMax;
+      if (state.scarecrowOwned) state.scarecrowHp = 90;
+      state.houseHp = state.houseMax;
+    });
+  }
+  return "Locked or owned";
+}
+
+function rescaleFences(state: GameState): void {
+  const ratio1 = state.fenceOwned ? state.fenceHp / Math.max(1, state.fenceMax) : 1;
+  const ratio2 = state.fence2Owned ? state.fence2Hp / Math.max(1, state.fence2Max) : 1;
+  const ratio3 = state.fence3Owned ? state.fence3Hp / Math.max(1, state.fence3Max) : 1;
+  state.fenceMax = fenceMaxFor(state.fenceMaterial, 280);
+  state.fence2Max = fenceMaxFor(state.fenceMaterial, 320);
+  state.fence3Max = fenceMaxFor(state.fenceMaterial, 360);
+  if (state.fenceOwned) state.fenceHp = Math.max(1, Math.round(state.fenceMax * ratio1));
+  if (state.fence2Owned) state.fence2Hp = Math.max(1, Math.round(state.fence2Max * ratio2));
+  if (state.fence3Owned) state.fence3Hp = Math.max(1, Math.round(state.fence3Max * ratio3));
+}
+
+export function useBugBomb(state: GameState): string {
+  if (state.phase !== "play") return "Only during a wave";
+  if (state.bugBombs <= 0) return "No Bug Bombs";
+  state.bugBombs -= 1;
+  for (const bug of state.bugs) {
+    if (!bug.alive) continue;
+    const def = BUGS[bug.kind];
+    if (def.boss || def.queenCredits) bug.hp -= 40;
+    else bug.hp -= 80;
+    if (bug.hp <= 0) killBug(state, bug);
+  }
+  return "Boom";
+}
+
+export function usePatchKit(state: GameState): string {
+  if (state.phase !== "play") return "Only during a wave";
+  if (state.patchKits <= 0) return "No Patch Kits";
+  state.patchKits -= 1;
+  if (state.fenceOwned) state.fenceHp = state.fenceMax;
+  if (state.fence2Owned) state.fence2Hp = state.fence2Max;
+  if (state.fence3Owned) state.fence3Hp = state.fence3Max;
+  return "Fences mended";
+}
+
+export function usePicnicDecoy(state: GameState): string {
+  if (state.phase !== "play") return "Only during a wave";
+  if (state.picnicDecoys <= 0) return "No Picnic Decoys";
+  state.picnicDecoys -= 1;
+  state.decoyX = state.aimX;
+  state.decoyY = state.aimY;
+  state.decoyLife = 8;
+  return "Picnic set";
+}
+
+export function repairCost(state: GameState): number {
+  let cost = 0;
+  if (state.fenceOwned && state.fenceHp < state.fenceMax - 0.5) {
+    cost += Math.ceil(((state.fenceMax - state.fenceHp) / state.fenceMax) * 10) * PRICES.fenceRepair;
+  }
+  if (state.fence2Owned && state.fence2Hp < state.fence2Max - 0.5) {
+    cost += Math.ceil(((state.fence2Max - state.fence2Hp) / state.fence2Max) * 10) * PRICES.fenceRepair;
+  }
+  if (state.fence3Owned && state.fence3Hp < state.fence3Max - 0.5) {
+    cost += Math.ceil(((state.fence3Max - state.fence3Hp) / state.fence3Max) * 10) * PRICES.fenceRepair;
+  }
+  if (state.nailOwned && state.nailHp < state.nailMax - 0.5) {
+    cost += Math.ceil(((state.nailMax - state.nailHp) / state.nailMax) * 10) * PRICES.pieceRepair;
+  }
+  if (state.scarecrowOwned && state.scarecrowHp < 90) {
+    cost += Math.ceil(((90 - state.scarecrowHp) / 90) * 10) * PRICES.pieceRepair;
+  }
+  if (state.houseHp < state.houseMax - 0.5) {
+    cost += Math.ceil(((state.houseMax - state.houseHp) / state.houseMax) * 10) * PRICES.houseRepair;
+  }
+  return cost;
+}
+
+function pay(state: GameState, cost: number, apply: () => void): string {
+  if (state.credits < cost) return "Need more Credits";
+  state.credits -= cost;
+  apply();
+  return "Bought";
+}
+
+function nearestBug(state: GameState, x: number, y: number, skipCloud = false): Bug | null {
+  let best: Bug | null = null;
+  let bestD = 9999;
+  for (const bug of state.bugs) {
+    if (!bug.alive || bug.kind === "egg") continue;
+    if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
+    let d = dist(x, y, bug.x, bug.y);
+    if (bug.faded) continue;
+    if (defenseActive(state, "yardLamp") && (bug.kind === "moth" || bug.kind === "gnat" || bug.kind === "phase")) d *= 0.7;
+    if (d < bestD) {
+      best = bug;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+function dist(ax: number, ay: number, bx: number, by: number): number {
+  return Math.hypot(ax - bx, ay - by);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function livingBugs(state: GameState): number {
+  return state.bugs.filter((bug) => bug.alive).length;
+}
+
+export { STEP };

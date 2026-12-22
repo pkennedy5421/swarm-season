@@ -1,6 +1,14 @@
-/** Procedural hand-painted look helpers: cached textures + brushy draw paths. */
+/** Procedural hand-painted look helpers: cached textures + brushy draw paths.
+ *  Prefers PNG sprites from ./sprites when loaded; otherwise draws procedurally.
+ */
 
 import { BUGS, H, W, type BugKind } from "./data";
+import {
+  drawSpriteBug,
+  drawSpriteFence,
+  drawSpriteHouse,
+  spritesReady,
+} from "./sprites";
 
 export interface PaintKit {
   grass: HTMLCanvasElement;
@@ -341,6 +349,8 @@ export function drawPaintedBug(
   },
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
+  if (spritesReady() && drawSpriteBug(ctx, bug, barFn)) return;
+
   const def = BUGS[bug.kind];
   if (bug.kind === "rumble" && bug.dug) return;
   if (bug.faded) ctx.globalAlpha = 0.25;
@@ -585,6 +595,8 @@ export function drawPaintedHouse(
   houseMax: number,
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
+  if (spritesReady() && drawSpriteHouse(ctx, tier, houseHp, houseMax, barFn)) return;
+
   const top = tier >= 8 ? 610 : tier >= 7 ? 618 : tier >= 6 ? 628 : tier >= 5 ? 638 : tier >= 4 ? 648 : tier >= 3 ? 658 : tier >= 2 ? 668 : 682;
   const bodyH = tier >= 8 ? 158 : tier >= 7 ? 150 : tier >= 6 ? 140 : tier >= 5 ? 130 : tier >= 4 ? 120 : tier >= 3 ? 110 : tier >= 2 ? 100 : 86;
   const wood = getPaintKit().wood;
@@ -729,6 +741,8 @@ export function drawPaintedFence(
   },
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
+  if (spritesReady() && drawSpriteFence(ctx, y, hp, max, color, opts, barFn)) return;
+
   const hurt = 1 - hp / max;
   const wood = getPaintKit().wood;
   softShadow(ctx, opts.width / 2, y + 6, opts.width * 0.42, 10, 0.2);

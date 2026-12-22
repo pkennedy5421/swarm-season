@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL. On a computer, the gun follows the mouse and fires by itself. On a phone, hold and drag to aim; the gun fires only while you are touching. Space pauses. Keys 1 to 9 switch owned guns. During a wave, tap the owned-gun buttons under the house (Pellet, Salt, Nail, Soaker, and so on). Press B for a Bug Bomb, P for a Patch Kit, O for a Picnic Decoy. Zap Pole still zaps nearby bugs on its own, with a lightning arc from the pole.
+Open the local URL. On a computer, the gun follows the mouse and fires by itself. On a phone, hold and drag to aim; the gun fires only while you are touching. Space pauses. Keys 1 to 9 switch owned guns. During a wave, tap the owned-gun buttons under the house (Pellet, Salt, Nail, Soaker, and so on). Press B for a Bug Bomb, P for a Patch Kit, O for a Picnic Decoy. On a phone, tap Bomb, Kit, or Decoy during a wave. Zap Pole still zaps nearby bugs on its own, with a lightning arc from the pole.
 
 Kills drop elements. The result card turns them into Credits. Dot's Shed has Offense, Defense, Repairs, and Helpers tabs. House tiers go through Cabin, Cottage, Farmhouse, Brick House, Walled Homestead, Stronghold, and Fortress.
 

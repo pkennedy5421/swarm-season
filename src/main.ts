@@ -155,27 +155,9 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (state.phase === "play") paused = !paused;
   }
-  if (event.key === "b" || event.key === "B") {
-    if (state.phase === "play") {
-      toast = useBugBomb(state);
-      toastLife = 1.4;
-      persist();
-    }
-  }
-  if (event.key === "p" || event.key === "P") {
-    if (state.phase === "play") {
-      toast = usePatchKit(state);
-      toastLife = 1.4;
-      persist();
-    }
-  }
-  if (event.key === "o" || event.key === "O") {
-    if (state.phase === "play") {
-      toast = usePicnicDecoy(state);
-      toastLife = 1.4;
-      persist();
-    }
-  }
+  if (event.key === "b" || event.key === "B") useHelper("bomb");
+  if (event.key === "p" || event.key === "P") useHelper("kit");
+  if (event.key === "o" || event.key === "O") useHelper("decoy");
   const gunIndex = Number(event.key) - 1;
   if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
     switchGun(GUN_KEYS[gunIndex]);
@@ -183,6 +165,13 @@ window.addEventListener("keydown", (event) => {
 });
 hud.addEventListener("click", (event) => {
   const target = event.target as HTMLElement | null;
+  const helper = target?.closest<HTMLElement>("[data-helper]")?.getAttribute("data-helper");
+  if (helper === "bomb" || helper === "kit" || helper === "decoy") {
+    event.preventDefault();
+    event.stopPropagation();
+    useHelper(helper);
+    return;
+  }
   const button = target?.closest<HTMLElement>("[data-gun], [data-live]");
   if (!button) return;
   event.preventDefault();
@@ -255,7 +244,7 @@ function onPointerDown(event: PointerEvent): void {
     state.aimY = point.y;
     return;
   }
-  touchPlay = true;
+  markTouchPlay();
   pointerId = event.pointerId;
   dragging = true;
   lastPointer = point;
@@ -287,6 +276,36 @@ function onPointerUp(event: PointerEvent): void {
 function gunShouldFire(): boolean {
   if (touchPlay) return dragging;
   return true;
+}
+
+function touchUi(): boolean {
+  return touchPlay;
+}
+
+function markTouchPlay(): void {
+  if (touchPlay) return;
+  touchPlay = true;
+  hudSig = "";
+  if (state.phase !== "play") renderUi();
+}
+
+function ownedGunDetail(id: GunId, key: number): string {
+  if (!touchUi()) return `Owned · press ${key}`;
+  return `Owned · tap ${GUN_SHORT[id]} in a wave`;
+}
+
+function helperDetail(count: number, key: string, tapName: string): string {
+  if (!touchUi()) return `Owned ${count} · press ${key} in a wave`;
+  return `Owned ${count} · tap ${tapName} in a wave`;
+}
+
+function useHelper(kind: "bomb" | "kit" | "decoy"): void {
+  if (state.phase !== "play" || paused) return;
+  toast = kind === "bomb" ? useBugBomb(state) : kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
+  toastLife = 1.4;
+  persist();
+  hudSig = "";
+  drawHud();
 }
 
 function beginResume(): void {
@@ -844,6 +863,7 @@ function drawHud(): void {
     .map((id) => `${ELEMENTS[id].name} ${state.pending[id]}`)
     .join(" · ");
   const live = liveYardActive(state);
+  const touch = touchUi();
   const bugs = livingBugs(state);
   const slotSig = live
     ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key))
@@ -865,6 +885,7 @@ function drawHud(): void {
     state.ownedGuns.join(","),
     live ? 1 : 0,
     slotSig,
+    touch ? 1 : 0,
   ].join("|");
   if (sig === hudSig) return;
   hudSig = sig;
@@ -882,7 +903,14 @@ function drawHud(): void {
         })
         .join("")}</div>`
     : "";
-  hud.innerHTML = `<div class="hud-frame">
+  const helperHud = touch
+    ? `<div class="helper-strip">
+        <button type="button" class="helper-btn" data-helper="bomb">Bomb ${state.bugBombs}</button>
+        <button type="button" class="helper-btn" data-helper="kit">Kit ${state.patchKits}</button>
+        <button type="button" class="helper-btn" data-helper="decoy">Decoy ${state.picnicDecoys}</button>
+      </div>`
+    : "";
+  hud.innerHTML = `<div class="hud-frame${touch ? " has-helpers" : ""}${live ? " has-live" : ""}">
     <div class="topbar">
       <div class="pill">${modeLabel(state.mode)} ${waveCapLabel(state)}</div>
       <div class="pill">${state.credits} Credits</div>
@@ -892,8 +920,9 @@ function drawHud(): void {
     <div class="topbar topbar-secondary">
       <div class="pill">${pending || "No drops yet"}</div>
       <div class="pill">${GUNS[state.gunId].name} · ${bugs} bugs</div>
-      <div class="pill">B ${state.bugBombs} · K ${state.patchKits} · D ${state.picnicDecoys}</div>
+      ${touch ? "" : `<div class="pill">B ${state.bugBombs} · K ${state.patchKits} · D ${state.picnicDecoys}</div>`}
     </div>
+    ${helperHud}
     <div class="play-bottom">
       ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${slotStrip}</div>` : ""}
       ${gunStrip}
@@ -1162,7 +1191,7 @@ function gunItem(id: GunId, label: string, needWaveClear: number, key: number): 
   return item(
     id,
     label,
-    owned ? `Owned · press ${key}` : unlocked ? GUNS[id].name : `Clear wave ${needWaveClear} first`,
+    owned ? ownedGunDetail(id, key) : unlocked ? GUNS[id].name : `Clear wave ${needWaveClear} first`,
     owned ? "Owned" : unlocked ? `${GUNS[id].price}` : "Locked",
     owned || !unlocked,
   );
@@ -1182,7 +1211,7 @@ function offenseItems(gunCost: number): string {
       "lance",
       "Glow Lance",
       state.ownedGuns.includes("lance")
-        ? "Owned · press 9"
+        ? ownedGunDetail("lance", 9)
         : !state.trophies.includes("rumble")
           ? "Needs Rumblegut Trophy"
           : (state.stars[40] ?? 0) === 0
@@ -1253,9 +1282,9 @@ function repairItems(repair: number): string {
 
 function helperItems(): string {
   return [
-    item("bugBomb", "Bug Bomb", `Owned ${state.bugBombs} · press B in a wave`, `${PRICES.bugBomb}`, false),
-    item("patchKit", "Patch Kit", `Owned ${state.patchKits} · press P in a wave`, `${PRICES.patchKit}`, false),
-    item("picnicDecoy", "Picnic Decoy", `Owned ${state.picnicDecoys} · press O in a wave`, `${PRICES.picnicDecoy}`, false),
+    item("bugBomb", "Bug Bomb", helperDetail(state.bugBombs, "B", "Bomb"), `${PRICES.bugBomb}`, false),
+    item("patchKit", "Patch Kit", helperDetail(state.patchKits, "P", "Kit"), `${PRICES.patchKit}`, false),
+    item("picnicDecoy", "Picnic Decoy", helperDetail(state.picnicDecoys, "O", "Decoy"), `${PRICES.picnicDecoy}`, false),
   ].join("");
 }
 

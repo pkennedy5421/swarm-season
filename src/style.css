@@ -356,16 +356,20 @@ button.danger {
   gap: 2px;
   pointer-events: auto;
   max-height: calc(100% - 160px);
+  align-content: flex-start;
 }
 
+/* Short screens wrap extra buttons into a column toward the middle rather than up into the top bar. */
 .hud-frame.touch-sides .gun-switcher {
   left: max(6px, env(safe-area-inset-left, 0px));
   align-items: flex-start;
+  flex-wrap: wrap;
 }
 
 .hud-frame.touch-sides .helper-strip {
   right: max(6px, env(safe-area-inset-right, 0px));
   align-items: flex-end;
+  flex-wrap: wrap-reverse;
 }
 
 .hud-frame.touch-sides .play-bottom {

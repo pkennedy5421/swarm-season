@@ -28,10 +28,12 @@ import {
 } from "./modes";
 import {
   bumpDaily,
+  computeOvernight,
   emptyGuide,
   ensureDaily,
   guideDamageBonus,
   recordGuideKill,
+  touchActivity,
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
@@ -272,7 +274,7 @@ export const SNAP = { x: 120, y: 520 };
 export const POP_POTS = { x: 70, y: 480 };
 export const THUMPER = { x: 250, y: 480 };
 export const SPRINKLER = { x: 270, y: 560 };
-export const ZAP_POLE = { x: 60, y: 580 };
+export const ZAP_POLE = { x: 100, y: 580 };
 /** Helper turret: chips nearby bugs. The held gun still has to do the real work. */
 export const ZAP_POLE_RANGE = 148;
 export const ZAP_POLE_DAMAGE = 4;
@@ -281,7 +283,7 @@ export const ZAP_POLE_JUMPS = 2;
 export const ZAP_FLASH_LIFE = 0.5;
 export const LOB_POT = { x: 340, y: 520 };
 export const NAIL = { x: 318, y: 600 };
-export const LAMP = { x: 40, y: 640 };
+export const LAMP = { x: 84, y: 700 };
 export const SCARECROW = { x: 195, y: 620 };
 export const BEE = { x: 100, y: 640 };
 export const BURNER = { x: 330, y: 460 };
@@ -415,6 +417,23 @@ export function newGame(): GameState {
     longNightWave: 1,
     longNightBest: 0,
   };
+}
+
+/** Picks the screen to open on after a load, routing through the Overnight Catch when Credits are waiting. */
+export function phaseAfterLoad(state: GameState, now = Date.now()): void {
+  const onCatch = state.phase === "catch";
+  const wasPlaying = state.phase === "play" || state.phase === "resume" || (onCatch && state.uiReturn === "resume");
+  let back: Phase = onCatch ? state.uiReturn : state.phase;
+  if (back === "play" || back === "catch" || back === "guide" || back === "daily") back = "shed";
+  if (wasPlaying) back = "resume";
+  state.pendingCatch = computeOvernight(state, now).credits;
+  if (state.pendingCatch > 0) {
+    state.uiReturn = back;
+    state.phase = "catch";
+    return;
+  }
+  if (wasPlaying || onCatch) state.phase = back;
+  touchActivity(state, now);
 }
 
 export function migrateSave(raw: GameState): GameState {
@@ -1299,7 +1318,7 @@ function fireTurrets(state: GameState, dt: number): void {
       const target = nearestBugInRange(state, ZAP_POLE.x, ZAP_POLE.y, ZAP_POLE_RANGE, true);
       if (target) {
         state.zapPoleCd = 0.55;
-        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS);
+        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", ZAP_POLE.x, ZAP_POLE.y - 10);
         let fromId = 0;
         let fromX = ZAP_POLE.x;
         let fromY = ZAP_POLE.y - 10;
@@ -1510,7 +1529,7 @@ function moveShots(state: GameState, dt: number): void {
         break;
       }
       if (shot.chain > 0) {
-        chainHit(state, bug, shot.damage * 0.7, shot.chain - 1);
+        chainHit(state, bug, shot.damage * 0.7, shot.chain - 1, shot.from, shot.x, shot.y);
         shot.life = 0;
         break;
       }
@@ -1558,20 +1577,46 @@ function bumpSpores(state: GameState, dt: number): void {
   state.sporePatches = state.sporePatches.filter((patch) => patch.life > 0);
 }
 
-function chainHit(state: GameState, start: Bug, damage: number, jumps: number): { id: number; x: number; y: number }[] {
+export function chainHit(
+  state: GameState,
+  start: Bug,
+  damage: number,
+  jumps: number,
+  from: Shot["from"],
+  fromX: number,
+  fromY: number,
+): { id: number; x: number; y: number }[] {
   let current: Bug | null = start;
   const hit = new Set<number>();
   const hops: { id: number; x: number; y: number }[] = [];
+  let x = fromX;
+  let y = fromY;
   for (let i = 0; i <= jumps; i++) {
     if (!current || !current.alive) break;
     hit.add(current.id);
     hops.push({ id: current.id, x: current.x, y: current.y });
-    current.hp -= damage;
-    if (current.hp <= 0) killBug(state, current);
+    hitBug(state, current, {
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      damage,
+      from,
+      pierce: 0,
+      splash: 0,
+      chain: 0,
+      burn: 0,
+      slow: false,
+      seek: false,
+      life: 0,
+    });
+    x = current.x;
+    y = current.y;
     let next: Bug | null = null;
     let best = 90;
     for (const bug of state.bugs) {
-      if (!bug.alive || hit.has(bug.id)) continue;
+      if (!bug.alive || hit.has(bug.id) || bug.kind === "egg" || bug.faded) continue;
+      if (from === "turret" && cloudAt(state, bug.x, bug.y)) continue;
       const d = dist(current.x, current.y, bug.x, bug.y);
       if (d < best) {
         best = d;

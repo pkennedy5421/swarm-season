@@ -4,6 +4,7 @@
 
 import { BUGS, H, W, type BugKind } from "./data";
 import {
+  drawMaterialFence,
   drawSpriteBug,
   drawSpriteFence,
   drawSpriteHouse,
@@ -741,6 +742,10 @@ export function drawPaintedFence(
   },
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
+  if (opts.material && opts.material !== "picket") {
+    drawMaterialFence(ctx, y, hp, max, color, opts, barFn);
+    return;
+  }
   if (spritesReady() && drawSpriteFence(ctx, y, hp, max, color, opts, barFn)) return;
 
   const hurt = 1 - hp / max;

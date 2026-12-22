@@ -272,7 +272,7 @@ export const SNAP = { x: 120, y: 520 };
 export const POP_POTS = { x: 70, y: 480 };
 export const THUMPER = { x: 250, y: 480 };
 export const SPRINKLER = { x: 270, y: 560 };
-export const ZAP_POLE = { x: 60, y: 580 };
+export const ZAP_POLE = { x: 100, y: 580 };
 /** Helper turret: chips nearby bugs. The held gun still has to do the real work. */
 export const ZAP_POLE_RANGE = 148;
 export const ZAP_POLE_DAMAGE = 4;
@@ -281,7 +281,7 @@ export const ZAP_POLE_JUMPS = 2;
 export const ZAP_FLASH_LIFE = 0.5;
 export const LOB_POT = { x: 340, y: 520 };
 export const NAIL = { x: 318, y: 600 };
-export const LAMP = { x: 40, y: 640 };
+export const LAMP = { x: 84, y: 700 };
 export const SCARECROW = { x: 195, y: 620 };
 export const BEE = { x: 100, y: 640 };
 export const BURNER = { x: 330, y: 460 };

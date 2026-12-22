@@ -782,7 +782,7 @@ function drawHud(): void {
       <div class="pill">House ${Math.floor(state.houseHp)}</div>
     </div>
     <div class="bounty"><span style="width:${(state.bounty / 50) * 100}%"></span></div>
-    <div class="topbar" style="top:78px">
+    <div class="topbar topbar-secondary">
       <div class="pill">${pending || "No drops yet"}</div>
       <div class="pill">${GUNS[state.gunId].name} · ${livingBugs(state)} bugs</div>
       <div class="pill">B ${state.bugBombs} · K ${state.patchKits} · D ${state.picnicDecoys}</div>
@@ -884,14 +884,16 @@ function renderUi(): void {
       <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
       ${news}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
-      <div class="row">
-        <button data-act="${lost ? "retry" : "next"}">${nextLabel}</button>
-        <button class="secondary" data-act="shed">Dot's Shed</button>
-      </div>
-      <div class="row meta-row">
-        <button class="secondary" data-act="guide">Field Guide</button>
-        <button class="secondary" data-act="daily">Daily</button>
-        ${night ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>` : ""}
+      <div class="panel-actions">
+        <div class="row">
+          <button data-act="${lost ? "retry" : "next"}">${nextLabel}</button>
+          <button class="secondary" data-act="shed">Dot's Shed</button>
+        </div>
+        <div class="row meta-row">
+          <button class="secondary" data-act="guide">Field Guide</button>
+          <button class="secondary" data-act="daily">Daily</button>
+          ${night ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>` : ""}
+        </div>
       </div>
     </div>`;
   } else if (state.phase === "won") {
@@ -904,7 +906,7 @@ function renderUi(): void {
           : `All five chapters are clear through wave ${MAX_WAVE}. The house still stands.`
       }</p>
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
-      <div class="row">
+      <div class="row panel-actions">
         ${
           !yearTwoDone
             ? `<button data-act="year-two">Enter Year Two</button>`
@@ -973,7 +975,7 @@ function shedHtml(): string {
       ${tab === "repairs" ? repairItems(repair) : ""}
       ${tab === "helpers" ? helperItems() : ""}
     </div>
-    <div class="row">
+    <div class="row panel-actions">
       <button data-act="back">${backLabel}</button>
       <button class="secondary" data-act="guide">Field Guide</button>
       <button class="secondary" data-act="daily">Daily</button>
@@ -1017,7 +1019,9 @@ function guideHtml(): string {
     <h1>Field Guide</h1>
     <p class="muted">${discoveredCount(state)} / ${Object.keys(BUGS).length} bugs · stamps add damage</p>
     <div class="shop guide-scroll">${families}</div>
-    <button data-act="meta-back">Back</button>
+    <div class="row panel-actions">
+      <button data-act="meta-back">Back</button>
+    </div>
   </div>`;
 }
 
@@ -1039,7 +1043,9 @@ function dailyHtml(): string {
       <div class="item"><div><strong>Daily crate</strong><small>${state.dailyCrateClaimed ? "Opened" : "Claim all goals first"}</small></div>
         <button data-act="daily-crate" ${crateReady ? "" : "disabled"}>${state.dailyCrateClaimed ? "Open" : "500+"}</button></div>
     </div>
-    <button data-act="meta-back">Back</button>
+    <div class="row panel-actions">
+      <button data-act="meta-back">Back</button>
+    </div>
   </div>`;
 }
 

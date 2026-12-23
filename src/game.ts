@@ -143,6 +143,22 @@ export interface ZapFlash {
   toId: number;
 }
 
+/** Brief chips when bugs chew a fence; cached art is unchanged — these are cheap particles only. */
+export interface FenceChip {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  w: number;
+  h: number;
+  rot: number;
+  vr: number;
+  color: string;
+}
+
+export type FenceRowId = "fence" | "fence2" | "fence3";
+
 export interface GameState {
   version: number;
   phase: Phase;
@@ -230,6 +246,7 @@ export interface GameState {
   drops: Drop[];
   clouds: Cloud[];
   zapFlashes: ZapFlash[];
+  fenceChips: FenceChip[];
   spawned: number;
   stars: number[];
   trophies: string[];
@@ -389,6 +406,7 @@ export function newGame(): GameState {
     drops: [],
     clouds: [],
     zapFlashes: [],
+    fenceChips: [],
     spawned: 0,
     stars: [],
     trophies: [],
@@ -443,6 +461,7 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.gunId || !(merged.gunId in GUNS)) merged.gunId = "pellet";
   if (!merged.clouds) merged.clouds = [];
   if (!merged.zapFlashes) merged.zapFlashes = [];
+  if (!merged.fenceChips) merged.fenceChips = [];
   if (!merged.trophies) merged.trophies = [];
   if (!merged.bridges) merged.bridges = [];
   if (!merged.slimeTrails) merged.slimeTrails = [];
@@ -613,6 +632,7 @@ export function startWave(state: GameState): void {
   state.drops = [];
   state.clouds = [];
   state.zapFlashes = [];
+  state.fenceChips = [];
   state.bridges = [];
   state.slimeTrails = [];
   state.rumbleMarks = [];
@@ -670,6 +690,7 @@ export function tick(state: GameState, dt: number, fireHeldGun = true): void {
   fireGun(state, dt, fireHeldGun);
   fireTurrets(state, dt);
   bumpZapFlashes(state, dt);
+  bumpFenceChips(state, dt);
   fireRoof(state, dt);
   moveShots(state, dt);
   bumpDrops(state, dt);
@@ -972,7 +993,10 @@ function moveBugs(state: GameState, dt: number): void {
             continue;
           }
         }
-        hit.apply(-dps * dt);
+        const beforeHp = hit.hp;
+        const chew = dps * dt;
+        hit.apply(-chew);
+        fenceDamaged(state, hit.row, beforeHp, bug.x, hit.y, chew);
         if (defenseActive(state, "snap") && state.snapReady <= 0 && Math.abs(bug.x - SNAP.x) < 40) {
           bug.hp -= 45;
           state.snapReady = 4;
@@ -1038,12 +1062,13 @@ function firstFenceHit(
   state: GameState,
   bug: Bug,
   radius: number,
-): { y: number; apply: (delta: number) => void } | null {
-  const rows: { y: number; hp: number; apply: (delta: number) => void }[] = [];
+): { y: number; hp: number; row: FenceRowId; apply: (delta: number) => void } | null {
+  const rows: { y: number; hp: number; row: FenceRowId; apply: (delta: number) => void }[] = [];
   if (state.fence3Owned && state.fence3Hp > 0) {
     rows.push({
       y: FENCE3_Y,
       hp: state.fence3Hp,
+      row: "fence3",
       apply: (delta) => {
         state.fence3Hp = Math.max(0, state.fence3Hp + delta);
       },
@@ -1053,6 +1078,7 @@ function firstFenceHit(
     rows.push({
       y: FENCE2_Y,
       hp: state.fence2Hp,
+      row: "fence2",
       apply: (delta) => {
         state.fence2Hp = Math.max(0, state.fence2Hp + delta);
       },
@@ -1062,6 +1088,7 @@ function firstFenceHit(
     rows.push({
       y: FENCE_Y,
       hp: state.fenceHp,
+      row: "fence",
       apply: (delta) => {
         state.fenceHp = Math.max(0, state.fenceHp + delta);
       },
@@ -1071,6 +1098,63 @@ function firstFenceHit(
     if (bug.y + radius >= row.y - 8) return row;
   }
   return null;
+}
+
+const FENCE_CHIP_COLORS: Record<FenceMaterial, string[]> = {
+  picket: ["#c4a46a", "#a8864a", "#7a6038", "#5a4830"],
+  plank: ["#b88848", "#906a30", "#6a4a28", "#4a3820"],
+  stone: ["#9a9ea6", "#7a7e86", "#5a5e64", "#4a4c50"],
+  steel: ["#b8c0c8", "#8a94a0", "#6a727a", "#4a5058"],
+  glowglass: ["#b8f0e8", "#7ec8c0", "#4a9890", "#3a6868"],
+};
+
+function randChip(state: GameState): number {
+  state.rng = (state.rng * 1664525 + 1013904223) >>> 0;
+  return state.rng / 0xffffffff;
+}
+
+function spawnFenceChips(state: GameState, x: number, y: number, count: number, burst: boolean): void {
+  const palette = FENCE_CHIP_COLORS[state.fenceMaterial];
+  for (let i = 0; i < count; i++) {
+    if (state.fenceChips.length > 48) state.fenceChips.shift();
+    const spread = burst ? 52 : 18;
+    const angle = burst ? randChip(state) * Math.PI * 2 : Math.PI * 0.5 + (randChip(state) - 0.5) * 1.2;
+    const speed = burst ? 40 + randChip(state) * 90 : 18 + randChip(state) * 42;
+    state.fenceChips.push({
+      x: x + (randChip(state) - 0.5) * spread,
+      y: y - 6 + (randChip(state) - 0.5) * 8,
+      vx: Math.cos(angle) * speed * (burst ? 1 : 0.35),
+      vy: -Math.abs(Math.sin(angle)) * speed * 0.7 - (burst ? 40 : 12),
+      life: burst ? 0.55 + randChip(state) * 0.35 : 0.28 + randChip(state) * 0.22,
+      w: 2 + randChip(state) * (burst ? 5 : 3),
+      h: 1.5 + randChip(state) * (burst ? 4 : 2.5),
+      rot: randChip(state) * Math.PI,
+      vr: (randChip(state) - 0.5) * (burst ? 14 : 8),
+      color: palette[Math.floor(randChip(state) * palette.length)]!,
+    });
+  }
+}
+
+function fenceDamaged(state: GameState, row: FenceRowId, beforeHp: number, x: number, y: number, amount: number): void {
+  if (amount <= 0) return;
+  let afterHp = beforeHp;
+  if (row === "fence") afterHp = state.fenceHp;
+  else if (row === "fence2") afterHp = state.fence2Hp;
+  else afterHp = state.fence3Hp;
+  if (beforeHp > 0 && afterHp <= 0) spawnFenceChips(state, x, y, 18, true);
+  else if (randChip(state) < Math.min(0.85, amount * 0.35)) spawnFenceChips(state, x, y, 1 + Math.floor(amount * 0.4), false);
+}
+
+function bumpFenceChips(state: GameState, dt: number): void {
+  for (const chip of state.fenceChips) {
+    chip.life -= dt;
+    chip.vy += 220 * dt;
+    chip.vx *= 1 - dt * 2.2;
+    chip.x += chip.vx * dt;
+    chip.y += chip.vy * dt;
+    chip.rot += chip.vr * dt;
+  }
+  state.fenceChips = state.fenceChips.filter((chip) => chip.life > 0);
 }
 
 function damageNearestFence(state: GameState, amount: number): void {

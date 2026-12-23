@@ -413,6 +413,135 @@ function shadeHex(hex: string, amount: number): string {
   return `rgb(${ch(0)},${ch(2)},${ch(4)})`;
 }
 
+const FENCE_TOP_LIP = 5;
+const FENCE_SIDE_W = 4;
+
+/** Cached art stages: intact → cracked → heavy → nearly broken; -1 = rubble pile only. */
+function fenceDamageStage(hp: number, max: number): number {
+  if (hp <= 0) return -1;
+  const hurt = fenceHurt(hp, max);
+  if (hurt < 0.22) return 0;
+  if (hurt < 0.48) return 1;
+  if (hurt < 0.72) return 2;
+  return 3;
+}
+
+function hurtForStage(stage: number): number {
+  if (stage < 0) return 1;
+  return [0.1, 0.35, 0.58, 0.84][stage] ?? 0.84;
+}
+
+function hpForStage(stage: number, max: number): number {
+  if (stage < 0) return 0;
+  return Math.max(0.001, max * (1 - hurtForStage(stage)));
+}
+
+function drawFenceGroundBase(ctx: CanvasRenderingContext2D, y: number, left: number, right: number): void {
+  ctx.fillStyle = "#5a4838";
+  ctx.fillRect(left - 3, y + 3, right - left + 6, 6);
+  ctx.fillStyle = "#6a5844";
+  ctx.fillRect(left, y + 3, right - left, 2);
+  ctx.fillStyle = "#3e3024";
+  ctx.fillRect(left + 6, y + 7, right - left - 12, 2.2);
+  for (let x = left + 5; x < right - 6; x += 10) {
+    const n = hash01(x * 0.23 + y);
+    const tall = 4 + n * 5;
+    ctx.fillStyle = n > 0.55 ? "#4a7a38" : "#3a6830";
+    ctx.beginPath();
+    ctx.moveTo(x, y + 6);
+    ctx.lineTo(x + 1.5 + n * 2, y + 6 - tall);
+    ctx.lineTo(x + 3.5 + n, y + 6);
+    ctx.fill();
+  }
+  ctx.fillStyle = "rgba(10,6,3,0.32)";
+  ctx.fillRect(left + 8, y + 5, right - left - 16, 3);
+}
+
+function drawWallDepthFaces(
+  ctx: CanvasRenderingContext2D,
+  left: number,
+  right: number,
+  top: number,
+  base: number,
+  face: string,
+  topLit: string,
+  sideDark: string,
+): void {
+  const lip = FENCE_TOP_LIP;
+  ctx.fillStyle = topLit;
+  ctx.beginPath();
+  ctx.moveTo(left + 2, top);
+  ctx.lineTo(right, top);
+  ctx.lineTo(right - 1.5, top - lip);
+  ctx.lineTo(left + 3.5, top - lip);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(16,10,4,0.28)";
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  const side = ctx.createLinearGradient(right, top - lip, right + FENCE_SIDE_W, top);
+  side.addColorStop(0, face);
+  side.addColorStop(1, sideDark);
+  ctx.fillStyle = side;
+  ctx.fillRect(right - 1, top - lip + 1, FENCE_SIDE_W + 1.5, base - top + lip + 1);
+  ctx.fillStyle = "rgba(8,5,2,0.22)";
+  ctx.fillRect(right + FENCE_SIDE_W - 1, top - lip + 3, 1, base - top + lip - 2);
+}
+
+function drawFenceRubble(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  width: number,
+  material: string,
+  color: string,
+): void {
+  const left = 8;
+  const right = width - 8;
+  const base = y + 6;
+  drawFenceGroundBase(ctx, y, left, right);
+  const piles = Math.max(10, Math.floor((right - left) / 22));
+  for (let i = 0; i < piles; i++) {
+    const n = hash01(i * 11.3 + material.length * 3.1);
+    const x = left + 8 + ((i * 41 + n * 17) % (right - left - 26));
+    const pileH = 3 + n * 9;
+    const pileW = 7 + n * 14;
+    ctx.save();
+    ctx.translate(x, base);
+    ctx.rotate((n - 0.5) * 0.45);
+    if (material === "stone") {
+      ctx.fillStyle = `rgb(${88 + n * 40},${90 + n * 38},${94 + n * 36})`;
+      ctx.fillRect(-pileW / 2, -pileH, pileW, pileH);
+      ctx.fillStyle = "rgba(240,242,248,0.12)";
+      ctx.fillRect(-pileW / 2, -pileH, pileW, 1.2);
+    } else if (material === "steel") {
+      ctx.fillStyle = n > 0.5 ? "#6a727a" : "#8a94a0";
+      ctx.fillRect(-pileW / 2, -pileH * 0.7, pileW, pileH * 0.55);
+      ctx.fillStyle = "#4a5058";
+      ctx.fillRect(-pileW / 3, -pileH, pileW * 0.45, pileH * 0.5);
+    } else if (material === "glowglass") {
+      ctx.fillStyle = n > 0.4 ? "rgba(120, 210, 196, 0.55)" : "rgba(70, 140, 132, 0.45)";
+      ctx.fillRect(-pileW / 2, -pileH, pileW * 0.7, pileH * 0.8);
+      ctx.fillStyle = "rgba(236, 255, 250, 0.35)";
+      ctx.fillRect(-pileW / 2 + 1, -pileH + 1, 2.5, pileH * 0.5);
+    } else {
+      const wood = material === "plank" ? shadeHex("#906a30", 0.9 + n * 0.15) : shadeHex(color, 0.75 + n * 0.2);
+      ctx.fillStyle = wood;
+      ctx.fillRect(-pileW / 2, -pileH, pileW, pileH * 0.75);
+      ctx.strokeStyle = "rgba(36,22,10,0.55)";
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(-pileW / 2, -pileH, pileW, pileH * 0.75);
+    }
+    ctx.restore();
+  }
+  ctx.fillStyle = "rgba(90,72,48,0.35)";
+  for (let i = 0; i < piles; i++) {
+    const n = hash01(i * 5.7);
+    ctx.beginPath();
+    ctx.arc(left + 12 + ((i * 29) % (right - left - 20)), base + 1, 2 + n * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawFenceOverlays(ctx: CanvasRenderingContext2D, y: number, opts: FenceDrawOpts): void {
   if (opts.tallNet && opts.isMain) {
     ctx.strokeStyle = "#dfe8efaa";
@@ -466,6 +595,7 @@ function drawPicketWall(
   const wood = dead ? "#7a6a58" : color;
   const light = shadeHex(wood, 1.2);
   const dark = shadeHex(wood, 0.62);
+  drawFenceGroundBase(ctx, y, left, right);
 
   for (const ry of [top + h * 0.3, top + h * 0.68]) {
     ctx.fillStyle = shadeHex(wood, 0.78);
@@ -551,6 +681,7 @@ function drawPicketWall(
     ctx.lineWidth = 0.8;
     ctx.strokeRect(x, pt, 10, base - pt + 1);
   }
+  if (!dead) drawWallDepthFaces(ctx, left, right, top, base, wood, shadeHex(wood, 1.14), shadeHex(wood, 0.4));
 }
 
 function drawPlankWall(
@@ -566,6 +697,7 @@ function drawPlankWall(
   const left = 8;
   const right = width - 8;
   const dead = hp <= 0;
+  drawFenceGroundBase(ctx, y, left, right);
 
   ctx.fillStyle = dead ? "#4a3a28" : "#5a3e22";
   ctx.fillRect(left, y + 1, right - left, 5);
@@ -583,8 +715,10 @@ function drawPlankWall(
   const boardH = (wallH - 3) / boards;
   for (let i = 0; i < boards; i++) {
     const by = top + 1 + i * boardH;
+    if (!dead && hurt > 0.42 && hash01(i * 5.1 + by) < (hurt - 0.35) * 0.55) continue;
     ctx.fillStyle = dead ? "#6a5644" : i % 2 ? "#a07840" : "#b88848";
-    ctx.fillRect(left + 5, by, right - left - 10, boardH - 1.6);
+    const gap = hurt > 0.62 && hash01(i * 9.2) > 0.55 ? (right - left - 10) * 0.18 : 0;
+    ctx.fillRect(left + 5, by, right - left - 10 - gap, boardH - 1.6);
     ctx.fillStyle = dead ? "#4a3a2c" : "#7a542c";
     ctx.fillRect(left + 5, by + boardH - 2.6, right - left - 10, 1.2);
     ctx.fillStyle = dead ? "#8a7460" : "#d0aa68";
@@ -595,6 +729,16 @@ function drawPlankWall(
   ctx.fillRect(left, top - 3, right - left, 5);
   ctx.fillStyle = dead ? "#5a4a38" : "#9a6c38";
   ctx.fillRect(left, top - 3, right - left, 1.6);
+  if (hurt > 0.38) {
+    ctx.strokeStyle = "rgba(30,18,8,0.65)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(left + 48, top + 4);
+    ctx.lineTo(left + 72, top + wallH * 0.55);
+    ctx.lineTo(left + 58, top + wallH - 3);
+    ctx.stroke();
+  }
+  if (!dead) drawWallDepthFaces(ctx, left, right, top, y + 6, "#8a6236", "#c0a068", "#4a3420");
 }
 
 function drawStoneWall(
@@ -610,6 +754,7 @@ function drawStoneWall(
   const left = 8;
   const right = width - 8;
   const dead = hp <= 0;
+  drawFenceGroundBase(ctx, y, left, right);
 
   ctx.fillStyle = dead ? "#3a3c40" : "#3e4248";
   ctx.fillRect(left, y + 1, right - left, 6);
@@ -630,6 +775,7 @@ function drawStoneWall(
       const x0 = Math.max(left + 1, x + 1.4);
       const x1 = Math.min(right - 1, x + blockW - 1.4);
       if (x1 - x0 < 3) continue;
+      if (!dead && hurt > 0.28 && hash01(r * 19 + x) < (hurt - 0.22) * 0.42) continue;
       ctx.fillRect(x0, by + 1.3, x1 - x0, rowH - 2.4);
       ctx.fillStyle = `rgba(236, 238, 242, ${dead ? 0.08 : 0.16 + shade * 0.12})`;
       ctx.fillRect(x0, by + 1.3, x1 - x0, 1.8);
@@ -645,7 +791,7 @@ function drawStoneWall(
     ctx.fillRect(x + 1, top - 4.2, 13, 2.4);
   }
 
-  if (hurt > 0.35) {
+  if (hurt > 0.32) {
     ctx.strokeStyle = "#2a2c30cc";
     ctx.lineWidth = 1.3;
     ctx.beginPath();
@@ -656,6 +802,11 @@ function drawStoneWall(
     ctx.lineTo(right - 70, top + wallH * 0.62);
     ctx.stroke();
   }
+  if (hurt > 0.58) {
+    ctx.clearRect(left + 90, top + wallH * 0.25, 28, wallH * 0.35);
+    ctx.clearRect(right - 120, top + wallH * 0.4, 22, wallH * 0.28);
+  }
+  if (!dead) drawWallDepthFaces(ctx, left, right, top, y + 6, "#6e747c", "#a0a8b0", "#3a4048");
 }
 
 function drawSteelWall(
@@ -671,6 +822,7 @@ function drawSteelWall(
   const left = 8;
   const right = width - 8;
   const dead = hp <= 0;
+  drawFenceGroundBase(ctx, y, left, right);
 
   ctx.fillStyle = dead ? "#3a3e44" : "#2e343c";
   ctx.fillRect(left, y + 1, right - left, 5);
@@ -688,7 +840,19 @@ function drawSteelWall(
   ctx.fillRect(left, top + 1, right - left, 1.2);
   ctx.fillRect(left, top + wallH * 0.48, right - left, 1.1);
 
+  if (hurt > 0.5) {
+    ctx.strokeStyle = "rgba(20,26,34,0.75)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(left + 80, top + 2);
+    ctx.lineTo(left + 98, top + wallH * 0.72);
+    ctx.moveTo(right - 100, top + wallH * 0.2);
+    ctx.lineTo(right - 86, top + wallH - 2);
+    ctx.stroke();
+  }
+
   for (let x = left; x < right - 4; x += 30) {
+    if (!dead && hurt > 0.55 && hash01(x) > 0.72) continue;
     ctx.fillStyle = dead ? "#4a5058" : "#5a646e";
     ctx.fillRect(x, top - 3, 7, wallH + 6);
     ctx.fillStyle = dead ? "#5a6068" : "#9aa4b0";
@@ -701,6 +865,7 @@ function drawSteelWall(
     ctx.arc(x + 3.5, top + wallH - 3, 1.3, 0, Math.PI * 2);
     ctx.fill();
   }
+  if (!dead) drawWallDepthFaces(ctx, left, right, top, y + 6, "#8a94a0", "#c8d0d8", "#3a4248");
 }
 
 function drawGlowglassWall(
@@ -716,12 +881,10 @@ function drawGlowglassWall(
   const left = 8;
   const right = width - 8;
   const dead = hp <= 0;
-
-  ctx.save();
-  ctx.shadowColor = dead ? "#3a5854" : "#7ef0dc";
-  ctx.shadowBlur = dead ? 2 : 10;
+  drawFenceGroundBase(ctx, y, left, right);
 
   for (let x = left; x < right - 4; x += 28) {
+    if (!dead && hurt > 0.48 && hash01(x * 1.7) < (hurt - 0.4) * 0.5) continue;
     const paneW = Math.min(22, right - 8 - x);
     const glass = ctx.createLinearGradient(0, top, 0, top + wallH);
     if (dead) {
@@ -736,8 +899,11 @@ function drawGlowglassWall(
     ctx.fillRect(x + 6, top + 2, paneW, wallH - 3);
     ctx.fillStyle = dead ? "rgba(200, 220, 216, 0.12)" : "rgba(236, 255, 250, 0.38)";
     ctx.fillRect(x + 8, top + 4, 3.2, wallH - 8);
+    if (!dead) {
+      ctx.fillStyle = "rgba(126, 240, 220, 0.22)";
+      ctx.fillRect(x + 7, top + 5, paneW - 4, 2);
+    }
   }
-  ctx.restore();
 
   ctx.fillStyle = dead ? "#3a4a48" : "#2a4a4c";
   ctx.fillRect(left, top + 1, right - left, 3.4);
@@ -756,50 +922,54 @@ function drawGlowglassWall(
 
   ctx.fillStyle = dead ? "#2e3c3a" : "#245054";
   ctx.fillRect(left, y + 1, right - left, 5);
+  if (!dead) drawWallDepthFaces(ctx, left, right, top, y + 6, "#6ab8b0", "#b8f0e8", "#2a484c");
 }
 
 /** Fence art spans this far above / below its line y; the cast shadow lands inside FENCE_BELOW. */
-const FENCE_ABOVE = 46;
-const FENCE_BELOW = 30;
-const HURT_STEPS = 20;
+const FENCE_ABOVE = 54;
+const FENCE_BELOW = 34;
 const fenceCache = new Map<string, HTMLCanvasElement>();
 
-function buildFence(hp: number, max: number, color: string, opts: FenceDrawOpts, scale: number): HTMLCanvasElement {
+function buildFence(stage: number, max: number, color: string, opts: FenceDrawOpts, scale: number): HTMLCanvasElement {
   const width = opts.width;
   const height = FENCE_ABOVE + FENCE_BELOW;
   const y = FENCE_ABOVE;
-  const hurt = fenceHurt(hp, max);
+  const hp = hpForStage(stage, max);
+  const maxHp = max;
 
   const art = document.createElement("canvas");
   art.width = Math.ceil(width * scale);
   art.height = Math.ceil(height * scale);
   const a = art.getContext("2d")!;
   a.setTransform(scale, 0, 0, scale, 0, 0);
-  if (hp <= 0) a.globalAlpha = 0.5;
-  else if (hurt > 0.55) a.globalAlpha = 0.82;
-  if (opts.material === "stone") drawStoneWall(a, y, hp, max, width);
-  else if (opts.material === "steel") drawSteelWall(a, y, hp, max, width);
-  else if (opts.material === "glowglass") drawGlowglassWall(a, y, hp, max, width);
-  else if (opts.material === "plank") drawPlankWall(a, y, hp, max, width);
-  else drawPicketWall(a, y, hp, max, width, color);
-  a.globalAlpha = 1;
-  drawFenceOverlays(a, y, opts);
-  // Ambient occlusion where the fence meets the lawn.
-  a.globalCompositeOperation = "source-atop";
-  const ao = a.createLinearGradient(0, y - 10, 0, y + 7);
-  ao.addColorStop(0, "rgba(16,10,4,0)");
-  ao.addColorStop(1, "rgba(16,10,4,0.38)");
-  a.fillStyle = ao;
-  a.fillRect(0, y - 10, width, 17);
+  if (stage < 0) drawFenceRubble(a, y, width, opts.material, color);
+  else if (opts.material === "stone") drawStoneWall(a, y, hp, maxHp, width);
+  else if (opts.material === "steel") drawSteelWall(a, y, hp, maxHp, width);
+  else if (opts.material === "glowglass") drawGlowglassWall(a, y, hp, maxHp, width);
+  else if (opts.material === "plank") drawPlankWall(a, y, hp, maxHp, width);
+  else drawPicketWall(a, y, hp, maxHp, width, color);
+  if (stage >= 0) {
+    drawFenceOverlays(a, y, opts);
+    a.globalCompositeOperation = "source-atop";
+    const ao = a.createLinearGradient(0, y - 10, 0, y + 7);
+    ao.addColorStop(0, "rgba(16,10,4,0)");
+    ao.addColorStop(1, "rgba(16,10,4,0.38)");
+    a.fillStyle = ao;
+    a.fillRect(0, y - 10, width, 17);
+    a.globalCompositeOperation = "source-over";
+  }
 
   const out = document.createElement("canvas");
   out.width = art.width;
   out.height = art.height;
   const g = out.getContext("2d")!;
   g.setTransform(scale, 0, 0, scale, 0, 0);
-  groundShadow(g, width / 2, y + 7, width * 0.5, 7, 0.32);
-  const sil = makeSilhouette(art, art.width, art.height, art.width, 2.5 * scale);
-  drawCastSilhouette(g, sil, 0, 0, width, height, y + 6, hp <= 0 ? 0.3 : 0.6, 0.36);
+  const shadowStrength = stage < 0 ? 0.22 : 0.38;
+  groundShadow(g, width / 2, y + 8, width * 0.52, stage < 0 ? 5 : 9, shadowStrength);
+  if (stage >= 0) {
+    const sil = makeSilhouette(art, art.width, art.height, art.width, 2.5 * scale);
+    drawCastSilhouette(g, sil, 0, 0, width, height, y + 6, 0.62, 0.4);
+  }
   g.drawImage(art, 0, 0, width, height);
   return out;
 }
@@ -814,20 +984,31 @@ export function drawMaterialFence(
   opts: FenceDrawOpts,
   barFn: FenceBarFn,
 ): void {
-  const step = hp <= 0 ? -1 : Math.round(fenceHurt(hp, max) * HURT_STEPS);
+  const step = fenceDamageStage(hp, max);
   const scale = Math.max(1, Math.min(3, Math.abs(ctx.getTransform().a) || 1));
   const main = opts.isMain;
   const key = [opts.material || "picket", opts.width, step, color, main && opts.tallNet, main && opts.spikes, main && opts.deepFoot, scale].join("|");
   let canvas = fenceCache.get(key);
   if (!canvas) {
-    const qMax = 1000;
-    const qHp = step < 0 ? 0 : qMax * (1 - step / HURT_STEPS);
-    canvas = buildFence(Math.max(step < 0 ? 0 : 0.001, qHp), qMax, color, opts, scale);
-    if (fenceCache.size >= 24) fenceCache.delete(fenceCache.keys().next().value!);
+    canvas = buildFence(step, 1000, color, opts, scale);
+    if (fenceCache.size >= 40) fenceCache.delete(fenceCache.keys().next().value!);
     fenceCache.set(key, canvas);
   }
   ctx.drawImage(canvas, 0, y - FENCE_ABOVE, opts.width, FENCE_ABOVE + FENCE_BELOW);
-  barFn(18, y + 16, opts.width - 36, hp / Math.max(1, max), "#e0b15a");
+  if (hp > 0) barFn(18, y + 16, opts.width - 36, hp / Math.max(1, max), "#e0b15a");
+}
+
+export function drawFenceChips(ctx: CanvasRenderingContext2D, chips: { x: number; y: number; life: number; w: number; h: number; rot: number; color: string }[]): void {
+  for (const chip of chips) {
+    const fade = Math.min(1, chip.life * 3);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(chip.x, chip.y);
+    ctx.rotate(chip.rot);
+    ctx.fillStyle = chip.color;
+    ctx.fillRect(-chip.w / 2, -chip.h / 2, chip.w, chip.h);
+    ctx.restore();
+  }
 }
 
 export function drawSpriteTurret(ctx: CanvasRenderingContext2D, x: number, y: number, dead: boolean): boolean {

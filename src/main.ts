@@ -9,8 +9,10 @@ import {
   SAVE_VERSION,
   STEP,
   W,
+  fenceMaxFor,
   type BugKind,
   type ElementId,
+  type FenceMaterial,
   type GunId,
 } from "./data";
 import {
@@ -95,7 +97,7 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { castShadow } from "./depth";
-import { drawSpritePad, drawSpriteTurret, loadSprites } from "./sprites";
+import { drawFenceChips, drawSpritePad, drawSpriteTurret, loadSprites } from "./sprites";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -424,6 +426,7 @@ function draw(): void {
   if (state.fence3Owned) drawFence(FENCE3_Y, state.fence3Hp, state.fence3Max, fenceColor(0.75));
   if (state.fence2Owned) drawFence(FENCE2_Y, state.fence2Hp, state.fence2Max, fenceColor(0.9));
   if (state.fenceOwned) drawFence(FENCE_Y, state.fenceHp, state.fenceMax, fenceColor(1));
+  drawFenceChips(ctx, state.fenceChips);
   if (defenseActive(state, "nail")) drawNail();
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
   for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
@@ -1750,3 +1753,46 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 void HOUSE_Y;
+
+if (typeof window !== "undefined" && new URLSearchParams(location.search).has("capture")) {
+  const setupFenceScene = (material: FenceMaterial, hpRatio: number, wave = 4) => {
+    state = newGame();
+    state.fenceOwned = true;
+    state.fenceMaterial = material;
+    state.fenceMax = fenceMaxFor(material, 230);
+    state.fenceHp = hpRatio <= 0 ? 0 : Math.max(1, state.fenceMax * hpRatio);
+    state.phase = "play";
+    state.wave = wave;
+    state.campaignWave = wave;
+    state.bugs = [];
+    state.fenceChips = [];
+    paused = true;
+    draw();
+  };
+  (window as unknown as { __swarmCapture: object }).__swarmCapture = {
+    ready: () => loadSprites(),
+    setupFenceScene,
+    redraw: () => draw(),
+    getState: () => state,
+    startFenceGameplay: (material: FenceMaterial) => {
+      state = newGame();
+      state.credits = 800;
+      state.stars[5] = 3;
+      state.fenceOwned = true;
+      state.fenceMaterial = material;
+      state.fenceMax = fenceMaxFor(material, 230);
+      state.fenceHp = state.fenceMax;
+      buy(state, "fence");
+      state.fenceMaterial = material;
+      state.fenceHp = state.fenceMax;
+      state.wave = 6;
+      state.campaignWave = 6;
+      startWave(state);
+      paused = false;
+    },
+    tick: (dt: number) => {
+      tick(state, dt, false);
+      draw();
+    },
+  };
+}

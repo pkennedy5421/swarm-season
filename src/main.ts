@@ -9,10 +9,8 @@ import {
   SAVE_VERSION,
   STEP,
   W,
-  fenceMaxFor,
   type BugKind,
   type ElementId,
-  type FenceMaterial,
   type GunId,
 } from "./data";
 import {
@@ -89,7 +87,6 @@ import {
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import {
   drawPaintedBug,
-  drawPaintedFence,
   drawPaintedHouse,
   drawPaintedYardExtras,
   getPaintKit,
@@ -97,7 +94,9 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { castShadow } from "./depth";
-import { drawFenceChips, drawSpritePad, drawSpriteTurret, loadSprites } from "./sprites";
+import { drawSpritePad, drawSpriteTurret, loadSprites } from "./sprites";
+import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
+import { fenceStages, type FenceRowId } from "./fenceWear";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -405,6 +404,12 @@ function draw(): void {
   drawHouse();
   for (const bridge of state.bridges) if (bridge.hp > 0) drawBridge(bridge.x, bridge.hp);
   if (defenseActive(state, "glue")) drawGlue();
+  if (defenseActive(state, "saltRing")) drawSaltRing();
+  for (const trail of state.slimeTrails) drawSlime(trail.x, trail.y, trail.life);
+  for (const patch of state.sporePatches) drawSpore(patch.x, patch.y, patch.life);
+  for (const mark of state.rumbleMarks) drawRumbleMark(mark.x, mark.y, mark.warn);
+  // Walls go down before the helpers so a tall fence never hides one.
+  drawFences();
   if (defenseActive(state, "popPots")) drawPopPots();
   if (defenseActive(state, "thumper")) drawThumper();
   if (defenseActive(state, "snap")) drawSnap();
@@ -416,21 +421,14 @@ function draw(): void {
   if (defenseActive(state, "beeBox")) drawBeeBox();
   if (state.lookoutBellOwned) drawBell();
   if (defenseActive(state, "burnerVent")) drawBurner();
-  if (defenseActive(state, "saltRing")) drawSaltRing();
   if (state.towerOwned) drawTower();
-  for (const trail of state.slimeTrails) drawSlime(trail.x, trail.y, trail.life);
-  for (const patch of state.sporePatches) drawSpore(patch.x, patch.y, patch.life);
-  for (const mark of state.rumbleMarks) drawRumbleMark(mark.x, mark.y, mark.warn);
   if (state.decoyLife > 0) drawDecoy(state.decoyX, state.decoyY, state.decoyLife);
   if (state.searchlightsOwned) drawSearchlights();
-  if (state.fence3Owned) drawFence(FENCE3_Y, state.fence3Hp, state.fence3Max, fenceColor(0.75));
-  if (state.fence2Owned) drawFence(FENCE2_Y, state.fence2Hp, state.fence2Max, fenceColor(0.9));
-  if (state.fenceOwned) drawFence(FENCE_Y, state.fenceHp, state.fenceMax, fenceColor(1));
-  drawFenceChips(ctx, state.fenceChips);
   if (defenseActive(state, "nail")) drawNail();
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
   for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
   for (const bug of state.bugs) if (bug.alive) drawBug(bug);
+  drawFenceChips(ctx, state.fenceChips);
   for (const shot of state.shots) {
     ctx.fillStyle = shot.from === "turret" ? "#d9d3c4" : shot.from === "roof" ? "#c8a060" : shot.burn > 0 ? "#e87830" : shot.chain > 0 ? "#7ec8ff" : shot.splash > 0 ? "#c9a06a" : shot.slow ? "#7ab0d8" : "#f0d27a";
     ctx.beginPath();
@@ -495,14 +493,6 @@ function artWave(): number {
   return chapterWave(wave, state.mode);
 }
 
-function fenceColor(tint: number): string {
-  if (state.fenceMaterial === "glowglass") return tint > 0.9 ? "#9ad0c8" : tint > 0.8 ? "#7ab8b0" : "#5a9890";
-  if (state.fenceMaterial === "steel") return tint > 0.9 ? "#9aa4b0" : tint > 0.8 ? "#8a94a0" : "#7a8490";
-  if (state.fenceMaterial === "stone") return tint > 0.9 ? "#8a8e96" : tint > 0.8 ? "#7a7e86" : "#6a6e76";
-  if (state.fenceMaterial === "plank") return tint > 0.9 ? "#b08a4a" : tint > 0.8 ? "#a07a3a" : "#906a30";
-  return tint > 0.9 ? "#c4a46a" : tint > 0.8 ? "#b8965a" : "#a8864a";
-}
-
 function drawYard(): void {
   ctx.drawImage(yardTextureForWave(artWave()), 0, 0, W, H);
   drawPaintedYardExtras(ctx, artWave());
@@ -550,23 +540,19 @@ function drawBridge(x: number, hp: number): void {
   bar(x - 20, 94, 40, hp / 80, "#c8a060");
 }
 
-function drawFence(y: number, hp: number, max: number, color: string): void {
-  drawPaintedFence(
-    ctx,
-    y,
-    hp,
-    max,
-    color,
-    {
-      material: state.fenceMaterial,
-      tallNet: state.tallNetOwned,
-      spikes: state.spikesOwned,
-      deepFoot: state.deepFootOwned,
-      isMain: y === FENCE_Y,
-      width: W,
-    },
-    bar,
-  );
+function drawFences(): void {
+  const rows: [FenceRowId, number][] = [["fence3", FENCE3_Y], ["fence2", FENCE2_Y], ["fence", FENCE_Y]];
+  const pips: (() => void)[] = [];
+  rows.forEach(([row, y], index) => {
+    if (!state[`${row}Owned`]) return;
+    const hp = state[`${row}Hp`];
+    const max = state[`${row}Max`];
+    const stages = fenceStages(hp, max, state.fenceWear[row]);
+    const extras = row === "fence" ? { spikes: state.spikesOwned, tallNet: state.tallNetOwned, deepFoot: state.deepFootOwned } : null;
+    drawFenceRow(ctx, state.fenceMaterial, y, stages, rows.length - 1 - index, extras);
+    pips.push(() => drawFenceHealth(ctx, y, hp / Math.max(1, max), stages, row !== "fence"));
+  });
+  pips.forEach((draw) => draw());
 }
 
 function drawGlue(): void {
@@ -1753,46 +1739,3 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 void HOUSE_Y;
-
-if (typeof window !== "undefined" && new URLSearchParams(location.search).has("capture")) {
-  const setupFenceScene = (material: FenceMaterial, hpRatio: number, wave = 4) => {
-    state = newGame();
-    state.fenceOwned = true;
-    state.fenceMaterial = material;
-    state.fenceMax = fenceMaxFor(material, 230);
-    state.fenceHp = hpRatio <= 0 ? 0 : Math.max(1, state.fenceMax * hpRatio);
-    state.phase = "play";
-    state.wave = wave;
-    state.campaignWave = wave;
-    state.bugs = [];
-    state.fenceChips = [];
-    paused = true;
-    draw();
-  };
-  (window as unknown as { __swarmCapture: object }).__swarmCapture = {
-    ready: () => loadSprites(),
-    setupFenceScene,
-    redraw: () => draw(),
-    getState: () => state,
-    startFenceGameplay: (material: FenceMaterial) => {
-      state = newGame();
-      state.credits = 800;
-      state.stars[5] = 3;
-      state.fenceOwned = true;
-      state.fenceMaterial = material;
-      state.fenceMax = fenceMaxFor(material, 230);
-      state.fenceHp = state.fenceMax;
-      buy(state, "fence");
-      state.fenceMaterial = material;
-      state.fenceHp = state.fenceMax;
-      state.wave = 6;
-      state.campaignWave = 6;
-      startWave(state);
-      paused = false;
-    },
-    tick: (dt: number) => {
-      tick(state, dt, false);
-      draw();
-    },
-  };
-}

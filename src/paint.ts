@@ -4,7 +4,7 @@
 
 import { BUGS, H, W, type BugKind } from "./data";
 import { bugHeading, groundShadow } from "./depth";
-import { drawMaterialFence, drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
+import { drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
 
 export interface PaintKit {
   grass: HTMLCanvasElement;
@@ -716,25 +716,6 @@ export function drawPaintedHouse(
   ctx.fill();
 
   barFn(110, top - 12, 170, houseHp / houseMax, "#d4654a");
-}
-
-export function drawPaintedFence(
-  ctx: CanvasRenderingContext2D,
-  y: number,
-  hp: number,
-  max: number,
-  color: string,
-  opts: {
-    material: string;
-    tallNet: boolean;
-    spikes: boolean;
-    deepFoot: boolean;
-    isMain: boolean;
-    width: number;
-  },
-  barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
-): void {
-  drawMaterialFence(ctx, y, hp, max, color, opts, barFn);
 }
 
 export function drawPaintedYardExtras(ctx: CanvasRenderingContext2D, wave: number): void {

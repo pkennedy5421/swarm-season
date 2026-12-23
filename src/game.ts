@@ -15,6 +15,7 @@ import {
   type FenceMaterial,
   type GunId,
 } from "./data";
+import { emptyWear, fenceStages, segmentAt, segmentCenter, FENCE_SEGMENTS, type FenceRowId } from "./fenceWear";
 import {
   CAMPAIGN_MAX,
   LONG_NIGHT_UNLOCK_WAVE,
@@ -143,7 +144,7 @@ export interface ZapFlash {
   toId: number;
 }
 
-/** Brief chips when bugs chew a fence; cached art is unchanged — these are cheap particles only. */
+/** Splinters and dust knocked off a fence. Cosmetic. */
 export interface FenceChip {
   x: number;
   y: number;
@@ -155,9 +156,9 @@ export interface FenceChip {
   rot: number;
   vr: number;
   color: string;
+  floor: number;
+  dust?: boolean;
 }
-
-export type FenceRowId = "fence" | "fence2" | "fence3";
 
 export interface GameState {
   version: number;
@@ -247,6 +248,7 @@ export interface GameState {
   clouds: Cloud[];
   zapFlashes: ZapFlash[];
   fenceChips: FenceChip[];
+  fenceWear: Record<FenceRowId, number[]>;
   spawned: number;
   stars: number[];
   trophies: string[];
@@ -407,6 +409,7 @@ export function newGame(): GameState {
     clouds: [],
     zapFlashes: [],
     fenceChips: [],
+    fenceWear: emptyWear(),
     spawned: 0,
     stars: [],
     trophies: [],
@@ -462,6 +465,7 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.clouds) merged.clouds = [];
   if (!merged.zapFlashes) merged.zapFlashes = [];
   if (!merged.fenceChips) merged.fenceChips = [];
+  if (!raw.fenceWear) merged.fenceWear = emptyWear();
   if (!merged.trophies) merged.trophies = [];
   if (!merged.bridges) merged.bridges = [];
   if (!merged.slimeTrails) merged.slimeTrails = [];
@@ -633,6 +637,7 @@ export function startWave(state: GameState): void {
   state.clouds = [];
   state.zapFlashes = [];
   state.fenceChips = [];
+  resetMendedWear(state);
   state.bridges = [];
   state.slimeTrails = [];
   state.rumbleMarks = [];
@@ -993,10 +998,7 @@ function moveBugs(state: GameState, dt: number): void {
             continue;
           }
         }
-        const beforeHp = hit.hp;
-        const chew = dps * dt;
-        hit.apply(-chew);
-        fenceDamaged(state, hit.row, beforeHp, bug.x, hit.y, chew);
+        damageFence(state, hit.row, dps * dt, bug.x);
         if (defenseActive(state, "snap") && state.snapReady <= 0 && Math.abs(bug.x - SNAP.x) < 40) {
           bug.hp -= 45;
           state.snapReady = 4;
@@ -1058,109 +1060,118 @@ function activeFenceY(state: GameState): number {
   return FENCE_Y;
 }
 
-function firstFenceHit(
-  state: GameState,
-  bug: Bug,
-  radius: number,
-): { y: number; hp: number; row: FenceRowId; apply: (delta: number) => void } | null {
-  const rows: { y: number; hp: number; row: FenceRowId; apply: (delta: number) => void }[] = [];
-  if (state.fence3Owned && state.fence3Hp > 0) {
-    rows.push({
-      y: FENCE3_Y,
-      hp: state.fence3Hp,
-      row: "fence3",
-      apply: (delta) => {
-        state.fence3Hp = Math.max(0, state.fence3Hp + delta);
-      },
-    });
-  }
-  if (state.fence2Owned && state.fence2Hp > 0) {
-    rows.push({
-      y: FENCE2_Y,
-      hp: state.fence2Hp,
-      row: "fence2",
-      apply: (delta) => {
-        state.fence2Hp = Math.max(0, state.fence2Hp + delta);
-      },
-    });
-  }
-  if (state.fenceOwned && state.fenceHp > 0) {
-    rows.push({
-      y: FENCE_Y,
-      hp: state.fenceHp,
-      row: "fence",
-      apply: (delta) => {
-        state.fenceHp = Math.max(0, state.fenceHp + delta);
-      },
-    });
-  }
-  for (const row of rows) {
-    if (bug.y + radius >= row.y - 8) return row;
+function firstFenceHit(state: GameState, bug: Bug, radius: number): { y: number; row: FenceRowId } | null {
+  for (const row of FENCE_ROWS) {
+    if (fenceStanding(state, row) && bug.y + radius >= FENCE_ROW_Y[row] - 8) return { y: FENCE_ROW_Y[row], row };
   }
   return null;
 }
 
-const FENCE_CHIP_COLORS: Record<FenceMaterial, string[]> = {
-  picket: ["#c4a46a", "#a8864a", "#7a6038", "#5a4830"],
-  plank: ["#b88848", "#906a30", "#6a4a28", "#4a3820"],
-  stone: ["#9a9ea6", "#7a7e86", "#5a5e64", "#4a4c50"],
-  steel: ["#b8c0c8", "#8a94a0", "#6a727a", "#4a5058"],
-  glowglass: ["#b8f0e8", "#7ec8c0", "#4a9890", "#3a6868"],
-};
+/** Front row first. */
+const FENCE_ROWS: FenceRowId[] = ["fence3", "fence2", "fence"];
+const FENCE_ROW_Y: Record<FenceRowId, number> = { fence: FENCE_Y, fence2: FENCE2_Y, fence3: FENCE3_Y };
 
-function randChip(state: GameState): number {
-  state.rng = (state.rng * 1664525 + 1013904223) >>> 0;
-  return state.rng / 0xffffffff;
+function fenceStanding(state: GameState, row: FenceRowId): boolean {
+  return state[`${row}Owned`] && state[`${row}Hp`] > 0;
 }
 
-function spawnFenceChips(state: GameState, x: number, y: number, count: number, burst: boolean): void {
-  const palette = FENCE_CHIP_COLORS[state.fenceMaterial];
-  for (let i = 0; i < count; i++) {
-    if (state.fenceChips.length > 48) state.fenceChips.shift();
-    const spread = burst ? 52 : 18;
-    const angle = burst ? randChip(state) * Math.PI * 2 : Math.PI * 0.5 + (randChip(state) - 0.5) * 1.2;
-    const speed = burst ? 40 + randChip(state) * 90 : 18 + randChip(state) * 42;
-    state.fenceChips.push({
-      x: x + (randChip(state) - 0.5) * spread,
-      y: y - 6 + (randChip(state) - 0.5) * 8,
-      vx: Math.cos(angle) * speed * (burst ? 1 : 0.35),
-      vy: -Math.abs(Math.sin(angle)) * speed * 0.7 - (burst ? 40 : 12),
-      life: burst ? 0.55 + randChip(state) * 0.35 : 0.28 + randChip(state) * 0.22,
-      w: 2 + randChip(state) * (burst ? 5 : 3),
-      h: 1.5 + randChip(state) * (burst ? 4 : 2.5),
-      rot: randChip(state) * Math.PI,
-      vr: (randChip(state) - 0.5) * (burst ? 14 : 8),
-      color: palette[Math.floor(randChip(state) * palette.length)]!,
-    });
+/** Takes HP off a row and throws debris. `x` marks where it was hit, when known. */
+function damageFence(state: GameState, row: FenceRowId, amount: number, x?: number): void {
+  const wear = state.fenceWear[row];
+  const max = state[`${row}Max`];
+  const before = state[`${row}Hp`];
+  if (before >= max) wear.fill(0);
+  const was = fenceStages(before, max, wear);
+  const after = Math.max(0, before - amount);
+  state[`${row}Hp`] = after;
+  if (x != null) wear[segmentAt(x)] += before - after;
+  const y = FENCE_ROW_Y[row];
+  fenceStages(after, max, wear).forEach((stage, i) => {
+    if (after <= 0 && before > 0) spawnFenceChips(state, segmentCenter(i), y, 14, true);
+    else if (stage > was[i]!) spawnFenceChips(state, segmentCenter(i), y, 11, true);
+  });
+  if (x != null && after > 0 && Math.random() < Math.min(0.85, amount * 0.9)) spawnFenceChips(state, x, y, 1, false);
+}
+
+function damageNearestFence(state: GameState, amount: number): void {
+  const row = FENCE_ROWS.find((id) => fenceStanding(state, id));
+  if (row) damageFence(state, row, amount);
+}
+
+/** A fully mended row forgets where it was chewed. */
+function resetMendedWear(state: GameState): void {
+  for (const row of FENCE_ROWS) {
+    if (state[`${row}Hp`] >= state[`${row}Max`]) state.fenceWear[row] = Array<number>(FENCE_SEGMENTS).fill(0);
   }
 }
 
-function fenceDamaged(state: GameState, row: FenceRowId, beforeHp: number, x: number, y: number, amount: number): void {
-  if (amount <= 0) return;
-  let afterHp = beforeHp;
-  if (row === "fence") afterHp = state.fenceHp;
-  else if (row === "fence2") afterHp = state.fence2Hp;
-  else afterHp = state.fence3Hp;
-  if (beforeHp > 0 && afterHp <= 0) spawnFenceChips(state, x, y, 18, true);
-  else if (randChip(state) < Math.min(0.85, amount * 0.35)) spawnFenceChips(state, x, y, 1 + Math.floor(amount * 0.4), false);
+const FENCE_CHIP_COLORS: Record<FenceMaterial, string[]> = {
+  picket: ["#f0d49c", "#c4a46a", "#a8864a", "#7a6038"],
+  plank: ["#e0ac66", "#b88848", "#906a30", "#6a4a28"],
+  stone: ["#dcd8cc", "#a8a59c", "#85827a", "#5a574f"],
+  steel: ["#eef4fa", "#a8b4c0", "#76828e", "#a8603a"],
+  glowglass: ["#e8fffa", "#9cf4e4", "#5ccabc", "#3a8880"],
+};
+
+/** Math.random on purpose: debris must not advance the game's seeded rolls. */
+function spawnFenceChips(state: GameState, x: number, y: number, count: number, burst: boolean): void {
+  const palette = FENCE_CHIP_COLORS[state.fenceMaterial];
+  const push = (chip: FenceChip) => {
+    if (state.fenceChips.length >= 110) state.fenceChips.shift();
+    state.fenceChips.push(chip);
+  };
+  for (let i = 0; i < count; i++) {
+    const speed = burst ? 40 + Math.random() * 110 : 30 + Math.random() * 60;
+    const angle = Math.random() * Math.PI * 2;
+    push({
+      x: x + (Math.random() - 0.5) * (burst ? 56 : 16),
+      y: y - 20 + (Math.random() - 0.5) * 14,
+      vx: Math.cos(angle) * speed * 0.7,
+      vy: -Math.abs(Math.sin(angle)) * speed - (burst ? 80 : 60),
+      life: (burst ? 1 : 0.6) + Math.random() * 0.45,
+      w: (burst ? 5 : 4) + Math.random() * (burst ? 6 : 3),
+      h: (burst ? 3.5 : 3) + Math.random() * (burst ? 4 : 2),
+      rot: Math.random() * Math.PI,
+      vr: (Math.random() - 0.5) * 14,
+      color: palette[Math.floor(Math.random() * palette.length)]!,
+      floor: y + 14 + Math.random() * 14,
+    });
+  }
+  if (!burst) return;
+  for (let i = 0; i < 4; i++) {
+    push({
+      x: x + (Math.random() - 0.5) * 60,
+      y: y - 14 + Math.random() * 24,
+      vx: (Math.random() - 0.5) * 34,
+      vy: -16 - Math.random() * 22,
+      life: 0.8 + Math.random() * 0.5,
+      w: 9 + Math.random() * 7,
+      h: 0,
+      rot: 0,
+      vr: 0,
+      color: state.fenceMaterial === "glowglass" ? "#c8f4ec" : "#c8b48e",
+      floor: y + 40,
+      dust: true,
+    });
+  }
 }
 
 function bumpFenceChips(state: GameState, dt: number): void {
   for (const chip of state.fenceChips) {
     chip.life -= dt;
-    chip.vy += 220 * dt;
+    if (!chip.dust) chip.vy += 260 * dt;
     chip.vx *= 1 - dt * 2.2;
     chip.x += chip.vx * dt;
     chip.y += chip.vy * dt;
     chip.rot += chip.vr * dt;
+    if (chip.y > chip.floor) {
+      chip.y = chip.floor;
+      chip.vx = 0;
+      chip.vy = 0;
+      chip.vr = 0;
+    }
   }
   state.fenceChips = state.fenceChips.filter((chip) => chip.life > 0);
-}
-
-function damageNearestFence(state: GameState, amount: number): void {
-  if (state.fence3Owned && state.fence3Hp > 0) state.fence3Hp = Math.max(0, state.fence3Hp - amount);
-  else if (state.fence2Owned && state.fence2Hp > 0) state.fence2Hp = Math.max(0, state.fence2Hp - amount);
-  else if (state.fenceOwned && state.fenceHp > 0) state.fenceHp = Math.max(0, state.fenceHp - amount);
 }
 
 function onGlue(state: GameState, bug: Bug): boolean {

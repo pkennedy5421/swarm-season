@@ -89,11 +89,11 @@ function spotsFor(frontFence: number): Spots {
     lobPot: { x: 344, y: near - 86 },
     // Home yard: between the main fence and the screen edge, beside the house.
     zapPole: { x: 78, y: 625 },
-    tower: { x: 317, y: 610 },
+    tower: { x: 316, y: 610 },
     nail: { x: 363, y: 612 },
     scarecrow: { x: 314, y: 692 },
     yardLamp: { x: 78, y: 680 },
-    beeBox: { x: 78, y: 724 },
+    beeBox: { x: 78, y: 721 },
   };
 }
 

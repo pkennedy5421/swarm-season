@@ -359,31 +359,53 @@ button.danger {
   border-color: var(--wood-deep);
 }
 
-.hud-frame.touch-sides .gun-switcher,
+.hud-frame.touch-sides {
+  --gun-h: 38px;
+  /* The home indicator only needs room where the letterbox under the yard doesn't already give it. */
+  --gun-bottom: max(2px, env(safe-area-inset-bottom, 0px) - (100svh - min(100svh, 100vw * 780 / 390)) / 2);
+  --above-guns: calc(var(--gun-bottom) + var(--gun-h) + 2px);
+}
+
+.hud-frame.touch-sides .play-bottom {
+  bottom: var(--above-guns);
+}
+
 .hud-frame.touch-sides .helper-strip {
   position: absolute;
-  bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 44px));
+  right: max(3px, env(safe-area-inset-right, 0px));
+  bottom: var(--above-guns);
   display: flex;
   flex-direction: column-reverse;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  align-content: flex-start;
   gap: 2px;
   pointer-events: auto;
   max-height: calc(100% - 160px);
-  align-content: flex-start;
 }
 
-/* Short screens wrap extra buttons into a column toward the middle rather than up into the top bar. */
+/* One row under the yard, so no number of guns reaches the fences or yard pieces. */
 .hud-frame.touch-sides .gun-switcher {
-  left: max(3px, env(safe-area-inset-left, 0px));
-  align-items: flex-start;
-  flex-wrap: wrap;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100vw - 6px, 100% + 42px);
+  bottom: var(--gun-bottom);
+  flex-wrap: nowrap;
+  gap: 2px;
 }
 
-.hud-frame.touch-sides .helper-strip {
-  right: max(3px, env(safe-area-inset-right, 0px));
-  align-items: flex-end;
-  flex-wrap: wrap-reverse;
+.hud-frame.touch-sides .helper-btn {
+  padding-inline: 3px;
 }
 
+.hud-frame.touch-sides .gun-btn {
+  flex: 1 1 0;
+  min-width: max-content;
+  max-width: 72px;
+  min-height: var(--gun-h);
+  padding: 3px 1px;
+}
 
 .pause-btn {
   pointer-events: auto;
@@ -448,6 +470,10 @@ button.danger {
     padding: 3px 0;
     font-size: 9px;
   }
+
+  .hud-frame.touch-sides {
+    --gun-h: 32px;
+  }
 }
 
 /* With room beside the yard, Live Yard chips leave the playfield altogether. */
@@ -459,6 +485,27 @@ button.danger {
 
   .play-bottom .gun-switcher {
     margin: 0 25%;
+  }
+
+  /* A landscape yard is narrow, so guns and helpers move into the empty margin on its left. */
+  .hud-frame.touch-sides .gun-switcher {
+    left: auto;
+    right: calc(100% + 14px);
+    bottom: 0;
+    transform: none;
+    width: 132px;
+    flex-wrap: wrap;
+  }
+
+  .hud-frame.touch-sides .gun-btn {
+    flex: 1 0 calc(50% - 1px);
+    min-width: 0;
+    max-width: none;
+  }
+
+  .hud-frame.touch-sides .helper-strip {
+    right: calc(100% + 14px);
+    bottom: calc(5 * (var(--gun-h) + 2px) + 8px);
   }
 
   .play-bottom .live-yard-hud {

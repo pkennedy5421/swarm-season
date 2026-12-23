@@ -5,10 +5,10 @@ import {
   defenseSpots, houseWidth, pieceRect,
 } from "../src/layout.ts";
 
-// World-unit bounds measured on 390x844 and 375x667 phones with all nine guns, every helper and Live Yard on.
+// World-unit bounds measured on 390x844, 390x664 and 375x667 phones with all nine guns, every helper and Live Yard on.
 const HUD = {
   topBar: [0, 0, 390, 126],
-  gunStack: [0, 445, 62, 736],
+  gunRow: [0, 740, 390, 780],
   helperStrip: [336, 636, 390, 736],
   liveChips: [93, 647, 297, 736],
 };

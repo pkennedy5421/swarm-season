@@ -94,6 +94,7 @@ import {
   softShadow,
   yardTextureForWave,
 } from "./paint";
+import { castShadow } from "./depth";
 import { drawSpritePad, drawSpriteTurret, loadSprites } from "./sprites";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
@@ -578,25 +579,35 @@ function drawGlue(): void {
   ctx.fill();
 }
 
+/** Horizontal light-left / dark-right gradient for posts, poles and box fronts. */
+function sideLit(x: number, w: number, light: string, mid: string, dark: string): CanvasGradient {
+  const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+  grad.addColorStop(0, light);
+  grad.addColorStop(0.4, mid);
+  grad.addColorStop(1, dark);
+  return grad;
+}
+
 function drawSnap(): void {
-  softShadow(ctx, SNAP.x, SNAP.y + 4, 18, 8, 0.25);
-  ctx.fillStyle = state.snapReady > 0 ? "#5c5348" : "#8d5a3a";
+  castShadow(ctx, SNAP.x, SNAP.y + 4, 32, 16, 0.3);
+  const armed = state.snapReady <= 0;
+  ctx.fillStyle = sideLit(SNAP.x - 16, 32, armed ? "#b07850" : "#7a7266", armed ? "#8d5a3a" : "#5c5348", armed ? "#5a3420" : "#3a342c");
   ctx.beginPath();
   ctx.roundRect(SNAP.x - 16, SNAP.y - 8, 32, 12, 3);
   ctx.fill();
-  ctx.fillStyle = "#d9d3c4";
+  ctx.fillStyle = "rgba(255,240,210,0.28)";
+  ctx.fillRect(SNAP.x - 14, SNAP.y - 7.5, 28, 2);
+  ctx.fillStyle = sideLit(SNAP.x - 4, 8, "#f4efe4", "#d9d3c4", "#8a8478");
   ctx.fillRect(SNAP.x - 4, SNAP.y - 16, 8, 10);
   ctx.strokeStyle = "#3a2a20";
   ctx.strokeRect(SNAP.x - 4, SNAP.y - 16, 8, 10);
 }
 
 function drawPopPots(): void {
-  softShadow(ctx, POP_POTS.x, POP_POTS.y + 6, 18, 8, 0.22);
+  castShadow(ctx, POP_POTS.x, POP_POTS.y + 8, 30, 24, 0.28);
   for (const ox of [-8, 8]) {
-    const pot = ctx.createLinearGradient(POP_POTS.x + ox - 6, POP_POTS.y - 16, POP_POTS.x + ox + 6, POP_POTS.y + 8);
-    pot.addColorStop(0, state.popPotsUsed ? "#7a7060" : "#c86848");
-    pot.addColorStop(1, state.popPotsUsed ? "#5c5348" : "#7a3020");
-    ctx.fillStyle = pot;
+    const used = state.popPotsUsed;
+    ctx.fillStyle = sideLit(POP_POTS.x + ox - 7, 14, used ? "#948a78" : "#e08a68", used ? "#7a7060" : "#c86848", used ? "#4a4238" : "#6a2818");
     ctx.beginPath();
     ctx.moveTo(POP_POTS.x + ox - 7, POP_POTS.y - 10);
     ctx.lineTo(POP_POTS.x + ox - 5, POP_POTS.y + 8);
@@ -604,20 +615,25 @@ function drawPopPots(): void {
     ctx.lineTo(POP_POTS.x + ox + 7, POP_POTS.y - 10);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#d9d3c4";
+    ctx.fillStyle = "rgba(20,10,4,0.35)";
+    ctx.fillRect(POP_POTS.x + ox - 7, POP_POTS.y - 10, 14, 2.5);
+    ctx.fillStyle = sideLit(POP_POTS.x + ox - 4, 8, "#f4efe4", "#d9d3c4", "#8a8478");
     ctx.fillRect(POP_POTS.x + ox - 4, POP_POTS.y - 16, 8, 6);
   }
 }
 
 function drawThumper(): void {
-  softShadow(ctx, THUMPER.x, THUMPER.y + 6, 14, 8, 0.25);
-  ctx.fillStyle = "#6a7060";
+  castShadow(ctx, THUMPER.x, THUMPER.y + 8, 20, 30, 0.3);
+  ctx.fillStyle = sideLit(THUMPER.x - 10, 20, "#8a907e", "#6a7060", "#3e4238");
   ctx.beginPath();
   ctx.roundRect(THUMPER.x - 10, THUMPER.y - 8, 20, 16, 3);
   ctx.fill();
-  const head = ctx.createRadialGradient(THUMPER.x - 2, THUMPER.y - 16, 1, THUMPER.x, THUMPER.y - 14, 8);
-  head.addColorStop(0, "#efe8d0");
-  head.addColorStop(1, "#9a9278");
+  ctx.fillStyle = "rgba(255,250,230,0.25)";
+  ctx.fillRect(THUMPER.x - 8, THUMPER.y - 7.5, 16, 2);
+  const head = ctx.createRadialGradient(THUMPER.x - 3, THUMPER.y - 17, 1, THUMPER.x, THUMPER.y - 14, 8);
+  head.addColorStop(0, "#fff8e4");
+  head.addColorStop(0.5, "#d4ccb0");
+  head.addColorStop(1, "#7a7258");
   ctx.fillStyle = head;
   ctx.beginPath();
   ctx.arc(THUMPER.x, THUMPER.y - 14, 8, 0, Math.PI * 2);
@@ -625,10 +641,14 @@ function drawThumper(): void {
 }
 
 function drawSprinkler(): void {
-  softShadow(ctx, SPRINKLER.x, SPRINKLER.y + 8, 10, 6, 0.22);
-  ctx.fillStyle = "#6a8aaa";
+  castShadow(ctx, SPRINKLER.x, SPRINKLER.y + 10, 12, 20, 0.28);
+  ctx.fillStyle = sideLit(SPRINKLER.x - 6, 12, "#9ab8d4", "#6a8aaa", "#3a5470");
   ctx.beginPath();
   ctx.roundRect(SPRINKLER.x - 6, SPRINKLER.y - 10, 12, 20, 2);
+  ctx.fill();
+  ctx.fillStyle = "#c8dcec";
+  ctx.beginPath();
+  ctx.ellipse(SPRINKLER.x, SPRINKLER.y - 10, 6, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#9ad0e888";
   ctx.lineWidth = 2;
@@ -638,12 +658,17 @@ function drawSprinkler(): void {
 }
 
 function drawZapPole(): void {
-  softShadow(ctx, ZAP_POLE.x, ZAP_POLE.y + 4, 10, 8, 0.22);
-  const pole = ctx.createLinearGradient(ZAP_POLE.x - 4, ZAP_POLE.y - 28, ZAP_POLE.x + 4, ZAP_POLE.y + 8);
-  pole.addColorStop(0, "#7a8a98");
-  pole.addColorStop(1, "#4a5a68");
-  ctx.fillStyle = pole;
+  castShadow(ctx, ZAP_POLE.x, ZAP_POLE.y + 8, 8, 40, 0.32);
+  ctx.fillStyle = sideLit(ZAP_POLE.x - 4, 8, "#a8b8c6", "#6a7a88", "#34404c");
   ctx.fillRect(ZAP_POLE.x - 4, ZAP_POLE.y - 28, 8, 36);
+  ctx.fillStyle = sideLit(ZAP_POLE.x - 6, 12, "#e0f0ff", "#8ab8d8", "#3a5a78");
+  ctx.beginPath();
+  ctx.roundRect(ZAP_POLE.x - 6, ZAP_POLE.y - 33, 12, 7, 2);
+  ctx.fill();
+  ctx.fillStyle = "#eef8ff";
+  ctx.beginPath();
+  ctx.ellipse(ZAP_POLE.x, ZAP_POLE.y - 33, 6, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
   const sparking = state.zapFlashes.length > 0;
   ctx.strokeStyle = sparking ? "#d8f4ffee" : "#7ec8ff88";
   ctx.lineWidth = sparking ? 3 : 2;
@@ -690,22 +715,25 @@ function drawZapFlash(flash: GameState["zapFlashes"][number]): void {
 }
 
 function drawLobPot(): void {
-  softShadow(ctx, LOB_POT.x, LOB_POT.y + 6, 16, 8, 0.22);
-  const pot = ctx.createRadialGradient(LOB_POT.x - 4, LOB_POT.y - 4, 2, LOB_POT.x, LOB_POT.y, 16);
-  pot.addColorStop(0, "#b88858");
-  pot.addColorStop(1, "#6a4028");
+  castShadow(ctx, LOB_POT.x, LOB_POT.y + 11, 30, 30, 0.28);
+  const pot = ctx.createRadialGradient(LOB_POT.x - 6, LOB_POT.y - 5, 2, LOB_POT.x, LOB_POT.y, 17);
+  pot.addColorStop(0, "#d8a878");
+  pot.addColorStop(0.45, "#a87848");
+  pot.addColorStop(1, "#4a2818");
   ctx.fillStyle = pot;
   ctx.beginPath();
   ctx.ellipse(LOB_POT.x, LOB_POT.y, 16, 12, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#c8a878";
+  ctx.fillStyle = sideLit(LOB_POT.x - 4, 8, "#e8d0a8", "#c8a878", "#7a6040");
   ctx.fillRect(LOB_POT.x - 4, LOB_POT.y - 22, 8, 14);
 }
 
 function drawLamp(): void {
-  softShadow(ctx, LAMP.x, LAMP.y + 6, 10, 6, 0.2);
-  ctx.fillStyle = "#4a4030";
+  castShadow(ctx, LAMP.x, LAMP.y + 8, 6, 34, 0.3);
+  ctx.fillStyle = sideLit(LAMP.x - 3, 6, "#7a6c54", "#4a4030", "#221c14");
   ctx.fillRect(LAMP.x - 3, LAMP.y - 20, 6, 28);
+  ctx.fillStyle = "#2a241a";
+  ctx.fillRect(LAMP.x - 5, LAMP.y + 5, 10, 3);
   const glow = ctx.createRadialGradient(LAMP.x, LAMP.y - 24, 1, LAMP.x, LAMP.y - 24, 14);
   glow.addColorStop(0, "#fff0a0ee");
   glow.addColorStop(0.5, "#f0d070aa");
@@ -718,14 +746,20 @@ function drawLamp(): void {
 
 function drawScarecrow(): void {
   const dead = state.scarecrowHp <= 0;
-  softShadow(ctx, SCARECROW.x, SCARECROW.y + 8, 16, 8, 0.25);
-  ctx.fillStyle = dead ? "#5c5348" : "#8a6a40";
+  castShadow(ctx, SCARECROW.x, SCARECROW.y + 10, 8, 54, 0.3);
+  castShadow(ctx, SCARECROW.x, SCARECROW.y + 10, 30, 6, 0.14);
+  ctx.fillStyle = dead ? "#5c5348" : sideLit(SCARECROW.x - 3, 6, "#b08a58", "#8a6a40", "#4a3420");
   ctx.fillRect(SCARECROW.x - 3, SCARECROW.y - 30, 6, 40);
   ctx.fillStyle = dead ? "#6a6050" : "#c8a060";
   ctx.fillRect(SCARECROW.x - 16, SCARECROW.y - 22, 32, 10);
-  const head = ctx.createRadialGradient(SCARECROW.x - 2, SCARECROW.y - 36, 1, SCARECROW.x, SCARECROW.y - 34, 10);
-  head.addColorStop(0, dead ? "#8a8070" : "#e0c080");
-  head.addColorStop(1, dead ? "#6a6050" : "#a88040");
+  ctx.fillStyle = "rgba(255,244,210,0.3)";
+  ctx.fillRect(SCARECROW.x - 16, SCARECROW.y - 22, 32, 2);
+  ctx.fillStyle = "rgba(30,18,6,0.35)";
+  ctx.fillRect(SCARECROW.x - 16, SCARECROW.y - 14.5, 32, 2.5);
+  const head = ctx.createRadialGradient(SCARECROW.x - 4, SCARECROW.y - 38, 1, SCARECROW.x, SCARECROW.y - 34, 11);
+  head.addColorStop(0, dead ? "#8a8070" : "#f4dca0");
+  head.addColorStop(0.5, dead ? "#7a7060" : "#d0a868");
+  head.addColorStop(1, dead ? "#5a5040" : "#7a5828");
   ctx.fillStyle = head;
   ctx.beginPath();
   ctx.arc(SCARECROW.x, SCARECROW.y - 34, 10, 0, Math.PI * 2);
@@ -734,20 +768,22 @@ function drawScarecrow(): void {
 }
 
 function drawBeeBox(): void {
-  softShadow(ctx, BEE.x, BEE.y + 6, 16, 8, 0.22);
-  const box = ctx.createLinearGradient(BEE.x - 14, BEE.y - 12, BEE.x + 14, BEE.y + 8);
-  box.addColorStop(0, "#e0c060");
-  box.addColorStop(1, "#a87828");
-  ctx.fillStyle = box;
+  castShadow(ctx, BEE.x, BEE.y + 8, 28, 22, 0.3);
+  ctx.fillStyle = sideLit(BEE.x - 14, 28, "#f0d478", "#d0a848", "#7a5418");
   ctx.beginPath();
   ctx.roundRect(BEE.x - 14, BEE.y - 12, 28, 20, 3);
   ctx.fill();
+  ctx.fillStyle = "#f8e8a8";
+  ctx.fillRect(BEE.x - 15, BEE.y - 14, 30, 3);
+  ctx.fillStyle = "rgba(40,24,4,0.35)";
+  ctx.fillRect(BEE.x - 13, BEE.y - 11, 26, 1.5);
+  ctx.fillRect(BEE.x - 13, BEE.y - 2, 26, 1.2);
   ctx.fillStyle = "#3a2a10";
   ctx.fillRect(BEE.x - 4, BEE.y - 4, 8, 8);
 }
 
 function drawBell(): void {
-  softShadow(ctx, BELL.x, BELL.y + 8, 12, 6, 0.22);
+  castShadow(ctx, BELL.x, BELL.y + 14, 10, 30, 0.28);
   const bell = ctx.createRadialGradient(BELL.x - 2, BELL.y - 12, 1, BELL.x, BELL.y - 4, 12);
   bell.addColorStop(0, "#efe0a0");
   bell.addColorStop(1, "#a89040");
@@ -756,13 +792,13 @@ function drawBell(): void {
   ctx.arc(BELL.x, BELL.y - 8, 10, Math.PI, 0);
   ctx.fill();
   ctx.fillRect(BELL.x - 8, BELL.y - 8, 16, 10);
-  ctx.fillStyle = "#4a4030";
+  ctx.fillStyle = sideLit(BELL.x - 2, 4, "#7a6c54", "#4a4030", "#221c14");
   ctx.fillRect(BELL.x - 2, BELL.y + 2, 4, 12);
 }
 
 function drawBurner(): void {
-  softShadow(ctx, BURNER.x, BURNER.y + 6, 14, 8, 0.22);
-  ctx.fillStyle = "#5a4a40";
+  castShadow(ctx, BURNER.x, BURNER.y + 8, 20, 16, 0.3);
+  ctx.fillStyle = sideLit(BURNER.x - 10, 20, "#86746a", "#5a4a40", "#2a2018");
   ctx.beginPath();
   ctx.roundRect(BURNER.x - 10, BURNER.y - 8, 20, 16, 2);
   ctx.fill();
@@ -795,7 +831,7 @@ function drawSaltRing(): void {
 }
 
 function drawTower(): void {
-  softShadow(ctx, TOWER.x, TOWER.y + 6, 14, 8, 0.28);
+  castShadow(ctx, TOWER.x, TOWER.y + 8, 20, 66, 0.32);
   const wood = getPaintKit().wood;
   ctx.save();
   ctx.beginPath();
@@ -805,11 +841,20 @@ function drawTower(): void {
   ctx.restore();
   ctx.fillStyle = "#6a5a4888";
   ctx.fillRect(TOWER.x - 10, TOWER.y - 40, 20, 48);
-  ctx.fillStyle = "#4a3a28";
+  ctx.fillStyle = sideLit(TOWER.x - 10, 20, "rgba(255,236,200,0.22)", "rgba(0,0,0,0)", "rgba(16,10,4,0.45)");
+  ctx.fillRect(TOWER.x - 10, TOWER.y - 40, 20, 48);
+  ctx.fillStyle = "#6a5438";
   ctx.beginPath();
   ctx.moveTo(TOWER.x - 14, TOWER.y - 40);
   ctx.lineTo(TOWER.x, TOWER.y - 58);
+  ctx.lineTo(TOWER.x, TOWER.y - 40);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#33261a";
+  ctx.beginPath();
+  ctx.moveTo(TOWER.x, TOWER.y - 58);
   ctx.lineTo(TOWER.x + 14, TOWER.y - 40);
+  ctx.lineTo(TOWER.x, TOWER.y - 40);
   ctx.closePath();
   ctx.fill();
 }
@@ -873,7 +918,7 @@ function drawNail(): void {
     bar(NAIL.x - 18, NAIL.y + 14, 36, state.nailHp / state.nailMax, "#d9d3c4");
     return;
   }
-  softShadow(ctx, NAIL.x, NAIL.y + 8, 14, 8, 0.25);
+  castShadow(ctx, NAIL.x, NAIL.y + 10, 16, 38, 0.3);
   const wood = getPaintKit().wood;
   ctx.save();
   ctx.beginPath();

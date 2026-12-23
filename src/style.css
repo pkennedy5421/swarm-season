@@ -473,3 +473,10 @@ button.danger {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* A third column keeps the chips below the top bar on a phone held sideways. */
+@media (min-aspect-ratio: 6/5) and (max-height: 500px) {
+  .live-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

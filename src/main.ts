@@ -84,6 +84,7 @@ import {
   threatNote,
   touchActivity,
 } from "./guide";
+import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import {
   drawPaintedBug,
@@ -429,12 +430,7 @@ function draw(): void {
   for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
   for (const bug of state.bugs) if (bug.alive) drawBug(bug);
   drawFenceChips(ctx, state.fenceChips);
-  for (const shot of state.shots) {
-    ctx.fillStyle = shot.from === "turret" ? "#d9d3c4" : shot.from === "roof" ? "#c8a060" : shot.burn > 0 ? "#e87830" : shot.chain > 0 ? "#7ec8ff" : shot.splash > 0 ? "#c9a06a" : shot.slow ? "#7ab0d8" : "#f0d27a";
-    ctx.beginPath();
-    ctx.arc(shot.x, shot.y, shot.from === "turret" ? 2.2 : shot.splash > 0 ? 4.5 : 3.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  drawShots(ctx, state.shots, state.time);
   for (const flash of state.zapFlashes) drawZapFlash(flash);
   ctx.save();
   ctx.globalAlpha = gunShouldFire() ? 1 : 0.38;

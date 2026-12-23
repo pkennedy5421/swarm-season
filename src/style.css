@@ -259,41 +259,32 @@ button.danger {
   box-shadow: 0 2px 6px #0003;
 }
 
-.play-bottom {
-  position: absolute;
-  left: max(6px, env(safe-area-inset-left, 0px));
-  right: max(6px, env(safe-area-inset-right, 0px));
-  /* Lift past the iPhone home indicator and Safari's bottom chrome. */
-  bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 44px));
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  pointer-events: none;
-}
-
-.gun-switcher {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
+.gun-btn,
+.helper-btn {
   pointer-events: auto;
-}
-
-.gun-btn {
-  pointer-events: auto;
+  flex: 0 0 auto;
+  width: 100%;
   min-width: 0;
-  min-height: 28px;
+  padding: 0;
   border: 1px solid #cbb892;
   border-radius: 6px;
-  padding: 3px 5px;
-  font-size: 11px;
+  white-space: nowrap;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1;
   background: #24301ccc;
   color: var(--cream);
   cursor: pointer;
   box-shadow: 0 1px 2px #0006;
   touch-action: manipulation;
+}
+
+.gun-btn {
+  height: var(--gun-h);
+}
+
+.helper-btn {
+  height: 32px;
 }
 
 .gun-btn.on {
@@ -302,14 +293,8 @@ button.danger {
   border-color: var(--wood-deep);
 }
 
-.live-yard-hud {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  pointer-events: auto;
-}
-
 .live-tag {
+  display: none;
   align-self: flex-start;
   font-size: 11px;
   font-weight: 700;
@@ -322,17 +307,20 @@ button.danger {
 }
 
 .live-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
 }
 
 .live-chip {
   pointer-events: auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
   border: 1px solid #cbb892;
   border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 11px;
+  white-space: nowrap;
+  font-size: 10px;
   font-weight: 700;
   background: #24301ccc;
   color: var(--cream);
@@ -347,34 +335,33 @@ button.danger {
   border-color: var(--wood-deep);
 }
 
-.hud-frame.touch-sides .gun-switcher,
-.hud-frame.touch-sides .helper-strip {
-  position: absolute;
-  bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 44px));
+/* Guns stack up the left edge and helpers up the right; Live Yard chips stay off the yard. */
+.gun-switcher,
+.helper-strip,
+.live-yard-hud {
+  position: fixed;
   display: flex;
-  flex-direction: column-reverse;
   gap: 2px;
-  pointer-events: auto;
-  max-height: calc(100% - 160px);
-  align-content: flex-start;
+  pointer-events: none;
 }
 
-/* Short screens wrap extra buttons into a column toward the middle rather than up into the top bar. */
-.hud-frame.touch-sides .gun-switcher {
-  left: max(6px, env(safe-area-inset-left, 0px));
-  align-items: flex-start;
-  flex-wrap: wrap;
+.gun-switcher,
+.helper-strip {
+  flex-direction: column-reverse;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
+  width: var(--col-w);
 }
 
-.hud-frame.touch-sides .helper-strip {
-  right: max(6px, env(safe-area-inset-right, 0px));
-  align-items: flex-end;
-  flex-wrap: wrap-reverse;
+.gun-switcher {
+  left: max(1px, env(safe-area-inset-left, 0px));
 }
 
-.hud-frame.touch-sides .play-bottom {
-  left: max(78px, calc(env(safe-area-inset-left, 0px) + 72px));
-  right: max(78px, calc(env(safe-area-inset-right, 0px) + 72px));
+.helper-strip {
+  right: max(1px, env(safe-area-inset-right, 0px));
+}
+
+.live-yard-hud {
+  flex-direction: column;
 }
 
 .pause-btn {
@@ -405,19 +392,91 @@ button.danger {
 
 .helper-btn[hidden] { display: none; }
 
-.helper-btn {
-  pointer-events: auto;
-  min-width: 0;
-  min-height: 28px;
-  border: 1px solid #cbb892;
-  border-radius: 6px;
-  padding: 3px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.2;
-  background: #24301ccc;
-  color: var(--cream);
-  cursor: pointer;
-  box-shadow: 0 1px 2px #0006;
-  touch-action: manipulation;
+/* Portrait: the yard sits at the top, leaving a band under the house for the Live Yard chips. */
+@media (max-aspect-ratio: 6/5) {
+  #app {
+    --col-w: 44px;
+    --yard-h: min(100svh - 62px - env(safe-area-inset-bottom, 0px), 200vw);
+  }
+
+  #yard,
+  .hud-frame {
+    width: calc(var(--yard-h) / 2);
+    height: var(--yard-h);
+  }
+
+  #yard,
+  .hud-frame,
+  .panel {
+    align-self: start;
+  }
+
+  /* The narrower yard on short phones still fits each top row on one line. */
+  .topbar {
+    gap: 4px;
+    font-size: min(13px, var(--yard-h) * 13 / 720);
+    white-space: nowrap;
+  }
+
+  .topbar .pill {
+    padding-inline: 8px;
+  }
+
+  /* Full-size buttons fit where the yard's clear sides are wide enough. Otherwise the stack stays below the fences. */
+  .gun-switcher {
+    --gutter: calc((100vw - var(--yard-h) / 2) / 2 + var(--yard-h) * var(--side-clear) / 780);
+    --beside: clamp(0px, (var(--gutter) - var(--col-w) - 1px) * 1000, 32px);
+    --below: calc((100svh - env(safe-area-inset-bottom, 0px) - 3px - var(--yard-h) * var(--fence-bottom) / 780 - (var(--guns) - 1) * 2px) / var(--guns));
+    --gun-h: max(var(--beside), min(32px, var(--below)));
+  }
+
+  .live-yard-hud {
+    left: calc(var(--col-w) + 7px);
+    right: calc(var(--col-w) + 7px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
+  }
+}
+
+/* Landscape: everything sits in the empty margins beside the yard. */
+@media (min-aspect-ratio: 6/5) {
+  #app {
+    --col-w: 56px;
+    --beside-yard: calc(50vw + min(50vw, 25svh) + 12px);
+  }
+
+  .gun-switcher {
+    --gun-h: min(32px, (100svh - 4px - (var(--guns) - 1) * 2px) / var(--guns));
+    left: auto;
+    right: var(--beside-yard);
+  }
+
+  .helper-strip {
+    left: var(--beside-yard);
+    right: auto;
+  }
+
+  .live-yard-hud {
+    left: var(--beside-yard);
+    bottom: 2px;
+    width: 132px;
+  }
+
+  .helper-strip ~ .live-yard-hud {
+    bottom: 108px;
+  }
+
+  .live-tag {
+    display: block;
+  }
+
+  .live-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* A third column keeps the chips below the top bar on a phone held sideways. */
+@media (min-aspect-ratio: 6/5) and (max-height: 500px) {
+  .live-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }

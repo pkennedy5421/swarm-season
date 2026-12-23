@@ -883,7 +883,7 @@ function buildRow(material: FenceMaterial, stages: number[], depth: number, extr
       tufts(out.g, s.x0, s.x1, s.ground + 9, s.i * 5, 21);
     }
     for (let i = 0; i <= FENCE_SEGMENTS; i += 1) {
-      const x = Math.max(14, Math.min(W - 18, FENCE_LEFT + i * FENCE_SEG_W));
+      const x = Math.max(FENCE_LEFT + 8, Math.min(W - FENCE_LEFT - 12, FENCE_LEFT + i * FENCE_SEG_W));
       groundShadow(out.g, x + 6, ABOVE + BASE + 3, 12, 5, 0.6);
       if (hash(i * 4.4) > 0.3) post(out.g, material, x, ABOVE + BASE + 2, 3, i * 67 + 3);
       piece(out.g, material, x + 8, ABOVE + BASE + 7, 4.5, i * 301);
@@ -922,7 +922,7 @@ export function drawFenceHealth(ctx: G, y: number, ratio: number, stages: number
   const top3 = Math.max(...stages);
   const worst = [2, 1, 3, 0, 4].find((i) => stages[i] === top3)!;
   const x = segmentCenter(worst) - 19;
-  const top = behind ? y - 31 : y + BASE + 20;
+  const top = behind ? y - 31 : y + BASE + 10;
   ctx.fillStyle = "rgba(14,10,6,0.82)";
   ctx.beginPath();
   ctx.roundRect(x, top, 38, 7, 3.5);

@@ -2,6 +2,7 @@
 
 import { BUGS, H, W, type BugKind } from "./data";
 import { bugHeading, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette } from "./depth";
+import { HOUSE_GROUND, houseWidth } from "./layout";
 
 function softShadow(
   ctx: CanvasRenderingContext2D,
@@ -123,8 +124,6 @@ const HOUSE_KEYS = [
 ] as const;
 
 const PROP_KEYS = [
-  "turret",
-  "pad",
   "parchment",
   "woodpanel",
   "grass",
@@ -357,6 +356,16 @@ function shadedHouse(key: string, img: HTMLImageElement): HTMLCanvasElement {
   return c;
 }
 
+/** Where the house art lands for a tier, or null until its sprite loads. */
+export function houseArtRect(tier: number): { x: number; y: number; w: number; h: number } | null {
+  const img = images[HOUSE_KEYS[Math.max(0, Math.min(7, tier - 1))]];
+  if (!img) return null;
+  const aspect = img.height / Math.max(1, img.width);
+  const w = Math.min(W - 36, houseWidth(tier, aspect));
+  const h = w * aspect;
+  return { x: (W - w) / 2, y: HOUSE_GROUND - h, w, h };
+}
+
 export function drawSpriteHouse(
   ctx: CanvasRenderingContext2D,
   tier: number,
@@ -366,46 +375,15 @@ export function drawSpriteHouse(
 ): boolean {
   const key = HOUSE_KEYS[Math.max(0, Math.min(7, tier - 1))];
   const img = images[key];
-  if (!img) return false;
+  const rect = houseArtRect(tier);
+  if (!img || !rect) return false;
 
-  // Keep a side margin so moss / eaves never clip the 390-wide playfield.
-  const destW = Math.min(
-    W - 36,
-    tier >= 7 ? 220 : tier >= 5 ? 204 : tier >= 3 ? 196 : 178,
-  );
-  const destH = destW * (img.height / Math.max(1, img.width));
-  const x = (W - destW) / 2;
-  // Sit the foundation near the bottom; gameplay hit line stays HOUSE_Y.
-  const ground = Math.min(H - 10, 768);
-  const y = ground - destH;
-
+  const { x, y, w: destW, h: destH } = rect;
+  const ground = HOUSE_GROUND;
   drawCastSilhouette(ctx, silhouetteOf(key, img, 160, 4), x, y, destW, destH, ground - 4, 0.3, 0.06);
   softShadow(ctx, W / 2, ground - 6, destW * 0.48, 16, 0.34);
   ctx.drawImage(shadedHouse(key, img), x, y, destW, destH);
-  barFn(x + 12, Math.max(8, y - 10), destW - 24, houseHp / houseMax, "#d4654a");
-  return true;
-}
-
-export function drawSpriteTurret(ctx: CanvasRenderingContext2D, x: number, y: number, dead: boolean): boolean {
-  const img = images.turret;
-  if (!img) return false;
-  const destH = 46;
-  const destW = destH * (img.width / Math.max(1, img.height));
-  const top = y - destH + 8;
-  ctx.save();
-  if (dead) ctx.globalAlpha = 0.45;
-  drawCastSilhouette(ctx, silhouetteOf("turret", img, 96, 2), x - destW / 2, top, destW, destH, y + 7, 0.34);
-  softShadow(ctx, x, y + 6, destW * 0.42, 7, 0.34);
-  ctx.drawImage(img, x - destW / 2, y - destH + 8, destW, destH);
-  ctx.restore();
-  return true;
-}
-
-export function drawSpritePad(ctx: CanvasRenderingContext2D, x: number, y: number): boolean {
-  const img = images.pad;
-  if (!img) return false;
-  const destW = 44;
-  const destH = destW * (img.height / Math.max(1, img.width));
-  ctx.drawImage(img, x - destW / 2, y - destH / 2, destW, destH);
+  // Tall houses carry the bar on the roof so it stays clear of the main fence's HP bar.
+  barFn(x + 12, Math.max(586, y - 10), destW - 24, houseHp / houseMax, "#d4654a");
   return true;
 }

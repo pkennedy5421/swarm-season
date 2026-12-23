@@ -1,11 +1,12 @@
 /** Where along a fence row the damage shows. Visual only: each row still has a single HP pool. */
 
 import { W } from "./data";
+import { FENCE_INSET } from "./layout";
 
 export type FenceRowId = "fence" | "fence2" | "fence3";
 
 export const FENCE_SEGMENTS = 5;
-export const FENCE_LEFT = 6;
+export const FENCE_LEFT = FENCE_INSET;
 export const FENCE_SEG_W = (W - FENCE_LEFT * 2) / FENCE_SEGMENTS;
 
 /** Keeps evenly damaged segments from breaking in lockstep. */

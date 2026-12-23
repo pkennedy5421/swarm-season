@@ -64,16 +64,6 @@
     "h": 233,
     "file": "house5.png"
   },
-  "turret": {
-    "w": 97,
-    "h": 195,
-    "file": "turret.png"
-  },
-  "pad": {
-    "w": 127,
-    "h": 97,
-    "file": "pad.png"
-  },
   "house6": {
     "w": 386,
     "h": 415,

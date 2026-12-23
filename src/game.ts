@@ -38,6 +38,7 @@ import {
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
+import { FENCE_Y, FENCE2_Y, FENCE3_Y, ROOF_GUN, ROOF_GUN2, ZAP_POLE_REACH, defenseSpots } from "./layout";
 
 export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily";
 
@@ -286,34 +287,17 @@ export interface GameState {
   longNightBest: number;
 }
 
-export const FENCE_Y = 548;
-export const FENCE2_Y = 500;
-export const FENCE3_Y = 452;
+export { FENCE_Y, FENCE2_Y, FENCE3_Y };
 export const HOUSE_Y = 690;
 /** Free house patch after a loss; below 50% so the retry can't earn more than one star. */
 export const EMERGENCY_PATCH = 0.4;
-export const PAD = { x: 195, y: 430 };
-export const SNAP = { x: 120, y: 520 };
-export const POP_POTS = { x: 70, y: 480 };
-export const THUMPER = { x: 250, y: 480 };
-export const SPRINKLER = { x: 270, y: 560 };
-export const ZAP_POLE = { x: 100, y: 580 };
 /** Helper turret: chips nearby bugs. The held gun still has to do the real work. */
 export const ZAP_POLE_RANGE = 148;
 export const ZAP_POLE_DAMAGE = 4;
 export const ZAP_POLE_JUMPS = 2;
 /** Seconds a Zap Pole lightning arc stays on screen. */
 export const ZAP_FLASH_LIFE = 0.5;
-export const LOB_POT = { x: 340, y: 520 };
-export const NAIL = { x: 318, y: 600 };
-export const LAMP = { x: 84, y: 700 };
-export const SCARECROW = { x: 195, y: 620 };
-export const BEE = { x: 100, y: 640 };
-export const BURNER = { x: 330, y: 460 };
-export const SALT_RING = { x: 195, y: 380 };
-export const BELL = { x: 50, y: 420 };
-export const TOWER = { x: 340, y: 620 };
-export const ROOF2 = { x: 260, y: 640 };
+export const SPRINKLER_RANGE = 70;
 export const RUMBLE_SPOTS = [
   { x: 90, y: 460 },
   { x: 195, y: 500 },
@@ -764,6 +748,7 @@ function addBug(state: GameState, kind: BugKind, x: number, y: number): void {
 
 function moveBugs(state: GameState, dt: number): void {
   const chirpBoost = state.bugs.some((bug) => bug.alive && bug.kind === "chirp") ? 1.35 : 1;
+  const spots = defenseSpots(state);
   for (const bug of state.bugs) {
     if (!bug.alive) continue;
     const def = BUGS[bug.kind];
@@ -832,7 +817,7 @@ function moveBugs(state: GameState, dt: number): void {
 
     const onBridge = state.bridges.some((bridge) => bridge.hp > 0 && Math.abs(bug.x - bridge.x) < 36 && bug.y > 80 && bug.y < FENCE_Y + 20);
     const onSlime = state.slimeTrails.some((trail) => trail.life > 0 && dist(bug.x, bug.y, trail.x, trail.y) < 28);
-    const saltSlow = defenseActive(state, "saltRing") && dist(bug.x, bug.y, SALT_RING.x, SALT_RING.y) < 55 ? 0.55 : 1;
+    const saltSlow = defenseActive(state, "saltRing") && dist(bug.x, bug.y, spots.saltRing.x, spots.saltRing.y) < 55 ? 0.55 : 1;
     const slowed =
       (onGlue(state, bug) ? 0.45 : 1) *
       (onSprinkler(state, bug) ? 0.55 : 1) *
@@ -879,16 +864,16 @@ function moveBugs(state: GameState, dt: number): void {
       if (bug.pounceCd <= 0) {
         const target =
           defenseActive(state, "scarecrow") && state.scarecrowHp > 0
-            ? SCARECROW
+            ? spots.scarecrow
             : defenseActive(state, "nail") && state.nailHp > 0
-              ? NAIL
+              ? spots.nail
               : null;
         if (target) {
           bug.pounceCd = 3.2;
           bug.x = target.x;
           bug.y = target.y - 8;
-          if (target === NAIL) state.nailHp = Math.max(0, state.nailHp - 18);
-          if (target === SCARECROW) state.scarecrowHp = Math.max(0, state.scarecrowHp - 22);
+          if (target === spots.nail) state.nailHp = Math.max(0, state.nailHp - 18);
+          if (target === spots.scarecrow) state.scarecrowHp = Math.max(0, state.scarecrowHp - 22);
           continue;
         }
         bug.pounceCd = 1.2;
@@ -937,9 +922,9 @@ function moveBugs(state: GameState, dt: number): void {
       }
       const target =
         bug.sipTarget === "nail"
-          ? NAIL
+          ? spots.nail
           : bug.sipTarget === "scarecrow"
-            ? SCARECROW
+            ? spots.scarecrow
             : null;
       if (target) {
         const dx = target.x - bug.x;
@@ -988,7 +973,7 @@ function moveBugs(state: GameState, dt: number): void {
         if (def.wood && state.fenceMaterial === "stone") dps *= 0.55;
         if (def.wood && state.fenceMaterial === "steel") dps *= 0.25;
         if (def.wood && state.fenceMaterial === "glowglass") dps *= 0.15;
-        if (defenseActive(state, "saltRing") && dist(bug.x, bug.y, SALT_RING.x, SALT_RING.y) < 55 && !def.shell) {
+        if (defenseActive(state, "saltRing") && dist(bug.x, bug.y, spots.saltRing.x, spots.saltRing.y) < 55 && !def.shell) {
           bug.hp -= 5 * dt;
           if (bug.hp <= 0) {
             killBug(state, bug);
@@ -1003,7 +988,7 @@ function moveBugs(state: GameState, dt: number): void {
           }
         }
         damageFence(state, hit.row, dps * dt, bug.x);
-        if (defenseActive(state, "snap") && state.snapReady <= 0 && Math.abs(bug.x - SNAP.x) < 40) {
+        if (defenseActive(state, "snap") && state.snapReady <= 0 && Math.abs(bug.x - spots.snap.x) < 40) {
           bug.hp -= 45;
           state.snapReady = 4;
           if (bug.hp <= 0) killBug(state, bug);
@@ -1016,12 +1001,12 @@ function moveBugs(state: GameState, dt: number): void {
       }
     }
 
-    if (defenseActive(state, "scarecrow") && state.scarecrowHp > 0 && !def.flying && dist(bug.x, bug.y, SCARECROW.x, SCARECROW.y) < def.radius + 18) {
+    if (defenseActive(state, "scarecrow") && state.scarecrowHp > 0 && !def.flying && dist(bug.x, bug.y, spots.scarecrow.x, spots.scarecrow.y) < def.radius + 18) {
       state.scarecrowHp -= def.houseDps * dt;
       continue;
     }
 
-    if (defenseActive(state, "nail") && state.nailHp > 0 && !def.flying && dist(bug.x, bug.y, NAIL.x, NAIL.y) < def.radius + 16) {
+    if (defenseActive(state, "nail") && state.nailHp > 0 && !def.flying && dist(bug.x, bug.y, spots.nail.x, spots.nail.y) < def.radius + 16) {
       state.nailHp = Math.max(0, state.nailHp - def.fenceDps * 0.4 * dt);
     }
 
@@ -1180,12 +1165,14 @@ function bumpFenceChips(state: GameState, dt: number): void {
 
 function onGlue(state: GameState, bug: Bug): boolean {
   if (!defenseActive(state, "glue") || BUGS[bug.kind].flying) return false;
-  return Math.abs(bug.x - PAD.x) < 78 && Math.abs(bug.y - PAD.y) < 28;
+  const pad = defenseSpots(state).glue;
+  return Math.abs(bug.x - pad.x) < 78 && Math.abs(bug.y - pad.y) < 28;
 }
 
 function onSprinkler(state: GameState, bug: Bug): boolean {
   if (!defenseActive(state, "sprinkler") || BUGS[bug.kind].flying) return false;
-  return dist(bug.x, bug.y, SPRINKLER.x, SPRINKLER.y) < 70;
+  const spot = defenseSpots(state).sprinkler;
+  return dist(bug.x, bug.y, spot.x, spot.y) < SPRINKLER_RANGE;
 }
 
 function cloudAt(state: GameState, x: number, y: number): boolean {
@@ -1314,16 +1301,16 @@ function fireRoof(state: GameState, dt: number): void {
   if (state.houseTier < 4) return;
   state.roofCd -= dt;
   if (state.roofCd <= 0) {
-    const target = nearestBug(state, 195, 640, true);
+    const target = nearestBug(state, ROOF_GUN.x, ROOF_GUN.y, true);
     if (target) {
       state.roofCd = state.houseTier >= 6 ? 0.42 : 0.55;
-      const dx = target.x - 195;
-      const dy = target.y - 640;
+      const dx = target.x - ROOF_GUN.x;
+      const dy = target.y - ROOF_GUN.y;
       const len = Math.hypot(dx, dy) || 1;
       state.shots.push({
         look: "roof",
-        x: 195,
-        y: 640,
+        x: ROOF_GUN.x,
+        y: ROOF_GUN.y,
         vx: (dx / len) * 360,
         vy: (dy / len) * 360,
         damage: gunStats(state.gunId, state.gunLevel).damage * (state.houseTier >= 6 ? 0.7 : 0.5),
@@ -1341,16 +1328,16 @@ function fireRoof(state: GameState, dt: number): void {
   if (state.roof2Owned) {
     state.roof2Cd -= dt;
     if (state.roof2Cd <= 0) {
-      const target = nearestBug(state, ROOF2.x, ROOF2.y, true);
+      const target = nearestBug(state, ROOF_GUN2.x, ROOF_GUN2.y, true);
       if (target) {
         state.roof2Cd = 0.4;
-        const dx = target.x - ROOF2.x;
-        const dy = target.y - ROOF2.y;
+        const dx = target.x - ROOF_GUN2.x;
+        const dy = target.y - ROOF_GUN2.y;
         const len = Math.hypot(dx, dy) || 1;
         state.shots.push({
           look: "roof",
-          x: ROOF2.x,
-          y: ROOF2.y,
+          x: ROOF_GUN2.x,
+          y: ROOF_GUN2.y,
           vx: (dx / len) * 380,
           vy: (dy / len) * 380,
           damage: gunStats(state.gunId, state.gunLevel).damage * 0.55,
@@ -1369,6 +1356,7 @@ function fireRoof(state: GameState, dt: number): void {
 }
 
 function fireTurrets(state: GameState, dt: number): void {
+  const spots = defenseSpots(state);
   if (state.repairBenchOwned) {
     // handled in mendFences
   }
@@ -1380,9 +1368,9 @@ function fireTurrets(state: GameState, dt: number): void {
         if (!bug.alive) continue;
         if (BUGS[bug.kind].dig && bug.dug) {
           bug.dug = false;
-          bug.y = THUMPER.y - 10;
+          bug.y = spots.thumper.y - 10;
         }
-        if (dist(bug.x, bug.y, THUMPER.x, THUMPER.y) < 70 && !BUGS[bug.kind].flying) {
+        if (dist(bug.x, bug.y, spots.thumper.x, spots.thumper.y) < 70 && !BUGS[bug.kind].flying) {
           bug.hp -= 8;
           if (bug.hp <= 0) killBug(state, bug);
         }
@@ -1390,12 +1378,12 @@ function fireTurrets(state: GameState, dt: number): void {
     }
   }
   if (defenseActive(state, "popPots") && !state.popPotsUsed) {
-    const near = state.bugs.some((bug) => bug.alive && dist(bug.x, bug.y, POP_POTS.x, POP_POTS.y) < 60);
+    const near = state.bugs.some((bug) => bug.alive && dist(bug.x, bug.y, spots.popPots.x, spots.popPots.y) < 60);
     if (near) {
       state.popPotsUsed = true;
       for (const bug of state.bugs) {
         if (!bug.alive) continue;
-        if (dist(bug.x, bug.y, POP_POTS.x, POP_POTS.y) < 80) {
+        if (dist(bug.x, bug.y, spots.popPots.x, spots.popPots.y) < 80) {
           bug.hp -= 40;
           if (bug.hp <= 0) killBug(state, bug);
         }
@@ -1408,23 +1396,23 @@ function fireTurrets(state: GameState, dt: number): void {
       state.sprinklerCd = 0.35;
       for (const bug of state.bugs) {
         if (!bug.alive) continue;
-        if (dist(bug.x, bug.y, SPRINKLER.x, SPRINKLER.y) < 70) bug.hp -= 2.2;
+        if (dist(bug.x, bug.y, spots.sprinkler.x, spots.sprinkler.y) < SPRINKLER_RANGE) bug.hp -= 2.2;
         if (bug.hp <= 0) killBug(state, bug);
       }
       // soaker washes stink clouds near sprinkler
-      state.clouds = state.clouds.filter((cloud) => dist(cloud.x, cloud.y, SPRINKLER.x, SPRINKLER.y) > 80);
+      state.clouds = state.clouds.filter((cloud) => dist(cloud.x, cloud.y, spots.sprinkler.x, spots.sprinkler.y) > 80);
     }
   }
   if (defenseActive(state, "zapPole") && state.dustTimer <= 0) {
     state.zapPoleCd -= dt;
     if (state.zapPoleCd <= 0) {
-      const target = nearestBugInRange(state, ZAP_POLE.x, ZAP_POLE.y, ZAP_POLE_RANGE, true);
+      const target = nearestBugInRange(state, ZAP_POLE_REACH.x, ZAP_POLE_REACH.y, ZAP_POLE_RANGE, true);
       if (target) {
         state.zapPoleCd = 0.55;
-        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", ZAP_POLE.x, ZAP_POLE.y - 10);
+        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", spots.zapPole.x, spots.zapPole.y - 36);
         let fromId = 0;
-        let fromX = ZAP_POLE.x;
-        let fromY = ZAP_POLE.y - 10;
+        let fromX = spots.zapPole.x;
+        let fromY = spots.zapPole.y - 36;
         for (const hop of hops) {
           state.zapFlashes.push({
             x: fromX,
@@ -1445,15 +1433,15 @@ function fireTurrets(state: GameState, dt: number): void {
   if (defenseActive(state, "lobPot")) {
     state.lobPotCd -= dt;
     if (state.lobPotCd <= 0) {
-      const target = nearestBug(state, LOB_POT.x, LOB_POT.y, false);
+      const target = nearestBug(state, spots.lobPot.x, spots.lobPot.y, false);
       if (target) {
         state.lobPotCd = 1.4;
         state.shots.push({
           look: "lobPot",
-          x: LOB_POT.x,
-          y: LOB_POT.y,
-          vx: (target.x - LOB_POT.x) * 1.2,
-          vy: (target.y - LOB_POT.y) * 1.2,
+          x: spots.lobPot.x,
+          y: spots.lobPot.y,
+          vx: (target.x - spots.lobPot.x) * 1.2,
+          vy: (target.y - spots.lobPot.y) * 1.2,
           damage: 16,
           from: "turret",
           pierce: 0,
@@ -1481,16 +1469,16 @@ function fireTurrets(state: GameState, dt: number): void {
   if (state.towerOwned) {
     state.towerCd -= dt;
     if (state.towerCd <= 0) {
-      const towerTarget = nearestBug(state, TOWER.x, TOWER.y, true);
+      const towerTarget = nearestBug(state, spots.tower.x, spots.tower.y, true);
       if (towerTarget) {
         state.towerCd = 0.48;
-        const tdx = towerTarget.x - TOWER.x;
-        const tdy = towerTarget.y - TOWER.y;
+        const tdx = towerTarget.x - spots.tower.x;
+        const tdy = towerTarget.y - spots.tower.y;
         const tlen = Math.hypot(tdx, tdy) || 1;
         state.shots.push({
           look: "tower",
-          x: TOWER.x,
-          y: TOWER.y,
+          x: spots.tower.x,
+          y: spots.tower.y,
           vx: (tdx / tlen) * 400,
           vy: (tdy / tlen) * 400,
           damage: 10,
@@ -1512,7 +1500,8 @@ function fireTurrets(state: GameState, dt: number): void {
       state.burnerCd = 0.25;
       for (const bug of state.bugs) {
         if (!bug.alive) continue;
-        if (Math.abs(bug.x - BURNER.x) < 36 && bug.y > BURNER.y - 70 && bug.y < BURNER.y + 10) {
+        // Reaches below the vent so bugs chewing the outermost fence are still in the flame.
+        if (Math.abs(bug.x - spots.burnerVent.x) < 36 && bug.y > spots.burnerVent.y - 70 && bug.y < spots.burnerVent.y + 30) {
           bug.hp -= 6;
           bug.burnSlow = true;
           if (bug.hp <= 0) killBug(state, bug);
@@ -1522,7 +1511,7 @@ function fireTurrets(state: GameState, dt: number): void {
   }
   if (defenseActive(state, "saltRing")) {
     for (const trail of state.slimeTrails) {
-      if (dist(trail.x, trail.y, SALT_RING.x, SALT_RING.y) < 70) trail.life = 0;
+      if (dist(trail.x, trail.y, spots.saltRing.x, spots.saltRing.y) < 70) trail.life = 0;
     }
   }
   if (state.gunId === "soaker") {
@@ -1533,17 +1522,17 @@ function fireTurrets(state: GameState, dt: number): void {
   if (!defenseActive(state, "nail") || state.nailHp <= 0 || state.nailWebbed > 0 || state.dustTimer > 0) return;
   state.nailCd -= dt;
   if (state.nailCd > 0) return;
-  const target = nearestBug(state, NAIL.x, NAIL.y, true);
+  const target = nearestBug(state, spots.nail.x, spots.nail.y, true);
   if (!target) return;
   // yard lamp pulls moths/gnats toward lamp, so prefer others if lamp owned
   state.nailCd = 0.5;
-  const dx = target.x - NAIL.x;
-  const dy = target.y - NAIL.y;
+  const dx = target.x - spots.nail.x;
+  const dy = target.y - spots.nail.y;
   const len = Math.hypot(dx, dy) || 1;
   state.shots.push({
     look: "nailPost",
-    x: NAIL.x,
-    y: NAIL.y,
+    x: spots.nail.x,
+    y: spots.nail.y,
     vx: (dx / len) * 380,
     vy: (dy / len) * 380,
     damage: 8,
@@ -1650,11 +1639,12 @@ function moveShots(state: GameState, dt: number): void {
   state.shots = state.shots.filter((shot) => shot.life > 0);
   // pull moths/gnats/phase moths toward lamp
   if (defenseActive(state, "yardLamp")) {
+    const lamp = defenseSpots(state).yardLamp;
     for (const bug of state.bugs) {
       if (!bug.alive) continue;
       if (bug.kind !== "moth" && bug.kind !== "gnat" && bug.kind !== "phase") continue;
-      const dx = LAMP.x - bug.x;
-      const dy = LAMP.y - bug.y;
+      const dx = lamp.x - bug.x;
+      const dy = lamp.y - bug.y;
       const len = Math.hypot(dx, dy) || 1;
       bug.x += (dx / len) * 18 * dt;
       bug.y += (dy / len) * 10 * dt;
@@ -1678,7 +1668,8 @@ function bumpSpores(state: GameState, dt: number): void {
     }
     // torch / burner burns the patch
     if (state.gunId === "torch" && dist(patch.x, patch.y, state.aimX, state.aimY) < 50) patch.life -= dt * 4;
-    if (defenseActive(state, "burnerVent") && Math.abs(patch.x - BURNER.x) < 40 && patch.y > BURNER.y - 80) patch.life -= dt * 3;
+    const vent = defenseSpots(state).burnerVent;
+    if (defenseActive(state, "burnerVent") && Math.abs(patch.x - vent.x) < 40 && patch.y > vent.y - 80) patch.life -= dt * 3;
   }
   state.sporePatches = state.sporePatches.filter((patch) => patch.life > 0);
 }
@@ -1745,8 +1736,9 @@ function bumpZapFlashes(state: GameState, dt: number): void {
         flash.y = from.y;
       }
     } else {
-      flash.x = ZAP_POLE.x;
-      flash.y = ZAP_POLE.y - 10;
+      const pole = defenseSpots(state).zapPole;
+      flash.x = pole.x;
+      flash.y = pole.y - 36;
     }
     const to = state.bugs.find((bug) => bug.id === flash.toId && bug.alive);
     if (to) {
@@ -1945,14 +1937,15 @@ function bossLogic(state: GameState, dt: number): void {
           rumble.y = mark.y;
           rumble.rumblePhase = 0;
           // knock down nearby fortifications
-          if (dist(mark.x, mark.y, NAIL.x, NAIL.y) < 70 && defenseActive(state, "nail")) state.nailHp = Math.max(0, state.nailHp - 25);
-          if (dist(mark.x, mark.y, SCARECROW.x, SCARECROW.y) < 70 && defenseActive(state, "scarecrow")) {
+          const spots = defenseSpots(state);
+          if (dist(mark.x, mark.y, spots.nail.x, spots.nail.y) < 70 && defenseActive(state, "nail")) state.nailHp = Math.max(0, state.nailHp - 25);
+          if (dist(mark.x, mark.y, spots.scarecrow.x, spots.scarecrow.y) < 70 && defenseActive(state, "scarecrow")) {
             state.scarecrowHp = Math.max(0, state.scarecrowHp - 30);
           }
           damageNearestFence(state, 40);
           // pop pots / thumper on mark hurt the boss
-          if (defenseActive(state, "popPots") && dist(mark.x, mark.y, POP_POTS.x, POP_POTS.y) < 90) rumble.hp -= 60;
-          if (defenseActive(state, "thumper") && dist(mark.x, mark.y, THUMPER.x, THUMPER.y) < 90) rumble.hp -= 45;
+          if (defenseActive(state, "popPots") && dist(mark.x, mark.y, spots.popPots.x, spots.popPots.y) < 90) rumble.hp -= 60;
+          if (defenseActive(state, "thumper") && dist(mark.x, mark.y, spots.thumper.x, spots.thumper.y) < 90) rumble.hp -= 45;
           if (rumble.hp <= 0) killBug(state, rumble);
           state.rumbleMarks = [];
         }

@@ -259,51 +259,32 @@ button.danger {
   box-shadow: 0 2px 6px #0003;
 }
 
-.play-bottom {
-  position: absolute;
-  left: max(6px, env(safe-area-inset-left, 0px));
-  right: max(6px, env(safe-area-inset-right, 0px));
-  /* Lift past the iPhone home indicator and Safari's bottom chrome. */
-  bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 44px));
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  pointer-events: none;
-}
-
-/* Buttons under the house stay within its width, so they never cover yard pieces beside it. */
-.hud-frame .play-bottom {
-  left: 25%;
-  right: 25%;
-}
-
-.hud-frame.touch-sides .live-tag {
-  display: none;
-}
-
-.gun-switcher {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
+.gun-btn,
+.helper-btn {
   pointer-events: auto;
-}
-
-.gun-btn {
-  pointer-events: auto;
+  flex: 0 0 auto;
+  width: 100%;
   min-width: 0;
-  min-height: 28px;
+  padding: 0;
   border: 1px solid #cbb892;
   border-radius: 6px;
-  padding: 3px 5px;
-  font-size: 11px;
+  white-space: nowrap;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1;
   background: #24301ccc;
   color: var(--cream);
   cursor: pointer;
   box-shadow: 0 1px 2px #0006;
   touch-action: manipulation;
+}
+
+.gun-btn {
+  height: var(--gun-h);
+}
+
+.helper-btn {
+  height: 32px;
 }
 
 .gun-btn.on {
@@ -312,14 +293,8 @@ button.danger {
   border-color: var(--wood-deep);
 }
 
-.live-yard-hud {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  pointer-events: auto;
-}
-
 .live-tag {
+  display: none;
   align-self: flex-start;
   font-size: 11px;
   font-weight: 700;
@@ -333,16 +308,17 @@ button.danger {
 
 .live-strip {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 3px;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
 }
 
 .live-chip {
   pointer-events: auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
   border: 1px solid #cbb892;
   border-radius: 6px;
-  min-width: 0;
-  padding: 5px 0;
   white-space: nowrap;
   font-size: 10px;
   font-weight: 700;
@@ -359,52 +335,33 @@ button.danger {
   border-color: var(--wood-deep);
 }
 
-.hud-frame.touch-sides {
-  --gun-h: 38px;
-  /* The home indicator only needs room where the letterbox under the yard doesn't already give it. */
-  --gun-bottom: max(2px, env(safe-area-inset-bottom, 0px) - (100svh - min(100svh, 100vw * 780 / 390)) / 2);
-  --above-guns: calc(var(--gun-bottom) + var(--gun-h) + 2px);
-}
-
-.hud-frame.touch-sides .play-bottom {
-  bottom: var(--above-guns);
-}
-
-.hud-frame.touch-sides .helper-strip {
-  position: absolute;
-  right: max(3px, env(safe-area-inset-right, 0px));
-  bottom: var(--above-guns);
+/* Guns stack up the left edge and helpers up the right; Live Yard chips stay off the yard. */
+.gun-switcher,
+.helper-strip,
+.live-yard-hud {
+  position: fixed;
   display: flex;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.gun-switcher,
+.helper-strip {
   flex-direction: column-reverse;
-  flex-wrap: wrap-reverse;
-  align-items: flex-end;
-  align-content: flex-start;
-  gap: 2px;
-  pointer-events: auto;
-  max-height: calc(100% - 160px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
+  width: var(--col-w);
 }
 
-/* One row under the yard, so no number of guns reaches the fences or yard pieces. */
-.hud-frame.touch-sides .gun-switcher {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(100vw - 6px, 100% + 42px);
-  bottom: var(--gun-bottom);
-  flex-wrap: nowrap;
-  gap: 2px;
+.gun-switcher {
+  left: max(1px, env(safe-area-inset-left, 0px));
 }
 
-.hud-frame.touch-sides .helper-btn {
-  padding-inline: 3px;
+.helper-strip {
+  right: max(1px, env(safe-area-inset-right, 0px));
 }
 
-.hud-frame.touch-sides .gun-btn {
-  flex: 1 1 0;
-  min-width: max-content;
-  max-width: 72px;
-  min-height: var(--gun-h);
-  padding: 3px 1px;
+.live-yard-hud {
+  flex-direction: column;
 }
 
 .pause-btn {
@@ -435,96 +392,84 @@ button.danger {
 
 .helper-btn[hidden] { display: none; }
 
-.helper-btn {
-  pointer-events: auto;
-  min-width: 0;
-  min-height: 28px;
-  border: 1px solid #cbb892;
-  border-radius: 6px;
-  padding: 3px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.2;
-  background: #24301ccc;
-  color: var(--cream);
-  cursor: pointer;
-  box-shadow: 0 1px 2px #0006;
-  touch-action: manipulation;
+/* Portrait: the yard sits at the top, leaving a band under the house for the Live Yard chips. */
+@media (max-aspect-ratio: 6/5) {
+  #app {
+    --col-w: 44px;
+    --yard-h: min(100svh - 62px - env(safe-area-inset-bottom, 0px), 200vw);
+  }
+
+  #yard,
+  .hud-frame {
+    width: calc(var(--yard-h) / 2);
+    height: var(--yard-h);
+  }
+
+  #yard,
+  .hud-frame,
+  .panel {
+    align-self: start;
+  }
+
+  /* The narrower yard on short phones still fits each top row on one line. */
+  .topbar {
+    gap: 4px;
+    font-size: min(13px, var(--yard-h) * 13 / 720);
+    white-space: nowrap;
+  }
+
+  .topbar .pill {
+    padding-inline: 8px;
+  }
+
+  /* Full-size buttons fit where the yard's clear sides are wide enough. Otherwise the stack stays below the fences. */
+  .gun-switcher {
+    --gutter: calc((100vw - var(--yard-h) / 2) / 2 + var(--yard-h) * var(--side-clear) / 780);
+    --beside: clamp(0px, (var(--gutter) - var(--col-w) - 1px) * 1000, 32px);
+    --below: calc((100svh - env(safe-area-inset-bottom, 0px) - 3px - var(--yard-h) * var(--fence-bottom) / 780 - (var(--guns) - 1) * 2px) / var(--guns));
+    --gun-h: max(var(--beside), min(32px, var(--below)));
+  }
+
+  .live-yard-hud {
+    left: calc(var(--col-w) + 7px);
+    right: calc(var(--col-w) + 7px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
+  }
 }
 
-/* Small phones: buttons are larger relative to the yard, so shrink them off the pieces and roof guns. */
-@media (max-width: 374px), (max-height: 740px) and (max-aspect-ratio: 6/5) {
-  .hud-frame .play-bottom {
-    left: 24%;
-    right: 24%;
-  }
-
-  .gun-btn,
-  .helper-btn {
-    min-height: 25px;
-    padding: 2px 3px;
-    font-size: 10px;
-  }
-
-  .live-chip {
-    padding: 3px 0;
-    font-size: 9px;
-  }
-
-  .hud-frame.touch-sides {
-    --gun-h: 32px;
-  }
-}
-
-/* With room beside the yard, Live Yard chips leave the playfield altogether. */
+/* Landscape: everything sits in the empty margins beside the yard. */
 @media (min-aspect-ratio: 6/5) {
-  .hud-frame .play-bottom {
-    left: 0;
-    right: 0;
+  #app {
+    --col-w: 56px;
+    --beside-yard: calc(50vw + min(50vw, 25svh) + 12px);
   }
 
-  .play-bottom .gun-switcher {
-    margin: 0 25%;
-  }
-
-  /* A landscape yard is narrow, so guns and helpers move into the empty margin on its left. */
-  .hud-frame.touch-sides .gun-switcher {
+  .gun-switcher {
+    --gun-h: min(32px, (100svh - 4px - (var(--guns) - 1) * 2px) / var(--guns));
     left: auto;
-    right: calc(100% + 14px);
-    bottom: 0;
-    transform: none;
-    width: 132px;
-    flex-wrap: wrap;
+    right: var(--beside-yard);
   }
 
-  .hud-frame.touch-sides .gun-btn {
-    flex: 1 0 calc(50% - 1px);
-    min-width: 0;
-    max-width: none;
+  .helper-strip {
+    left: var(--beside-yard);
+    right: auto;
   }
 
-  .hud-frame.touch-sides .helper-strip {
-    right: calc(100% + 14px);
-    bottom: calc(5 * (var(--gun-h) + 2px) + 8px);
-  }
-
-  .play-bottom .live-yard-hud {
-    position: absolute;
-    left: calc(100% + 14px);
-    bottom: 0;
+  .live-yard-hud {
+    left: var(--beside-yard);
+    bottom: 2px;
     width: 132px;
   }
 
-  .play-bottom .live-tag {
+  .helper-strip ~ .live-yard-hud {
+    bottom: 108px;
+  }
+
+  .live-tag {
     display: block;
   }
 
-  .play-bottom .live-strip {
+  .live-strip {
     grid-template-columns: repeat(2, 1fr);
-  }
-
-  .play-bottom .live-chip {
-    padding: 6px 4px;
-    font-size: 12px;
   }
 }

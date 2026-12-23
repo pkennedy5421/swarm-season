@@ -78,6 +78,7 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
+import { FENCE_ART, SIDE_CLEAR } from "./layout";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
@@ -126,6 +127,9 @@ let toast = "";
 let toastLife = 0;
 let hudSig = "";
 
+// The stylesheet sizes the phone button stacks from these.
+document.documentElement.style.setProperty("--side-clear", String(SIDE_CLEAR));
+document.documentElement.style.setProperty("--fence-bottom", String(FENCE_Y + FENCE_ART.below));
 resize();
 window.addEventListener("resize", resize);
 canvas.addEventListener("pointerdown", onPointerDown);
@@ -637,7 +641,7 @@ function drawHud(): void {
 }
 
 function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
-  const gunStrip = `<div class="gun-switcher" role="toolbar" aria-label="Owned guns">${state.ownedGuns
+  const gunStrip = `<div class="gun-switcher" role="toolbar" aria-label="Owned guns" style="--guns:${state.ownedGuns.length}">${state.ownedGuns
     .map((gun) => `<button type="button" class="gun-btn" data-gun="${gun}">${GUN_SHORT[gun as GunId]}</button>`)
     .join("")}</div>`;
   const slotStrip = live
@@ -652,7 +656,7 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
         <button type="button" class="helper-btn" data-helper="decoy" hidden></button>
       </div>`
     : "";
-  hud.innerHTML = `<div class="hud-frame${touch ? " touch-sides" : ""}${live ? " has-live" : ""}">
+  hud.innerHTML = `<div class="hud-frame">
     <div class="topbar">
       <div class="pill" data-hud="wave"></div>
       <div class="pill" data-hud="credits"></div>
@@ -665,12 +669,9 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
       ${touch ? "" : `<div class="pill" data-hud="helpers"></div>`}
       ${touch ? `<button type="button" class="pause-btn" data-pause aria-label="Pause"></button>` : ""}
     </div>
-    ${touch ? gunStrip : ""}
+    ${gunStrip}
     ${helperHud}
-    <div class="play-bottom">
-      ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${slotStrip}</div>` : ""}
-      ${touch ? "" : gunStrip}
-    </div>
+    ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${slotStrip}</div>` : ""}
   </div>`;
 }
 

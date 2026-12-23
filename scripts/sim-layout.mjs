@@ -1,16 +1,15 @@
 // Fails if any yard piece overlaps a fence row, the house, another piece or the phone HUD.
 import { readFileSync } from "node:fs";
 import {
-  FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_GROUND, PIECE_ART, ROOF_GUN, ROOF_GUN2,
+  FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_GROUND, PIECE_ART, ROOF_GUN, ROOF_GUN2, SIDE_CLEAR,
   defenseSpots, houseWidth, pieceRect,
 } from "../src/layout.ts";
 
-// World-unit bounds measured on 390x844, 390x664 and 375x667 phones with all nine guns, every helper and Live Yard on.
+// World-unit reach of the phone HUD into the yard. On shorter phones the button stacks move out to the sides.
 const HUD = {
   topBar: [0, 0, 390, 126],
-  gunRow: [0, 740, 390, 780],
-  helperStrip: [336, 636, 390, 736],
-  liveChips: [93, 647, 297, 736],
+  gunStack: [0, FENCE_Y + FENCE_ART.below, 46, 780],
+  helperStack: [344, 660, 390, 780],
 };
 
 const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -41,7 +40,7 @@ for (const config of rows) {
     clash(id, rect, fences);
     clash(id, rect, Object.entries(HUD));
     clash(id, rect, all.slice(i + 1));
-    if (rect[0] < 0 || rect[2] > 390 || rect[3] > 780) failures.push(`${where}: ${id} leaves the yard`);
+    if (rect[0] < SIDE_CLEAR || rect[2] > 390 - SIDE_CLEAR || rect[3] > 780) failures.push(`${where}: ${id} reaches a side of the yard`);
   });
   for (let tier = 1; tier <= 8; tier++) {
     const house = houseRect(tier);

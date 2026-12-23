@@ -883,7 +883,7 @@ function buildRow(material: FenceMaterial, stages: number[], depth: number, extr
       tufts(out.g, s.x0, s.x1, s.ground + 9, s.i * 5, 21);
     }
     for (let i = 0; i <= FENCE_SEGMENTS; i += 1) {
-      const x = Math.max(14, Math.min(W - 18, FENCE_LEFT + i * FENCE_SEG_W));
+      const x = Math.max(FENCE_LEFT + 8, Math.min(W - FENCE_LEFT - 12, FENCE_LEFT + i * FENCE_SEG_W));
       groundShadow(out.g, x + 6, ABOVE + BASE + 3, 12, 5, 0.6);
       if (hash(i * 4.4) > 0.3) post(out.g, material, x, ABOVE + BASE + 2, 3, i * 67 + 3);
       piece(out.g, material, x + 8, ABOVE + BASE + 7, 4.5, i * 301);

@@ -5,6 +5,10 @@ export const FENCE2_Y = 500;
 export const FENCE3_Y = 452;
 /** Reach of fence art around its line y: netting and spikes above, rubble and the health pip below. */
 export const FENCE_ART = { above: 52, below: 32 };
+/** Where the fence rows start and end, from each side of the yard. */
+export const FENCE_INSET = 20;
+/** Nothing solid reaches closer to the sides than this (rubble overhangs the fence ends), so phone buttons may. */
+export const SIDE_CLEAR = FENCE_INSET - 7;
 
 export const HOUSE_GROUND = 768;
 /** Tall houses shrink to stay under the main fence and its HP bar. */
@@ -12,7 +16,7 @@ const HOUSE_TOP_LIMIT = FENCE_Y + FENCE_ART.below;
 
 /** House art width for a tier; `aspect` is the sprite's height / width. */
 export function houseWidth(tier: number, aspect: number): number {
-  const wanted = tier >= 7 ? 220 : tier >= 5 ? 204 : tier >= 3 ? 196 : 178;
+  const wanted = tier >= 7 ? 220 : tier >= 3 ? 196 : 178;
   return Math.min(wanted, (HOUSE_GROUND - HOUSE_TOP_LIMIT) / aspect);
 }
 
@@ -82,15 +86,15 @@ function spotsFor(frontFence: number): Spots {
     snap: { x: 120, y: near - 8 },
     popPots: { x: 82, y: near - 8 },
     thumper: { x: 272, y: near - 8 },
-    sprinkler: { x: 316, y: near - 8 },
-    burnerVent: { x: 362, y: near - 8 },
-    lookoutBell: { x: 34, y: near - 104 },
+    sprinkler: { x: 311, y: near - 8 },
+    burnerVent: { x: 352, y: near - 8 },
+    lookoutBell: { x: 40, y: near - 104 },
     repairBench: { x: 40, y: near - 154 },
     lobPot: { x: 344, y: near - 86 },
     // Home yard: between the main fence and the screen edge, beside the house.
     zapPole: { x: 78, y: 625 },
-    tower: { x: 316, y: 610 },
-    nail: { x: 363, y: 612 },
+    tower: { x: 312, y: 610 },
+    nail: { x: 351, y: 612 },
     scarecrow: { x: 314, y: 692 },
     yardLamp: { x: 78, y: 680 },
     beeBox: { x: 78, y: 721 },

@@ -78,7 +78,11 @@ export interface Bug {
   wingHp: number;
 }
 
+/** Which projectile art a shot wears, fixed at firing so switching guns can't reskin it mid-air. */
+export type ShotLook = GunId | "nailPost" | "tower" | "lobPot" | "roof";
+
 export interface Shot {
+  look?: ShotLook;
   x: number;
   y: number;
   vx: number;
@@ -1219,6 +1223,7 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
   for (const a of angles) {
     const ang = base + a;
     state.shots.push({
+      look: state.gunId,
       x: ox,
       y: oy,
       vx: Math.cos(ang) * speed,
@@ -1288,6 +1293,7 @@ function fireLance(state: GameState, dt: number, fireHeldGun: boolean): void {
   }
   // visual beam shot
   state.shots.push({
+    look: "lance",
     x: 195,
     y: 668,
     vx: (target.x - 195) * 8,
@@ -1315,6 +1321,7 @@ function fireRoof(state: GameState, dt: number): void {
       const dy = target.y - 640;
       const len = Math.hypot(dx, dy) || 1;
       state.shots.push({
+        look: "roof",
         x: 195,
         y: 640,
         vx: (dx / len) * 360,
@@ -1341,6 +1348,7 @@ function fireRoof(state: GameState, dt: number): void {
         const dy = target.y - ROOF2.y;
         const len = Math.hypot(dx, dy) || 1;
         state.shots.push({
+          look: "roof",
           x: ROOF2.x,
           y: ROOF2.y,
           vx: (dx / len) * 380,
@@ -1441,6 +1449,7 @@ function fireTurrets(state: GameState, dt: number): void {
       if (target) {
         state.lobPotCd = 1.4;
         state.shots.push({
+          look: "lobPot",
           x: LOB_POT.x,
           y: LOB_POT.y,
           vx: (target.x - LOB_POT.x) * 1.2,
@@ -1479,6 +1488,7 @@ function fireTurrets(state: GameState, dt: number): void {
         const tdy = towerTarget.y - TOWER.y;
         const tlen = Math.hypot(tdx, tdy) || 1;
         state.shots.push({
+          look: "tower",
           x: TOWER.x,
           y: TOWER.y,
           vx: (tdx / tlen) * 400,
@@ -1531,6 +1541,7 @@ function fireTurrets(state: GameState, dt: number): void {
   const dy = target.y - NAIL.y;
   const len = Math.hypot(dx, dy) || 1;
   state.shots.push({
+    look: "nailPost",
     x: NAIL.x,
     y: NAIL.y,
     vx: (dx / len) * 380,

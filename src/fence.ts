@@ -922,7 +922,7 @@ export function drawFenceHealth(ctx: G, y: number, ratio: number, stages: number
   const top3 = Math.max(...stages);
   const worst = [2, 1, 3, 0, 4].find((i) => stages[i] === top3)!;
   const x = segmentCenter(worst) - 19;
-  const top = behind ? y - 31 : y + BASE + 20;
+  const top = behind ? y - 31 : y + BASE + 10;
   ctx.fillStyle = "rgba(14,10,6,0.82)";
   ctx.beginPath();
   ctx.roundRect(x, top, 38, 7, 3.5);

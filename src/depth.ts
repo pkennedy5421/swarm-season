@@ -35,32 +35,6 @@ export function groundShadow(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.globalAlpha = prev;
 }
 
-/** Shadow cast by an upright post / box whose base centre is (x, baseY). */
-export function castShadow(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  baseY: number,
-  width: number,
-  height: number,
-  alpha = 0.32,
-): void {
-  const dx = height * LIGHT.kx;
-  const dy = height * LIGHT.ky;
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.fillStyle = "#0e0a04";
-  ctx.beginPath();
-  ctx.moveTo(x - width / 2, baseY);
-  ctx.lineTo(x + width / 2, baseY);
-  ctx.lineTo(x + width / 2 + dx, baseY + dy);
-  ctx.lineTo(x - width / 2 + dx, baseY + dy);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  groundShadow(ctx, x + dx * 0.55, baseY + dy * 0.6, width * 0.5 + dx * 0.6, 3 + dy * 0.7, alpha * 0.9);
-  groundShadow(ctx, x + 1, baseY, width * 0.85 + 3, 4 + width * 0.12, alpha * 1.4);
-}
-
 /** Black, pre-blurred copy of an image or canvas, padded by `pad` on every side. */
 export function makeSilhouette(src: CanvasImageSource, w: number, h: number, maxSide: number, blur: number): { canvas: HTMLCanvasElement; pad: number; scale: number } {
   const scale = Math.min(1, maxSide / Math.max(w, h));

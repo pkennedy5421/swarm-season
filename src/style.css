@@ -271,6 +271,16 @@ button.danger {
   pointer-events: none;
 }
 
+/* Buttons under the house stay within its width, so they never cover yard pieces beside it. */
+.hud-frame .play-bottom {
+  left: 25%;
+  right: 25%;
+}
+
+.hud-frame.touch-sides .live-tag {
+  display: none;
+}
+
 .gun-switcher {
   display: flex;
   flex-wrap: wrap;
@@ -322,17 +332,19 @@ button.danger {
 }
 
 .live-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
 }
 
 .live-chip {
   pointer-events: auto;
   border: 1px solid #cbb892;
   border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 11px;
+  min-width: 0;
+  padding: 5px 0;
+  white-space: nowrap;
+  font-size: 10px;
   font-weight: 700;
   background: #24301ccc;
   color: var(--cream);
@@ -361,21 +373,17 @@ button.danger {
 
 /* Short screens wrap extra buttons into a column toward the middle rather than up into the top bar. */
 .hud-frame.touch-sides .gun-switcher {
-  left: max(6px, env(safe-area-inset-left, 0px));
+  left: max(3px, env(safe-area-inset-left, 0px));
   align-items: flex-start;
   flex-wrap: wrap;
 }
 
 .hud-frame.touch-sides .helper-strip {
-  right: max(6px, env(safe-area-inset-right, 0px));
+  right: max(3px, env(safe-area-inset-right, 0px));
   align-items: flex-end;
   flex-wrap: wrap-reverse;
 }
 
-.hud-frame.touch-sides .play-bottom {
-  left: max(78px, calc(env(safe-area-inset-left, 0px) + 72px));
-  right: max(78px, calc(env(safe-area-inset-right, 0px) + 72px));
-}
 
 .pause-btn {
   pointer-events: auto;
@@ -420,4 +428,56 @@ button.danger {
   cursor: pointer;
   box-shadow: 0 1px 2px #0006;
   touch-action: manipulation;
+}
+
+/* Small phones: buttons are larger relative to the yard, so shrink them off the pieces and roof guns. */
+@media (max-width: 374px), (max-height: 740px) and (max-aspect-ratio: 6/5) {
+  .hud-frame .play-bottom {
+    left: 24%;
+    right: 24%;
+  }
+
+  .gun-btn,
+  .helper-btn {
+    min-height: 25px;
+    padding: 2px 3px;
+    font-size: 10px;
+  }
+
+  .live-chip {
+    padding: 3px 0;
+    font-size: 9px;
+  }
+}
+
+/* With room beside the yard, Live Yard chips leave the playfield altogether. */
+@media (min-aspect-ratio: 6/5) {
+  .hud-frame .play-bottom {
+    left: 0;
+    right: 0;
+  }
+
+  .play-bottom .gun-switcher {
+    margin: 0 25%;
+  }
+
+  .play-bottom .live-yard-hud {
+    position: absolute;
+    left: calc(100% + 14px);
+    bottom: 0;
+    width: 132px;
+  }
+
+  .play-bottom .live-tag {
+    display: block;
+  }
+
+  .play-bottom .live-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .play-bottom .live-chip {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
 }

@@ -1,4 +1,5 @@
-import { ZAP_POLE, buy, chainHit, newGame, startWave, tick } from "../src/game.ts";
+import { buy, chainHit, newGame, startWave, tick } from "../src/game.ts";
+import { ZAP_POLE_REACH as pole } from "../src/layout.ts";
 
 let failed = false;
 function check(label, ok, detail) {
@@ -118,14 +119,14 @@ function yard(bugs) {
   state.wave = 10;
   startWave(state);
   state.spawned = 9999;
-  const pinch = bug("pinch", ZAP_POLE.x + 40, ZAP_POLE.y - 60, { shielded: true, shieldTimer: 999, hp: 500, maxHp: 500 });
+  const pinch = bug("pinch", pole.x + 40, pole.y - 60, { shielded: true, shieldTimer: 999, hp: 500, maxHp: 500 });
   state.bugs = [pinch];
   let arcs = 0;
   for (let i = 0; i < 60 * 3; i++) {
     pinch.shielded = true;
     pinch.shieldTimer = 999;
-    pinch.x = ZAP_POLE.x + 40;
-    pinch.y = ZAP_POLE.y - 60;
+    pinch.x = pole.x + 40;
+    pinch.y = pole.y - 60;
     tick(state, 1 / 60, false);
     arcs = Math.max(arcs, state.zapFlashes.length);
   }

@@ -226,7 +226,8 @@ function buildLongNightPlan(nightWave: number, seed: number): Spawn[] {
     plan.push({ at: 1, kind: boss, x: 195 });
   }
 
-  const ironbacks = Math.min(LONG_NIGHT.ironbackCap, LONG_NIGHT.ironbacks + Math.floor(nightWave * LONG_NIGHT.ironbacksPerNight));
+  // Nights 1-3 can't hurt the house, so an unshot Ironback there would never end the night.
+  const ironbacks = nightWave <= 3 ? 0 : Math.min(LONG_NIGHT.ironbackCap, LONG_NIGHT.ironbacks + Math.floor(nightWave * LONG_NIGHT.ironbacksPerNight));
   for (let i = 0; i < ironbacks; i++) {
     plan.push({
       at: Number((3 + ((i + 0.5) / ironbacks) * (length - 4)).toFixed(2)),
@@ -250,7 +251,7 @@ function buildLongNightPlan(nightWave: number, seed: number): Spawn[] {
   return mergeSpawns(plan);
 }
 
-const LONG_NIGHT = { hp: 1.25, hpPerNight: 0.05, hpCap: 1.8, swarm: 6, swarmPerNight: 0.4, swarmCap: 30, ironbacks: 3, ironbacksPerNight: 0.6, ironbackCap: 20 };
+const LONG_NIGHT = { hp: 1.3, hpPerNight: 0.08, hpCap: 2.6, swarm: 6, swarmPerNight: 0.5, swarmCap: 30, ironbacks: 3, ironbacksPerNight: 0.8, ironbackCap: 24 };
 
 /** Plans are read every tick, so each Year Two wave and night is built once. */
 function cached<T extends unknown[]>(build: (...args: T) => Spawn[]): (...args: T) => Spawn[] {

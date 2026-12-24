@@ -199,7 +199,7 @@ if (!("report" in args)) {
   const failures = [];
   for (const [bandName, rows] of Object.entries(results)) {
     for (const row of rows) {
-      if (row.activeStalled || row.casualStalled) failures.push(`${bandName} wave ${row.wave}: a run never finished`);
+      if (row.activeStalled || row.casualStalled || row.idleStalled) failures.push(`${bandName} wave ${row.wave}: a run never finished`);
       if (row.active < 0.5) failures.push(`${bandName} wave ${row.wave}: active players only win ${pct(row.active)}`);
     }
   }

@@ -1,3 +1,4 @@
+import { DEFENSE_POWER } from "../src/data.ts";
 import { buy, chainHit, newGame, startWave, tick } from "../src/game.ts";
 import { ZAP_POLE_REACH as pole } from "../src/layout.ts";
 
@@ -59,7 +60,8 @@ function yard(bugs) {
   const ant = bug("nibbler", 200, 300);
   const state = yard([ant]);
   const hops = chainHit(state, ant, 10, 2, "turret", 200, 400);
-  check("plain chain still damages", ant.hp === 90 && hops.length === 1, { hp: ant.hp });
+  // Yard defenses (turrets) hit at DEFENSE_POWER of their listed damage.
+  check("plain chain still damages", Math.abs(ant.hp - (100 - 10 * DEFENSE_POWER)) < 1e-6 && hops.length === 1, { hp: ant.hp });
 }
 
 {
@@ -88,12 +90,13 @@ function yard(bugs) {
   const lantern = bug("lantern", 200, 300, { lanternStage: 1, wingHp: 120, hp: 600, maxHp: 600 });
   const state = yard([lantern]);
   chainHit(state, lantern, 10, 0, "turret", 200, 400);
-  check("Zap Pole hits Lantern wings at turret rate", lantern.hp === 600 && Math.abs(lantern.wingHp - 116) < 1e-6, {
+  const turretWing = 120 - 10 * DEFENSE_POWER * 0.4;
+  check("Zap Pole hits Lantern wings at turret rate", lantern.hp === 600 && Math.abs(lantern.wingHp - turretWing) < 1e-6, {
     hp: lantern.hp,
     wingHp: lantern.wingHp,
   });
   chainHit(state, lantern, 10, 0, "gun", 200, 400);
-  check("Zap Wand hits Lantern wings at gun rate", lantern.hp === 600 && Math.abs(lantern.wingHp - 106) < 1e-6, {
+  check("Zap Wand hits Lantern wings at gun rate", lantern.hp === 600 && Math.abs(lantern.wingHp - (turretWing - 10)) < 1e-6, {
     hp: lantern.hp,
     wingHp: lantern.wingHp,
   });
@@ -103,7 +106,7 @@ function yard(bugs) {
   const crystal = bug("crystal", 200, 300, { crystalHp: 40 });
   const state = yard([crystal]);
   chainHit(state, crystal, 10, 0, "turret", 200, 400);
-  check("crystal shell absorbs chain damage", crystal.hp === 100 && crystal.crystalHp === 30, {
+  check("crystal shell absorbs chain damage", crystal.hp === 100 && Math.abs(crystal.crystalHp - (40 - 10 * DEFENSE_POWER)) < 1e-6, {
     hp: crystal.hp,
     crystalHp: crystal.crystalHp,
   });

@@ -191,8 +191,8 @@ export const FINAL_SWARM = {
   gap: 2.5,
   /** Seconds the whole rush takes to arrive. */
   spread: 3,
-  base: 10,
-  perWave: 0.8,
+  base: 4,
+  perWave: 1.2,
   /** Late waves already carry a mid-wave swarm, so the closing rush stops growing here. */
   cap: 22,
   /** Year Two rushes start here and grow per wave into it. */
@@ -795,9 +795,10 @@ function withPressure(plan: Spawn[], waveNumber: number): Spawn[] {
     every = 7;
     fodder = ["nibbler", "dart", "pill", "flea"];
   } else if (waveNumber >= 5) {
-    packSize = 3;
-    every = 7;
-    fodder = ["nibbler", "dart", "flea"];
+    // Wave 6 is the fence check: a plank rebuild alone has to hold it.
+    packSize = 2;
+    every = 10;
+    fodder = ["nibbler", "dart"];
   }
 
   // Boss waves already carry dart lines; lighter pressure only.

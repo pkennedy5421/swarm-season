@@ -78,7 +78,7 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
-import { FENCE_ART, SIDE_CLEAR } from "./layout";
+import { FENCE_ART, FENCE_INSET, SIDE_CLEAR } from "./layout";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
@@ -137,6 +137,7 @@ document.documentElement.style.setProperty("--side-clear", String(SIDE_CLEAR));
 document.documentElement.style.setProperty("--fence-bottom", String(FENCE_Y + FENCE_ART.below));
 resize();
 window.addEventListener("resize", resize);
+new ResizeObserver(() => resize()).observe(canvas);
 canvas.addEventListener("pointerdown", onPointerDown);
 canvas.addEventListener("pointermove", onPointerMove);
 canvas.addEventListener("pointerup", onPointerUp);
@@ -255,8 +256,8 @@ function onPointerDown(event: PointerEvent): void {
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
     setTouchPlay(false);
-    state.aimX = point.x;
-    state.aimY = point.y;
+    state.aimX = clamp(point.x, 16, W - 16);
+    state.aimY = clamp(point.y, 16, H - 80);
     return;
   }
   setTouchPlay(true);
@@ -272,8 +273,8 @@ function onPointerMove(event: PointerEvent): void {
   if (event.pointerType === "mouse") {
     if (touchPlay && event.movementX === 0 && event.movementY === 0) return;
     setTouchPlay(false);
-    state.aimX = point.x;
-    state.aimY = point.y;
+    state.aimX = clamp(point.x, 16, W - 16);
+    state.aimY = clamp(point.y, 16, H - 80);
     return;
   }
   if (!dragging || event.pointerId !== pointerId) return;
@@ -398,23 +399,39 @@ function beginResume(): void {
   renderUi();
 }
 
+/** Phone keeps the 390-wide yard. Wide desktop canvases add lawn on both sides. */
+function yardView(): { viewW: number; margin: number } {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.height < 2) return { viewW: W, margin: 0 };
+  const aspect = rect.width / rect.height;
+  if (Math.abs(aspect - W / H) < 0.03) return { viewW: W, margin: 0 };
+  const viewW = aspect * H;
+  return { viewW, margin: (viewW - W) / 2 };
+}
+
 function toWorld(event: PointerEvent): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
+  const { viewW, margin } = yardView();
   return {
-    x: ((event.clientX - rect.left) / rect.width) * W,
+    x: ((event.clientX - rect.left) / rect.width) * viewW - margin,
     y: ((event.clientY - rect.top) / rect.height) * H,
   };
 }
 
 function resize(): void {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { viewW } = yardView();
+  canvas.width = Math.max(1, Math.round(viewW * dpr));
+  canvas.height = Math.max(1, Math.round(H * dpr));
+  ctx.setTransform(canvas.width / viewW, 0, 0, canvas.height / H, 0, 0);
 }
 
 function draw(): void {
-  ctx.clearRect(0, 0, W, H);
+  const { viewW, margin } = yardView();
+  ctx.clearRect(0, 0, viewW, H);
+  if (margin > 0.5) drawSideYards(viewW, margin);
+  ctx.save();
+  ctx.translate(margin, 0);
   drawYard();
   drawHouse();
   for (const bridge of state.bridges) if (bridge.hp > 0) drawBridge(bridge.x, bridge.hp);
@@ -425,6 +442,7 @@ function draw(): void {
   if (state.searchlightsOwned) drawSearchlights(ctx, state);
   // Walls go down before the helpers so a tall fence never hides one.
   drawFences();
+  if (margin > 0.5) drawFenceWings(margin);
   for (const piece of yardPieces(ctx, state, bar)) piece.draw();
   drawRoofMounts(ctx, state);
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
@@ -462,22 +480,26 @@ function draw(): void {
 
   if (paused && state.phase === "play") {
     ctx.fillStyle = "#1a221488";
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-margin, 0, viewW, H);
     ctx.fillStyle = "#f6f0e4";
     ctx.font = "600 28px Georgia, 'Times New Roman', serif";
-    ctx.fillText("Paused", 148, 380);
-    ctx.font = "600 14px Georgia, 'Times New Roman', serif";
     ctx.textAlign = "center";
+    ctx.fillText("Paused", W / 2, 380);
+    ctx.font = "600 14px Georgia, 'Times New Roman', serif";
     ctx.fillText(touchUi() ? "Tap ▶ to resume" : "Press Space to resume", W / 2, 408);
     ctx.textAlign = "start";
   }
   if (countdown > 0) {
     ctx.fillStyle = "#1a221488";
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-margin, 0, viewW, H);
     ctx.fillStyle = "#f6f0e4";
     ctx.font = "700 42px Georgia, 'Times New Roman', serif";
-    ctx.fillText(String(Math.ceil(countdown)), 180, 390);
+    ctx.textAlign = "center";
+    ctx.fillText(String(Math.ceil(countdown)), W / 2, 390);
+    ctx.textAlign = "start";
   }
+  ctx.restore();
+  if (margin > 0.5) drawWideBanner(viewW);
 }
 
 function chapterLabel(): string {
@@ -488,6 +510,60 @@ function chapterLabel(): string {
 function artWave(): number {
   const wave = state.mode === "longNight" ? state.longNightWave : state.wave;
   return chapterWave(wave, state.mode);
+}
+
+function drawSideYards(viewW: number, _margin: number): void {
+  const tex = yardTextureForWave(artWave());
+  // Repeat the lawn so the side strips keep the same blade scale as the field.
+  for (let x = 0; x < viewW; x += W) ctx.drawImage(tex, x, 0, W, H);
+}
+
+function drawWideBanner(viewW: number): void {
+  const wood = getPaintKit().wood;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.drawImage(wood, 0, 0, viewW, 34);
+  ctx.restore();
+  ctx.fillStyle = "#5a403088";
+  ctx.fillRect(0, 0, viewW, 34);
+  ctx.fillStyle = "#8a7350";
+  ctx.fillRect(0, 30, viewW, 8);
+  ctx.fillStyle = "#f4efe2";
+  ctx.font = "600 12px Georgia, 'Times New Roman', serif";
+  ctx.fillText(chapterLabel(), 12, 20);
+}
+
+/** Continues each owned fence across the desktop side lawns so the wall spans the wider yard. */
+function drawFenceWings(margin: number): void {
+  const rows: [FenceRowId, number][] = [["fence3", FENCE3_Y], ["fence2", FENCE2_Y], ["fence", FENCE_Y]];
+  rows.forEach(([row, y], index) => {
+    if (!state[`${row}Owned`]) return;
+    const hp = state[`${row}Hp`];
+    const max = state[`${row}Max`];
+    const stages = fenceStages(hp, max, state.fenceWear[row]);
+    const extras = row === "fence" ? { spikes: state.spikesOwned, tallNet: state.tallNetOwned, deepFoot: state.deepFootOwned } : null;
+    const depth = rows.length - 1 - index;
+    // Reach into the field so the copied end posts cover the playfield posts.
+    const join = FENCE_INSET + 12;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-margin, y - FENCE_ART.above - 8, margin + join, FENCE_ART.above + FENCE_ART.below + 16);
+    ctx.rect(W - join, y - FENCE_ART.above - 8, margin + join, FENCE_ART.above + FENCE_ART.below + 16);
+    ctx.clip();
+    // Step by the post-to-post span so each wing meets the field fence and keeps going.
+    const step = W - FENCE_INSET * 2;
+    for (let shift = step; shift < margin + W; shift += step) {
+      ctx.save();
+      ctx.translate(-shift, 0);
+      drawFenceRow(ctx, state.fenceMaterial, y, stages, depth, extras);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(shift, 0);
+      drawFenceRow(ctx, state.fenceMaterial, y, stages, depth, extras);
+      ctx.restore();
+    }
+    ctx.restore();
+  });
 }
 
 function drawYard(): void {
@@ -997,7 +1073,7 @@ function shedHtml(): string {
   ]
     .filter(Boolean)
     .join("");
-  return `<div class="panel">
+  return `<div class="panel shed">
     <h1>Dot's Shed</h1>
     <p>${state.credits} Credits · House tier ${state.houseTier} · ${state.fenceMaterial} fence</p>
     <p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>

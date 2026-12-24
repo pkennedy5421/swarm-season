@@ -123,7 +123,7 @@ export function threatScale(state: { mode: PlayMode; wave: number; longNightWave
 }
 
 /** Year Two starts a little under wave 50's skins, since its remixed waves are denser, and climbs past them. */
-export const YEAR_TWO = { hp: 2.9, hpPerWave: 0.025, lanceDepth: 9 };
+export const YEAR_TWO = { hp: 3, hpPerWave: 0.03, lanceDepth: 9 };
 /** Waves 5 and up get tougher skins before the late ramp joins in. */
 export const EARLY = { hpPerWave: 0.07, hpCap: 0.5, speedPerWave: 0.012, speedCap: 0.12, chewPerWave: 0.06, chewCap: 0.6 };
 

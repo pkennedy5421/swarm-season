@@ -622,6 +622,8 @@ export const LATE = {
   ironbackHpPerWave: 0.05,
   ironbackHpCap: 0.8,
   ironbackCap: 22,
+  /** At most one Ironback per this many seconds of wave. */
+  ironbackSpacing: 1.2,
   /** The Thunder Lance unlocks at wave 41; waves past it need thicker skins to stay a fight. */
   lanceAfter: 41,
   lanceHpPerWave: 0.22,
@@ -754,7 +756,8 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
   const bossShare = waveNumber % 10 === 0 && waveNumber % MAX_WAVE !== 0 ? LATE.bossIronbacks : 1;
   const lanceWaves = waveNumber > MAX_WAVE ? 0 : Math.max(0, waveNumber - LATE.lanceAfter);
   const cap = LATE.ironbackCap + lanceWaves * LATE.lanceIronbacksPerWave;
-  const count = Math.round(Math.min(cap, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare * ease);
+  // Short waves (Year Two's remix of wave 1) would pack every Ironback into a few seconds.
+  const count = Math.round(Math.min(cap, lastAt / LATE.ironbackSpacing, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare * ease);
   const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({
     at: Number((3 + (Math.floor(i / 2) / Math.ceil(count / 2)) * lastAt * 0.85 + (i % 2) * 0.6).toFixed(2)),
     kind: armored[i % armored.length],

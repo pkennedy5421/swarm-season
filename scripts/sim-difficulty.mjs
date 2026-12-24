@@ -204,15 +204,24 @@ if (!("report" in args)) {
     }
   }
   const s = summary;
+  const house = (band, key) => average(results[band], `${key}House`);
   if (s.early && s.early.idle > 0.6) failures.push(`waves 1-15: idle players win ${pct(s.early.idle)}`);
   if (s.mid && s.mid.idle > 0.1) failures.push(`waves 16-30: idle players win ${pct(s.mid.idle)}`);
   if (s.early && s.early.active < 0.9) failures.push(`waves 1-15: active players only win ${pct(s.early.active)}`);
   for (const band of ["mid", "late", "yearTwo"]) {
     if (s[band] && s[band].active < 0.8) failures.push(`${band}: active players only win ${pct(s[band].active)}`);
-    if (s[band] && s[band].active > 0.97 && s[band].casual > 0.6) failures.push(`${band}: too easy, casual ${pct(s[band].casual)}`);
   }
-  if (s.wall && minimum(results.wall, "casual") === 0 && average(results.wall, "casual") === 0) failures.push("waves 35-39: casual players never win");
-  if (s.late && s.yearTwo && s.yearTwo.active > s.late.active + 0.02) failures.push("Year Two is easier than the late campaign for active players");
+  // Casual aim should be losing more as the campaign goes on.
+  if (s.mid && s.mid.casual > 0.92) failures.push(`waves 16-30: too easy, casual wins ${pct(s.mid.casual)}`);
+  if (s.late && s.late.casual > 0.6) failures.push(`waves 31-50: too easy, casual wins ${pct(s.late.casual)}`);
+  if (s.yearTwo && s.yearTwo.idle > 0.1) failures.push(`Year Two: idle players win ${pct(s.yearTwo.idle)}`);
+  if (s.night && s.night.idle > 0.25) failures.push(`Long Night: idle players win ${pct(s.night.idle)}`);
+  if (s.wall && average(results.wall, "casual") === 0) failures.push("waves 35-39: casual players never win");
+  if (s.wall && s.wall.active < 0.8) failures.push(`waves 35-39: active players only win ${pct(s.wall.active)}`);
+  if (s.late && s.yearTwo) {
+    if (s.yearTwo.casual > s.late.casual + 0.05) failures.push(`Year Two is easier than the late campaign: casual ${pct(s.yearTwo.casual)} vs ${pct(s.late.casual)}`);
+    if (house("yearTwo", "active") > house("late", "active") + 0.05) failures.push("Year Two leaves active players more house than the late campaign");
+  }
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exit(1);

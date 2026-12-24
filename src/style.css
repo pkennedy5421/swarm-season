@@ -553,8 +553,9 @@ button.danger {
   }
 }
 
-/* Wide desktop: the yard and Dot's Shed use the screen instead of a phone column. */
-@media (min-width: 1100px) and (min-height: 700px) and (min-aspect-ratio: 6/5) {
+/* Wide desktop: the yard and Dot's Shed use the screen instead of a phone column.
+   960x540 covers a laptop window after browser chrome. Landscape phones stay shorter than 540. */
+@media (min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5) {
   #app {
     --yard-h: 100svh;
     --yard-w: min(calc(100vw - 320px), calc(var(--yard-h) * 1180 / 780));

@@ -103,6 +103,9 @@ const GUN_SHORT: Record<GunId, string> = {
   lance: "Lance",
 };
 
+const HUD_PREF_KEY = "swarm-season-hud";
+const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle]";
+
 type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab";
 
 const load = loadSave();
@@ -126,6 +129,8 @@ let touchPlay = window.matchMedia("(hover: none) and (pointer: coarse)").matches
 let toast = "";
 let toastLife = 0;
 let hudSig = "";
+// The wave HUD starts collapsed so the boxes don't hide bugs.
+let hudOpen = loadHudOpen();
 
 // The stylesheet sizes the phone button stacks from these.
 document.documentElement.style.setProperty("--side-clear", String(SIDE_CLEAR));
@@ -159,7 +164,7 @@ hud.addEventListener("pointerdown", (event) => {
 });
 hud.addEventListener("click", (event) => {
   const target = event.target as HTMLElement | null;
-  if (!target?.closest("[data-helper], [data-gun], [data-live], [data-pause]")) return;
+  if (!target?.closest(HUD_BUTTONS)) return;
   event.preventDefault();
   event.stopPropagation();
   // detail 0 is keyboard activation; pointer presses were handled on pointerdown.
@@ -325,11 +330,15 @@ function togglePause(): void {
 }
 
 function onHudPress(target: HTMLElement | null): boolean {
-  const button = target?.closest<HTMLElement>("[data-helper], [data-gun], [data-live], [data-pause]");
+  const button = target?.closest<HTMLElement>(HUD_BUTTONS);
   if (!button) return false;
   if (notice) return true;
   if (button.hasAttribute("data-pause")) {
     togglePause();
+    return true;
+  }
+  if (button.hasAttribute("data-hud-toggle")) {
+    toggleHud();
     return true;
   }
   const helper = button.getAttribute("data-helper");
@@ -344,6 +353,24 @@ function onHudPress(target: HTMLElement | null): boolean {
   }
   onLiveAction(button.getAttribute("data-live") || "");
   return true;
+}
+
+function loadHudOpen(): boolean {
+  try {
+    return localStorage.getItem(HUD_PREF_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+
+function toggleHud(): void {
+  hudOpen = !hudOpen;
+  try {
+    localStorage.setItem(HUD_PREF_KEY, hudOpen ? "open" : "closed");
+  } catch {
+    // Storage unavailable: the choice lasts until the page closes.
+  }
+  updateHud();
 }
 
 function ownedGunDetail(id: GunId, key: number): string {
@@ -657,17 +684,24 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
       </div>`
     : "";
   hud.innerHTML = `<div class="hud-frame">
-    <div class="topbar">
-      <div class="pill" data-hud="wave"></div>
-      <div class="pill" data-hud="credits"></div>
-      <div class="pill" data-hud="house"></div>
+    <div class="hud-strip">
+      <button type="button" class="hud-toggle" data-hud-toggle aria-controls="hud-boxes">
+        <span data-hud="summary"></span><span class="hud-chevron" data-hud="chevron" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="pause-btn" data-pause aria-label="Pause"></button>
     </div>
-    <div class="bounty"><span data-hud="bounty"></span></div>
-    <div class="topbar topbar-secondary">
-      <div class="pill" data-hud="pending"></div>
-      <div class="pill" data-hud="gun"></div>
-      ${touch ? "" : `<div class="pill" data-hud="helpers"></div>`}
-      ${touch ? `<button type="button" class="pause-btn" data-pause aria-label="Pause"></button>` : ""}
+    <div id="hud-boxes">
+      <div class="topbar">
+        <div class="pill" data-hud="wave"></div>
+        <div class="pill" data-hud="credits"></div>
+        <div class="pill" data-hud="house"></div>
+      </div>
+      <div class="bounty"><span data-hud="bounty"></span></div>
+      <div class="topbar topbar-secondary">
+        <div class="pill" data-hud="pending"></div>
+        <div class="pill" data-hud="gun"></div>
+        ${touch ? "" : `<div class="pill" data-hud="helpers"></div>`}
+      </div>
     </div>
     ${gunStrip}
     ${helperHud}
@@ -686,11 +720,17 @@ function updateHud(): void {
     .map((id) => `${ELEMENTS[id].name} ${state.pending[id]}`)
     .join(" · ");
   const field = (name: string) => hud.querySelector(`[data-hud="${name}"]`);
+  const bugs = livingBugs(state);
+  setText(field("summary"), `House ${Math.floor(state.houseHp)} · ${bugs} ${bugs === 1 ? "bug" : "bugs"}`);
+  setText(field("chevron"), hudOpen ? "▴" : "▾");
+  hud.querySelector("[data-hud-toggle]")?.setAttribute("aria-expanded", String(hudOpen));
+  const boxes = hud.querySelector<HTMLElement>("#hud-boxes");
+  if (boxes) boxes.hidden = !hudOpen;
   setText(field("wave"), `${modeLabel(state.mode)} ${waveCapLabel(state)}`);
   setText(field("credits"), `${state.credits} Credits`);
   setText(field("house"), `House ${Math.floor(state.houseHp)}`);
   setText(field("pending"), pending || "No drops yet");
-  setText(field("gun"), `${GUNS[state.gunId].name} · ${livingBugs(state)} bugs`);
+  setText(field("gun"), `${GUNS[state.gunId].name} · ${bugs} bugs`);
   setText(field("helpers"), `B ${state.bugBombs} · P ${state.patchKits} · O ${state.picnicDecoys}`);
   const bounty = field("bounty") as HTMLElement | null;
   const width = `${(state.bounty / 50) * 100}%`;
@@ -717,7 +757,8 @@ function updateHud(): void {
   }
   const pause = hud.querySelector<HTMLElement>("[data-pause]");
   if (pause) {
-    setText(pause, paused ? "▶" : "II");
+    // U+FE0E keeps iOS from drawing the triangle as a colour emoji.
+    setText(pause, paused ? "▶\uFE0E" : "II");
     pause.setAttribute("aria-label", paused ? "Resume" : "Pause");
     pause.classList.toggle("on", paused);
   }

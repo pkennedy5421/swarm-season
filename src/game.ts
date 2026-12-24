@@ -317,9 +317,6 @@ export const ZAP_POLE_DAMAGE = 4;
 export const ZAP_POLE_JUMPS = 2;
 /** Seconds a Zap Pole lightning arc stays on screen. */
 export const ZAP_FLASH_LIFE = 0.5;
-/** Seconds between a Nail Post's shots. Every extra post slows them all, so eight fire about 2.6x as often as one. */
-export const NAIL_RELOAD = 0.5;
-export const NAIL_RELOAD_PER_POST = 0.15;
 export const SPRINKLER_RANGE = 70;
 export function sprinklerRange(): number {
   return SPRINKLER_RANGE;
@@ -1620,7 +1617,7 @@ function fireTurrets(state: GameState, dt: number): void {
     if (state.nailCds[i] > 0) return;
     const target = nearestBug(state, post.x, post.y, true, true);
     if (!target) return;
-    state.nailCds[i] = NAIL_RELOAD + NAIL_RELOAD_PER_POST * (state.nailHps.length - 1);
+    state.nailCds[i] = 0.5;
     const dx = target.x - post.x;
     const dy = target.y - post.y;
     const len = Math.hypot(dx, dy) || 1;

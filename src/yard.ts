@@ -39,13 +39,28 @@ export function pieceScale(): number {
   return wide ? DESKTOP_PIECE_SCALE : 1;
 }
 
-/** Lane width relative to the phone yard. Defense reaches grow with it so coverage stays similar. */
+/** Lane width relative to the phone yard. Sideways distances use this so coverage stays similar. */
 export function laneScale(): number {
   return laneW / W;
 }
 
-export function laneReach(phoneUnits: number): number {
-  return phoneUnits * laneScale();
+/**
+ * Distance with only the sideways gap divided by the lane ratio.
+ * A phone range then covers the same share of the yard across, and the same height.
+ */
+export function laneDist(ax: number, ay: number, bx: number, by: number): number {
+  return Math.hypot((ax - bx) / laneScale(), ay - by);
+}
+
+/** Sideways gap measured in phone units. */
+export function laneDx(ax: number, bx: number): number {
+  return Math.abs(ax - bx) / laneScale();
+}
+
+/** Map a current-lane x back to the phone yard (0..390). Saves always store phone units. */
+export function unmapLaneX(x: number): number {
+  if (laneW <= 0) return x;
+  return ((x - laneLeft) / laneW) * W;
 }
 
 /** Map a phone-yard x (0..390) into the current lane. */

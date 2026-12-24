@@ -5,7 +5,7 @@
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
 import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, zapPoleRange, type GameState } from "./game";
 import { PIECE_ART, defenseSpots, roofGun2At, roofGunAt, zapPoleReachAt, type PieceId } from "./layout";
-import { pieceScale } from "./yard";
+import { laneScale, pieceScale } from "./yard";
 import { houseArtRect } from "./sprites";
 
 type G = CanvasRenderingContext2D;
@@ -740,7 +740,8 @@ export function drawYardDecals(ctx: G, state: GameState): void {
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    // Sideways reach follows the wider lane; height stays the phone range.
+    ctx.ellipse(x, y, r * laneScale(), r, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   };

@@ -27,6 +27,7 @@ import {
   leaveLongNight,
   liveYardActive,
   remapYard,
+  saveInPhoneLane,
   livingBugs,
   longNightUnlocked,
   newGame,
@@ -237,7 +238,7 @@ function persist(): void {
   if (!(state.phase === "catch" && state.pendingCatch > 0)) {
     touchActivity(state);
   }
-  const result = writeSave(state);
+  const result = writeSave(saveInPhoneLane(state));
   if (result === "failed" && lastWrite !== "failed") {
     toast = "Save failed";
     toastLife = 2.5;
@@ -301,8 +302,12 @@ function touchUi(): boolean {
   return touchPlay;
 }
 
+/** Same breakpoint as the wide-desktop block in style.css. */
+const WIDE_HUD_QUERY = "(min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5)";
+const wideHudMedia = window.matchMedia(WIDE_HUD_QUERY);
+
 function wideHud(): boolean {
-  return window.matchMedia("(min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5)").matches;
+  return wideHudMedia.matches;
 }
 
 // Follow the last input used, so a touchscreen laptop or an iPad trackpad can switch back to the mouse.
@@ -442,7 +447,6 @@ function resize(): void {
   canvas.width = Math.max(1, Math.round(viewW * dpr));
   canvas.height = Math.max(1, Math.round(H * dpr));
   ctx.setTransform(canvas.width / viewW, 0, 0, canvas.height / H, 0, 0);
-  hudSig = "";
 }
 
 function draw(): void {
@@ -573,16 +577,21 @@ function drawYard(): void {
   }
 }
 
-/** Far-edge trees on the phone yard, stretched across the wider desktop lane. */
+/** Far-edge trees on the wide lane, tiled at phone size so later waves are not stretched. */
 function drawWideYardExtras(): void {
   const wave = artWave();
   if (wave > 20) {
-    ctx.save();
-    ctx.translate(laneLeftX(), 0);
-    ctx.scale(laneRightX() - laneLeftX(), 1);
-    ctx.scale(1 / W, 1);
-    drawPaintedYardExtras(ctx, wave);
-    ctx.restore();
+    const left = laneLeftX();
+    const right = laneRightX();
+    for (let x = left; x < right - 1; x += W) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, 0, Math.min(W, right - x), 130);
+      ctx.clip();
+      ctx.translate(x, 0);
+      drawPaintedYardExtras(ctx, wave);
+      ctx.restore();
+    }
     return;
   }
   const left = laneLeftX() + 16;

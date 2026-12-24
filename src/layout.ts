@@ -106,14 +106,23 @@ function spotsFor(frontFence: number): Spots {
 
 const SPOTS = [spotsFor(FENCE_Y), spotsFor(FENCE2_Y), spotsFor(FENCE3_Y)];
 
+let spotCache: { key: string; spots: Spots } | null = null;
+
 export function defenseSpots(fences: { fence2Owned: boolean; fence3Owned: boolean }): Spots {
-  const spots = SPOTS[fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0];
-  if (laneLeftX() === 0 && laneWidth() === W) return spots;
-  const mapped = { ...spots };
-  for (const id of Object.keys(mapped) as (keyof Spots)[]) {
-    mapped[id] = { x: mapLaneX(spots[id].x), y: spots[id].y };
+  const row = fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0;
+  const key = `${row}|${laneLeftX()}|${laneWidth()}`;
+  if (spotCache?.key === key) return spotCache.spots;
+  const spots = SPOTS[row];
+  let next = spots;
+  if (!(laneLeftX() === 0 && laneWidth() === W)) {
+    const mapped = { ...spots };
+    for (const id of Object.keys(mapped) as (keyof Spots)[]) {
+      mapped[id] = { x: mapLaneX(spots[id].x), y: spots[id].y };
+    }
+    next = mapped;
   }
-  return mapped;
+  spotCache = { key, spots: next };
+  return next;
 }
 
 /** Roof mounts follow the house, which stays centered on the current lane. */

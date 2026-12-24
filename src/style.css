@@ -97,6 +97,12 @@ html, body {
   top: max(78px, calc(env(safe-area-inset-top, 0px) + 54px));
 }
 
+/* Five drop types don't fit on one line. */
+.topbar .pill[data-hud="pending"] {
+  min-width: 0;
+  white-space: normal;
+}
+
 .bounty {
   position: absolute;
   top: max(68px, calc(env(safe-area-inset-top, 0px) + 44px));
@@ -364,11 +370,54 @@ button.danger {
   flex-direction: column;
 }
 
+/* Always on screen during a wave, over the yard's title banner: the HUD toggle and pause. */
+.hud-strip {
+  position: absolute;
+  top: max(2px, calc(env(safe-area-inset-top, 0px) + 2px));
+  right: max(4px, env(safe-area-inset-right, 0px));
+  display: flex;
+  gap: 4px;
+}
+
+.hud-toggle,
+.pause-btn {
+  position: relative;
+}
+
+/* Taller tap target than the strip looks. */
+.hud-toggle::after,
+.pause-btn::after {
+  content: "";
+  position: absolute;
+  inset: -3px -2px -12px;
+}
+
+.hud-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #cbb892;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1;
+  background: #24301ccc;
+  color: var(--cream);
+  text-shadow: 0 1px 2px #0008;
+  box-shadow: 0 1px 2px #0006;
+  touch-action: manipulation;
+}
+
+.hud-chevron {
+  font-size: 14px;
+}
+
 .pause-btn {
   pointer-events: auto;
   flex: 0 0 auto;
-  margin-left: auto;
-  width: 28px;
+  width: 34px;
   height: 28px;
   padding: 0;
   border: 1px solid #cbb892;
@@ -422,6 +471,19 @@ button.danger {
     padding-inline: 8px;
   }
 
+  /* Start the boxes under the strip when a notch pushes it down. */
+  .topbar {
+    top: max(36px, calc(env(safe-area-inset-top, 0px) + 36px));
+  }
+
+  .bounty {
+    top: max(68px, calc(env(safe-area-inset-top, 0px) + 68px));
+  }
+
+  .topbar.topbar-secondary {
+    top: max(78px, calc(env(safe-area-inset-top, 0px) + 78px));
+  }
+
   /* Full-size buttons fit where the yard's clear sides are wide enough. Otherwise the stack stays below the fences. */
   .gun-switcher {
     --gutter: calc((100vw - var(--yard-h) / 2) / 2 + var(--yard-h) * var(--side-clear) / 780);
@@ -442,6 +504,16 @@ button.danger {
   #app {
     --col-w: 56px;
     --beside-yard: calc(50vw + min(50vw, 25svh) + 12px);
+  }
+
+  .hud-strip {
+    position: fixed;
+    left: var(--beside-yard);
+    right: max(4px, env(safe-area-inset-right, 0px));
+    top: max(4px, env(safe-area-inset-top, 0px));
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
 
   .gun-switcher {

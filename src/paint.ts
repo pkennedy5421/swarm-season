@@ -5,6 +5,7 @@
 import { BUGS, H, W, type BugKind } from "./data";
 import { bugHeading, groundShadow } from "./depth";
 import { drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
+import { laneCenterX, pieceScale } from "./yard";
 
 export interface PaintKit {
   grass: HTMLCanvasElement;
@@ -328,7 +329,7 @@ function drawIronShell(
   bug: { kind: BugKind; x: number; y: number; hp: number; maxHp: number },
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
-  const r = BUGS[bug.kind].radius;
+  const r = BUGS[bug.kind].radius * pieceScale();
   ctx.save();
   ctx.fillStyle = "#8c98a6d9";
   ctx.strokeStyle = "#1c232c";
@@ -403,7 +404,7 @@ function drawBugBody(
   if (bug.kind === "rumble" && bug.dug) return;
   if (bug.faded) ctx.globalAlpha = 0.25;
 
-  const r = def.radius * (bug.kind === "gnat" ? Math.max(0.45, bug.hp / Math.max(bug.maxHp, 1)) : 1);
+  const r = def.radius * pieceScale() * (bug.kind === "gnat" ? Math.max(0.45, bug.hp / Math.max(bug.maxHp, 1)) : 1);
   const family = familyOf(bug.kind);
 
   if (bug.kind === "egg") {
@@ -654,6 +655,10 @@ export function drawPaintedHouse(
 ): void {
   if (spritesReady() && drawSpriteHouse(ctx, tier, houseHp, houseMax, barFn)) return;
 
+  // Fallback art is authored around x=195. Shift it onto the current lane center.
+  ctx.save();
+  ctx.translate(laneCenterX() - 195, 0);
+
   const top = tier >= 8 ? 610 : tier >= 7 ? 618 : tier >= 6 ? 628 : tier >= 5 ? 638 : tier >= 4 ? 648 : tier >= 3 ? 658 : tier >= 2 ? 668 : 682;
   const bodyH = tier >= 8 ? 158 : tier >= 7 ? 150 : tier >= 6 ? 140 : tier >= 5 ? 130 : tier >= 4 ? 120 : tier >= 3 ? 110 : tier >= 2 ? 100 : 86;
   const wood = getPaintKit().wood;
@@ -780,6 +785,7 @@ export function drawPaintedHouse(
   ctx.fill();
 
   barFn(110, top - 12, 170, houseHp / houseMax, "#d4654a");
+  ctx.restore();
 }
 
 export function drawPaintedYardExtras(ctx: CanvasRenderingContext2D, wave: number): void {

@@ -558,8 +558,13 @@ button.danger {
 @media (min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5) {
   #app {
     --yard-h: 100svh;
-    --yard-w: min(calc(100vw - 320px), calc(var(--yard-h) * 1180 / 780));
-    --beside-yard: calc(50vw + var(--yard-w) / 2 + 12px);
+    /* Side margins hold the larger gun, helper and Live Yard controls. */
+    --col-w: 64px;
+    --live-w: 156px;
+    --side-pad: 176px;
+    --yard-w: min(calc(100vw - var(--side-pad) * 2), calc(var(--yard-h) * 1180 / 780));
+    --yard-left: calc((100vw - var(--yard-w)) / 2);
+    --beside-yard: calc(var(--yard-left) + var(--yard-w) + 10px);
   }
 
   #yard,
@@ -569,7 +574,55 @@ button.danger {
   }
 
   .hud-frame .topbar {
-    font-size: 15px;
+    font-size: 17px;
+  }
+
+  .hud-frame .pill {
+    padding: 6px 12px;
+  }
+
+  .gun-btn,
+  .helper-btn {
+    font-size: 12px;
+  }
+
+  .gun-switcher {
+    --gun-h: min(37px, (100svh - 4px - (var(--guns) - 1) * 2px) / var(--guns));
+    left: max(6px, calc(var(--yard-left) - var(--col-w) - 10px));
+    right: auto;
+  }
+
+  .helper-strip {
+    left: min(calc(100vw - var(--col-w) - 6px), var(--beside-yard));
+    right: auto;
+  }
+
+  .helper-btn {
+    height: 37px;
+  }
+
+  .live-yard-hud {
+    left: min(calc(100vw - var(--live-w) - 6px), var(--beside-yard));
+    width: var(--live-w);
+  }
+
+  .live-chip {
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .hud-toggle,
+  .pause-btn {
+    height: 32px;
+    font-size: 14px;
+  }
+
+  .pause-btn {
+    width: 39px;
+  }
+
+  .hud-chevron {
+    font-size: 16px;
   }
 
   .panel {

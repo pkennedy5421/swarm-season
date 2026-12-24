@@ -26,6 +26,8 @@ import {
   enterYearTwo,
   leaveLongNight,
   liveYardActive,
+  remapYard,
+  saveInPhoneLane,
   livingBugs,
   longNightUnlocked,
   newGame,
@@ -78,7 +80,8 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
-import { FENCE_ART, FENCE_INSET, SIDE_CLEAR } from "./layout";
+import { FENCE_ART, SIDE_CLEAR } from "./layout";
+import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
@@ -235,7 +238,7 @@ function persist(): void {
   if (!(state.phase === "catch" && state.pendingCatch > 0)) {
     touchActivity(state);
   }
-  const result = writeSave(state);
+  const result = writeSave(saveInPhoneLane(state));
   if (result === "failed" && lastWrite !== "failed") {
     toast = "Save failed";
     toastLife = 2.5;
@@ -256,7 +259,7 @@ function onPointerDown(event: PointerEvent): void {
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
     setTouchPlay(false);
-    state.aimX = clamp(point.x, 16, W - 16);
+    state.aimX = clamp(point.x, laneLeftX() + 16, laneRightX() - 16);
     state.aimY = clamp(point.y, 16, H - 80);
     return;
   }
@@ -273,12 +276,12 @@ function onPointerMove(event: PointerEvent): void {
   if (event.pointerType === "mouse") {
     if (touchPlay && event.movementX === 0 && event.movementY === 0) return;
     setTouchPlay(false);
-    state.aimX = clamp(point.x, 16, W - 16);
+    state.aimX = clamp(point.x, laneLeftX() + 16, laneRightX() - 16);
     state.aimY = clamp(point.y, 16, H - 80);
     return;
   }
   if (!dragging || event.pointerId !== pointerId) return;
-  state.aimX = clamp(state.aimX + (point.x - lastPointer.x) * 1.4, 16, W - 16);
+  state.aimX = clamp(state.aimX + (point.x - lastPointer.x) * 1.4, laneLeftX() + 16, laneRightX() - 16);
   state.aimY = clamp(state.aimY + (point.y - lastPointer.y) * 1.4, 16, H - 80);
   lastPointer = point;
 }
@@ -297,6 +300,14 @@ function gunShouldFire(): boolean {
 
 function touchUi(): boolean {
   return touchPlay;
+}
+
+/** Same breakpoint as the wide-desktop block in style.css. */
+const WIDE_HUD_QUERY = "(min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5)";
+const wideHudMedia = window.matchMedia(WIDE_HUD_QUERY);
+
+function wideHud(): boolean {
+  return wideHudMedia.matches;
 }
 
 // Follow the last input used, so a touchscreen laptop or an iPad trackpad can switch back to the mouse.
@@ -399,21 +410,33 @@ function beginResume(): void {
   renderUi();
 }
 
-/** Phone keeps the 390-wide yard. Wide desktop canvases add lawn on both sides. */
+/** Phone keeps the 390-wide yard. A wide desktop canvas adds woods on both sides and a broader lane. */
 function yardView(): { viewW: number; margin: number } {
   const rect = canvas.getBoundingClientRect();
-  if (rect.height < 2) return { viewW: W, margin: 0 };
+  if (rect.height < 2) {
+    syncYard(W, false);
+    return { viewW: W, margin: 0 };
+  }
   const aspect = rect.width / rect.height;
-  if (Math.abs(aspect - W / H) < 0.03) return { viewW: W, margin: 0 };
+  if (Math.abs(aspect - W / H) < 0.03) {
+    syncYard(W, false);
+    return { viewW: W, margin: 0 };
+  }
   const viewW = aspect * H;
-  return { viewW, margin: (viewW - W) / 2 };
+  syncYard(viewW, true);
+  return { viewW, margin: 0 };
+}
+
+function syncYard(viewW: number, wide: boolean): void {
+  const change = configureYard(viewW, wide);
+  if (change.changed) remapYard(state, change.fromLeft, change.fromW);
 }
 
 function toWorld(event: PointerEvent): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
-  const { viewW, margin } = yardView();
+  const { viewW } = yardView();
   return {
-    x: ((event.clientX - rect.left) / rect.width) * viewW - margin,
+    x: ((event.clientX - rect.left) / rect.width) * viewW,
     y: ((event.clientY - rect.top) / rect.height) * H,
   };
 }
@@ -427,11 +450,8 @@ function resize(): void {
 }
 
 function draw(): void {
-  const { viewW, margin } = yardView();
+  const { viewW } = yardView();
   ctx.clearRect(0, 0, viewW, H);
-  if (margin > 0.5) drawSideYards(viewW, margin);
-  ctx.save();
-  ctx.translate(margin, 0);
   drawYard();
   drawHouse();
   for (const bridge of state.bridges) if (bridge.hp > 0) drawBridge(bridge.x, bridge.hp);
@@ -442,7 +462,10 @@ function draw(): void {
   if (state.searchlightsOwned) drawSearchlights(ctx, state);
   // Walls go down before the helpers so a tall fence never hides one.
   drawFences();
-  if (margin > 0.5) drawFenceWings(margin);
+  if (isWideYard()) {
+    drawSideWoods(viewW);
+    drawBanner(viewW);
+  }
   for (const piece of yardPieces(ctx, state, bar)) piece.draw();
   drawRoofMounts(ctx, state);
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
@@ -454,13 +477,13 @@ function draw(): void {
   ctx.save();
   ctx.globalAlpha = gunShouldFire() ? 1 : 0.38;
   ctx.strokeStyle = "#f4efe2";
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.5 * pieceScale();
   ctx.beginPath();
-  ctx.arc(state.aimX, state.aimY, 10, 0, Math.PI * 2);
-  ctx.moveTo(state.aimX - 14, state.aimY);
-  ctx.lineTo(state.aimX + 14, state.aimY);
-  ctx.moveTo(state.aimX, state.aimY - 14);
-  ctx.lineTo(state.aimX, state.aimY + 14);
+  ctx.arc(state.aimX, state.aimY, 10 * pieceScale(), 0, Math.PI * 2);
+  ctx.moveTo(state.aimX - 14 * pieceScale(), state.aimY);
+  ctx.lineTo(state.aimX + 14 * pieceScale(), state.aimY);
+  ctx.moveTo(state.aimX, state.aimY - 14 * pieceScale());
+  ctx.lineTo(state.aimX, state.aimY + 14 * pieceScale());
   ctx.stroke();
   ctx.restore();
 
@@ -468,38 +491,37 @@ function draw(): void {
     const parchment = getPaintKit().parchment;
     ctx.save();
     ctx.globalAlpha = 0.92;
-    ctx.drawImage(parchment, 90, 120, 210, 36);
+    const toastX = laneCenterX() - 105;
+    ctx.drawImage(parchment, toastX, 120, 210, 36);
     ctx.strokeStyle = "#5a4834";
     ctx.lineWidth = 2;
-    ctx.strokeRect(90.5, 120.5, 209, 35);
+    ctx.strokeRect(toastX + 0.5, 120.5, 209, 35);
     ctx.restore();
     ctx.fillStyle = "#2a2112";
     ctx.font = "600 15px Georgia, 'Times New Roman', serif";
-    ctx.fillText(toast, 108, 143);
+    ctx.fillText(toast, toastX + 18, 143);
   }
 
   if (paused && state.phase === "play") {
     ctx.fillStyle = "#1a221488";
-    ctx.fillRect(-margin, 0, viewW, H);
+    ctx.fillRect(0, 0, viewW, H);
     ctx.fillStyle = "#f6f0e4";
     ctx.font = "600 28px Georgia, 'Times New Roman', serif";
     ctx.textAlign = "center";
-    ctx.fillText("Paused", W / 2, 380);
+    ctx.fillText("Paused", laneCenterX(), 380);
     ctx.font = "600 14px Georgia, 'Times New Roman', serif";
-    ctx.fillText(touchUi() ? "Tap ▶ to resume" : "Press Space to resume", W / 2, 408);
+    ctx.fillText(touchUi() ? "Tap ▶ to resume" : "Press Space to resume", laneCenterX(), 408);
     ctx.textAlign = "start";
   }
   if (countdown > 0) {
     ctx.fillStyle = "#1a221488";
-    ctx.fillRect(-margin, 0, viewW, H);
+    ctx.fillRect(0, 0, viewW, H);
     ctx.fillStyle = "#f6f0e4";
     ctx.font = "700 42px Georgia, 'Times New Roman', serif";
     ctx.textAlign = "center";
-    ctx.fillText(String(Math.ceil(countdown)), W / 2, 390);
+    ctx.fillText(String(Math.ceil(countdown)), laneCenterX(), 390);
     ctx.textAlign = "start";
   }
-  ctx.restore();
-  if (margin > 0.5) drawWideBanner(viewW);
 }
 
 function chapterLabel(): string {
@@ -512,13 +534,7 @@ function artWave(): number {
   return chapterWave(wave, state.mode);
 }
 
-function drawSideYards(viewW: number, _margin: number): void {
-  const tex = yardTextureForWave(artWave());
-  // Repeat the lawn so the side strips keep the same blade scale as the field.
-  for (let x = 0; x < viewW; x += W) ctx.drawImage(tex, x, 0, W, H);
-}
-
-function drawWideBanner(viewW: number): void {
+function drawBanner(viewW: number): void {
   const wood = getPaintKit().wood;
   ctx.save();
   ctx.globalAlpha = 0.92;
@@ -529,76 +545,156 @@ function drawWideBanner(viewW: number): void {
   ctx.fillStyle = "#8a7350";
   ctx.fillRect(0, 30, viewW, 8);
   ctx.fillStyle = "#f4efe2";
-  ctx.font = "600 12px Georgia, 'Times New Roman', serif";
+  ctx.font = `600 ${isWideYard() ? 14 : 12}px Georgia, 'Times New Roman', serif`;
   ctx.fillText(chapterLabel(), 12, 20);
-}
-
-/** Continues each owned fence across the desktop side lawns so the wall spans the wider yard. */
-function drawFenceWings(margin: number): void {
-  const rows: [FenceRowId, number][] = [["fence3", FENCE3_Y], ["fence2", FENCE2_Y], ["fence", FENCE_Y]];
-  rows.forEach(([row, y], index) => {
-    if (!state[`${row}Owned`]) return;
-    const hp = state[`${row}Hp`];
-    const max = state[`${row}Max`];
-    const stages = fenceStages(hp, max, state.fenceWear[row]);
-    const extras = row === "fence" ? { spikes: state.spikesOwned, tallNet: state.tallNetOwned, deepFoot: state.deepFootOwned } : null;
-    const depth = rows.length - 1 - index;
-    // Reach into the field so the copied end posts cover the playfield posts.
-    const join = FENCE_INSET + 12;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(-margin, y - FENCE_ART.above - 8, margin + join, FENCE_ART.above + FENCE_ART.below + 16);
-    ctx.rect(W - join, y - FENCE_ART.above - 8, margin + join, FENCE_ART.above + FENCE_ART.below + 16);
-    ctx.clip();
-    // Step by the post-to-post span so each wing meets the field fence and keeps going.
-    const step = W - FENCE_INSET * 2;
-    for (let shift = step; shift < margin + W; shift += step) {
-      ctx.save();
-      ctx.translate(-shift, 0);
-      drawFenceRow(ctx, state.fenceMaterial, y, stages, depth, extras);
-      ctx.restore();
-      ctx.save();
-      ctx.translate(shift, 0);
-      drawFenceRow(ctx, state.fenceMaterial, y, stages, depth, extras);
-      ctx.restore();
-    }
-    ctx.restore();
-  });
 }
 
 function drawYard(): void {
-  ctx.drawImage(yardTextureForWave(artWave()), 0, 0, W, H);
-  drawPaintedYardExtras(ctx, artWave());
+  const viewW = yardViewW();
+  const tex = yardTextureForWave(artWave());
+  for (let x = 0; x < viewW; x += W) ctx.drawImage(tex, x, 0, W, H);
+  if (!isWideYard()) drawPaintedYardExtras(ctx, artWave());
+  else drawWideYardExtras();
 
-  // Chapter banner — painted wood strip
-  const wood = getPaintKit().wood;
-  ctx.save();
-  ctx.globalAlpha = 0.92;
-  ctx.drawImage(wood, 0, 0, W, 34);
-  ctx.restore();
-  ctx.fillStyle = "#5a403088";
-  ctx.fillRect(0, 0, W, 34);
-  ctx.fillStyle = "#8a7350";
-  ctx.fillRect(0, 30, W, 8);
-  ctx.fillStyle = "#f4efe2";
-  ctx.font = "600 12px Georgia, 'Times New Roman', serif";
-  ctx.fillText(chapterLabel(), 12, 20);
+  drawBanner(viewW);
 
   // Worn dirt path toward the house (muted — must not read as a beam)
+  const cx = laneCenterX();
+  const spread = isWideYard() ? 1.35 : 1;
   ctx.fillStyle = "#8a735533";
   ctx.beginPath();
-  ctx.moveTo(172, 360);
-  ctx.quadraticCurveTo(195, 500, 175, 650);
-  ctx.lineTo(215, 650);
-  ctx.quadraticCurveTo(200, 500, 218, 360);
+  ctx.moveTo(cx - 23 * spread, 360);
+  ctx.quadraticCurveTo(cx, 500, cx - 20 * spread, 650);
+  ctx.lineTo(cx + 20 * spread, 650);
+  ctx.quadraticCurveTo(cx + 5 * spread, 500, cx + 23 * spread, 360);
   ctx.closePath();
   ctx.fill();
   for (let i = 0; i < 14; i++) {
     ctx.fillStyle = i % 2 ? "#a0906033" : "#6a584033";
     ctx.beginPath();
-    ctx.arc(168 + (i * 37) % 54, 400 + i * 18, 2.5, 0, Math.PI * 2);
+    ctx.arc(cx - 27 * spread + (i * 37) % (54 * spread), 400 + i * 18, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+/** Far-edge trees on the wide lane, tiled at phone size so later waves are not stretched. */
+function drawWideYardExtras(): void {
+  const wave = artWave();
+  if (wave > 20) {
+    const left = laneLeftX();
+    const right = laneRightX();
+    for (let x = left; x < right - 1; x += W) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, 0, Math.min(W, right - x), 130);
+      ctx.clip();
+      ctx.translate(x, 0);
+      drawPaintedYardExtras(ctx, wave);
+      ctx.restore();
+    }
+    return;
+  }
+  const left = laneLeftX() + 16;
+  const right = laneRightX() - 16;
+  const count = Math.max(6, Math.round((right - left) / 64));
+  for (let i = 0; i < count; i++) {
+    const x = left + ((i + 0.5) / count) * (right - left);
+    const canopy = ctx.createRadialGradient(x, 58, 4, x, 58, 28);
+    canopy.addColorStop(0, "#6a8a48cc");
+    canopy.addColorStop(1, "#3a502888");
+    ctx.fillStyle = canopy;
+    ctx.beginPath();
+    ctx.ellipse(x, 58 + (i % 2) * 6, 26, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** Trees, bushes, rocks and a worn edge so the wide yard reads as a fenced lawn, not empty grass. */
+function drawSideWoods(viewW: number): void {
+  drawWoodStrip(0, laneLeftX(), 1);
+  drawWoodStrip(laneRightX(), viewW, -1);
+}
+
+function drawWoodStrip(x0: number, x1: number, inward: number): void {
+  const width = x1 - x0;
+  if (width < 24) return;
+  // Dirt lip along the lane so the walking ground has an edge.
+  const edge = inward > 0 ? x1 : x0;
+  ctx.fillStyle = "#6a584044";
+  ctx.fillRect(inward > 0 ? edge - 10 : edge, 36, 10, H - 36);
+
+  const trees = Math.max(4, Math.round(H / 118));
+  for (let i = 0; i < trees; i++) {
+    const along = 70 + i * ((H - 120) / Math.max(1, trees - 1));
+    const wobble = ((i * 47) % 17) - 8;
+    const x = x0 + width * (0.42 + ((i * 13) % 5) * 0.06) + wobble * 0.3;
+    const kind = i % 4;
+    drawYardTree(x, along, kind, 0.82 + ((i * 7) % 5) * 0.06);
+  }
+  for (let i = 0; i < trees + 2; i++) {
+    const y = 110 + i * 78;
+    const x = x0 + width * (i % 2 ? 0.72 : 0.28);
+    drawBush(x, y, 16 + (i % 3) * 4);
+    if (i % 3 === 0) drawRock(x + inward * -10, y + 22, 9 + (i % 3) * 2);
+  }
+}
+
+function drawYardTree(x: number, ground: number, kind: number, scale: number): void {
+  const trunkH = (kind === 1 ? 54 : 42) * scale;
+  const canopyR = (kind === 2 ? 28 : 34) * scale;
+  ctx.fillStyle = "#1a241488";
+  ctx.beginPath();
+  ctx.ellipse(x + 10, ground + 4, canopyR * 0.85, 8 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = kind === 1 ? "#6a4a30" : "#5a3c28";
+  ctx.fillRect(x - 3.5 * scale, ground - trunkH, 7 * scale, trunkH);
+  const top = ground - trunkH - canopyR * 0.15;
+  const colors = kind === 3 ? ["#7a9a4a", "#4e6e32", "#314820"] : kind === 2 ? ["#8aaa52", "#5a7a34", "#3a5424"] : ["#6e9444", "#4a7030", "#2c4820"];
+  const canopy = ctx.createRadialGradient(x - 6, top - 4, 4, x, top, canopyR);
+  canopy.addColorStop(0, colors[0]);
+  canopy.addColorStop(0.55, colors[1]);
+  canopy.addColorStop(1, colors[2]);
+  ctx.fillStyle = canopy;
+  ctx.beginPath();
+  ctx.ellipse(x, top, canopyR * (kind === 1 ? 0.72 : 1), canopyR * (kind === 1 ? 1.15 : 0.78), 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (kind !== 1) {
+    ctx.beginPath();
+    ctx.ellipse(x - canopyR * 0.35, top + 6, canopyR * 0.55, canopyR * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + canopyR * 0.38, top + 4, canopyR * 0.5, canopyR * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawBush(x: number, y: number, r: number): void {
+  ctx.fillStyle = "#1c281466";
+  ctx.beginPath();
+  ctx.ellipse(x + 4, y + r * 0.35, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#3f6230";
+  ctx.beginPath();
+  ctx.ellipse(x, y, r, r * 0.62, 0, 0, Math.PI * 2);
+  ctx.ellipse(x - r * 0.4, y + 2, r * 0.55, r * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#6a8a40aa";
+  ctx.beginPath();
+  ctx.ellipse(x - 2, y - 3, r * 0.4, r * 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawRock(x: number, y: number, r: number): void {
+  ctx.fillStyle = "#1a181066";
+  ctx.beginPath();
+  ctx.ellipse(x + 3, y + 3, r * 1.1, r * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#8a8478";
+  ctx.beginPath();
+  ctx.ellipse(x, y, r, r * 0.62, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#c8c2b4";
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.25, y - r * 0.15, r * 0.35, r * 0.18, -0.3, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawHouse(): void {
@@ -735,7 +831,7 @@ function drawHud(): void {
   const slots = live ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key)) : [];
   // Only what can't change mid-wave goes in the signature; counts and on/off states update in place
   // so buttons under a finger are never replaced during a fight.
-  const sig = [state.ownedGuns.join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0].join("|");
+  const sig = [state.ownedGuns.join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0, wideHud() ? 1 : 0].join("|");
   if (sig !== hudSig) {
     hudSig = sig;
     buildHud(live, touch, slots);
@@ -752,7 +848,8 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
         .map((key) => `<button type="button" class="live-chip" data-live="slot:${key}" data-slot="${key}"></button>`)
         .join("")}</div>`
     : "";
-  const helperHud = touch
+  // Wide desktop has a side margin for the helper buttons; mouse play used to show only a count pill.
+  const helperHud = touch || wideHud()
     ? `<div class="helper-strip">
         <button type="button" class="helper-btn" data-helper="bomb" hidden></button>
         <button type="button" class="helper-btn" data-helper="kit" hidden></button>
@@ -776,7 +873,7 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
       <div class="topbar topbar-secondary">
         <div class="pill" data-hud="pending"></div>
         <div class="pill" data-hud="gun"></div>
-        ${touch ? "" : `<div class="pill" data-hud="helpers"></div>`}
+        ${touch || wideHud() ? "" : `<div class="pill" data-hud="helpers"></div>`}
       </div>
     </div>
     ${gunStrip}

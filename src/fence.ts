@@ -5,7 +5,8 @@
 
 import { W, type FenceMaterial } from "./data";
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
-import { FENCE_LEFT, FENCE_SEG_W, FENCE_SEGMENTS, segmentCenter } from "./fenceWear";
+import { FENCE_LEFT, FENCE_SEGMENTS, segmentCenter } from "./fenceWear";
+import { laneLeftX, laneRightX, laneWidth, pieceScale } from "./yard";
 
 type G = CanvasRenderingContext2D;
 type RGB = [number, number, number];
@@ -802,36 +803,37 @@ function deepFooting(g: G, s: Seg): void {
 
 /* ---------- Row assembly ---------- */
 
-function makeCanvas(scale: number): { canvas: HTMLCanvasElement; g: G } {
+function makeCanvas(scale: number, width: number): { canvas: HTMLCanvasElement; g: G } {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(W * scale);
+  canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil((ABOVE + BELOW) * scale);
   const g = canvas.getContext("2d")!;
   g.setTransform(scale, 0, 0, scale, 0, 0);
   return { canvas, g };
 }
 
-function buildRow(material: FenceMaterial, stages: number[], depth: number, extras: FenceExtras | null, scale: number): HTMLCanvasElement {
+function buildRow(material: FenceMaterial, stages: number[], depth: number, extras: FenceExtras | null, scale: number, width: number): HTMLCanvasElement {
+  const segW = (width - FENCE_LEFT * 2) / FENCE_SEGMENTS;
   const segs: Seg[] = stages.map((stage, i) => ({
     i,
-    x0: FENCE_LEFT + i * FENCE_SEG_W,
-    x1: FENCE_LEFT + (i + 1) * FENCE_SEG_W,
+    x0: FENCE_LEFT + i * segW,
+    x1: FENCE_LEFT + (i + 1) * segW,
     ground: ABOVE + BASE + SEG_DY[i]!,
     face: FACE + SEG_DH[i]!,
     stage,
   }));
   const standing = stages.some((stage) => stage >= 0);
-  const out = makeCanvas(scale);
+  const out = makeCanvas(scale, width);
 
   for (const s of segs) dirtFooting(out.g, s, s.stage < 0 ? 7 : 0);
 
   if (standing) {
-    const wall = makeCanvas(scale);
+    const wall = makeCanvas(scale, width);
     for (const s of segs) SEGMENT[material](wall.g, s);
     for (let i = 0; i <= FENCE_SEGMENTS; i++) {
       const a = segs[Math.max(0, i - 1)]!;
       const b = segs[Math.min(FENCE_SEGMENTS - 1, i)]!;
-      const x = Math.max(FENCE_LEFT + POST[material].w / 2, Math.min(W - FENCE_LEFT - POST[material].w / 2 - 3, a === b ? (i ? a.x1 : a.x0) : a.x1));
+      const x = Math.max(FENCE_LEFT + POST[material].w / 2, Math.min(width - FENCE_LEFT - POST[material].w / 2 - 3, a === b ? (i ? a.x1 : a.x0) : a.x1));
       post(wall.g, material, x, (a.ground + b.ground) / 2 + 1.5, Math.max(a.stage, b.stage), i * 67 + 3);
     }
     if (extras) {
@@ -846,11 +848,11 @@ function buildRow(material: FenceMaterial, stages: number[], depth: number, extr
     const ao = wall.g.createLinearGradient(0, foot - 11, 0, foot + 2);
     ao.addColorStop(0, "rgba(14,10,4,0)");
     ao.addColorStop(1, "rgba(14,10,4,0.48)");
-    rect(wall.g, 0, foot - 11, W, 16, ao);
-    if (depth > 0) rect(wall.g, 0, 0, W, ABOVE + BELOW, `rgba(16,30,14,${depth * 0.12})`);
+    rect(wall.g, 0, foot - 11, width, 16, ao);
+    if (depth > 0) rect(wall.g, 0, 0, width, ABOVE + BELOW, `rgba(16,30,14,${depth * 0.12})`);
 
     const shadow = makeSilhouette(wall.canvas, wall.canvas.width, wall.canvas.height, wall.canvas.width / 2, 2.2 * scale);
-    drawCastSilhouette(out.g, shadow, 0, 0, W, ABOVE + BELOW, foot + 1, 0.6, 0.5);
+    drawCastSilhouette(out.g, shadow, 0, 0, width, ABOVE + BELOW, foot + 1, 0.6, 0.5);
     for (const s of segs) {
       const contact = out.g.createLinearGradient(0, s.ground - 1, 0, s.ground + 9);
       contact.addColorStop(0, "rgba(8,5,2,0.7)");
@@ -871,7 +873,7 @@ function buildRow(material: FenceMaterial, stages: number[], depth: number, extr
         out.g.restore();
       }
     }
-    out.g.drawImage(wall.canvas, 0, 0, W, ABOVE + BELOW);
+    out.g.drawImage(wall.canvas, 0, 0, width, ABOVE + BELOW);
     for (const s of segs) {
       if (extras?.deepFoot) deepFooting(out.g, s);
       tufts(out.g, s.x0, s.x1, s.ground, s.i * 5, s.stage >= 2 ? 12 : 9);
@@ -883,7 +885,7 @@ function buildRow(material: FenceMaterial, stages: number[], depth: number, extr
       tufts(out.g, s.x0, s.x1, s.ground + 9, s.i * 5, 21);
     }
     for (let i = 0; i <= FENCE_SEGMENTS; i += 1) {
-      const x = Math.max(FENCE_LEFT + 8, Math.min(W - FENCE_LEFT - 12, FENCE_LEFT + i * FENCE_SEG_W));
+      const x = Math.max(FENCE_LEFT + 8, Math.min(width - FENCE_LEFT - 12, FENCE_LEFT + i * segW));
       groundShadow(out.g, x + 6, ABOVE + BASE + 3, 12, 5, 0.6);
       if (hash(i * 4.4) > 0.3) post(out.g, material, x, ABOVE + BASE + 2, 3, i * 67 + 3);
       piece(out.g, material, x + 8, ABOVE + BASE + 7, 4.5, i * 301);
@@ -904,13 +906,27 @@ export function drawFenceRow(
   extras: FenceExtras | null,
 ): void {
   const scale = Math.max(1, Math.min(3, Math.abs(ctx.getTransform().a) || 1));
-  const key = [material, stages.join(""), depth, extras ? `${+extras.spikes}${+extras.tallNet}${+extras.deepFoot}` : "", scale].join("|");
+  const left = laneLeftX();
+  const right = laneRightX();
+  const width = Math.max(W, laneWidth());
+  const key = [material, stages.join(""), depth, extras ? `${+extras.spikes}${+extras.tallNet}${+extras.deepFoot}` : "", scale, Math.round(width)].join("|");
   let canvas = rows.get(key);
   if (canvas) rows.delete(key);
-  else canvas = buildRow(material, stages, depth, extras, scale);
+  else canvas = buildRow(material, stages, depth, extras, scale, width);
   rows.set(key, canvas);
   if (rows.size > MAX_ROWS) rows.delete(rows.keys().next().value!);
-  ctx.drawImage(canvas, 0, y - ABOVE, W, ABOVE + BELOW);
+  const grow = pieceScale();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, y - ABOVE * grow - 8, right - left, (ABOVE + BELOW) * grow + 16);
+  ctx.clip();
+  // Keep the wall on its gameplay line while the desktop fence reads larger.
+  // One bake spans the lane, so each damaged section lines up with its gameplay segment.
+  ctx.translate(0, y);
+  ctx.scale(1, grow);
+  ctx.translate(0, -y);
+  ctx.drawImage(canvas, left, y - ABOVE, width, ABOVE + BELOW);
+  ctx.restore();
 }
 
 /**

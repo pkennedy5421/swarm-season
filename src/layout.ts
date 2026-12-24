@@ -1,5 +1,8 @@
 /** Where the fences, house and every yard piece sit, in 390x780 world units. No DOM, so sims can check it. */
 
+import { W } from "./data";
+import { laneCenterX, laneLeftX, laneWidth, mapLaneX, pieceScale } from "./yard";
+
 export const FENCE_Y = 548;
 export const FENCE2_Y = 500;
 export const FENCE3_Y = 452;
@@ -103,6 +106,34 @@ function spotsFor(frontFence: number): Spots {
 
 const SPOTS = [spotsFor(FENCE_Y), spotsFor(FENCE2_Y), spotsFor(FENCE3_Y)];
 
+let spotCache: { key: string; spots: Spots } | null = null;
+
 export function defenseSpots(fences: { fence2Owned: boolean; fence3Owned: boolean }): Spots {
-  return SPOTS[fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0];
+  const row = fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0;
+  const key = `${row}|${laneLeftX()}|${laneWidth()}`;
+  if (spotCache?.key === key) return spotCache.spots;
+  const spots = SPOTS[row];
+  let next = spots;
+  if (!(laneLeftX() === 0 && laneWidth() === W)) {
+    const mapped = { ...spots };
+    for (const id of Object.keys(mapped) as (keyof Spots)[]) {
+      mapped[id] = { x: mapLaneX(spots[id].x), y: spots[id].y };
+    }
+    next = mapped;
+  }
+  spotCache = { key, spots: next };
+  return next;
+}
+
+/** Roof mounts follow the house, which stays centered on the current lane. */
+export function roofGunAt(): { x: number; y: number } {
+  return { x: laneCenterX() + (ROOF_GUN.x - 195) * pieceScale(), y: ROOF_GUN.y };
+}
+
+export function roofGun2At(): { x: number; y: number } {
+  return { x: laneCenterX() + (ROOF_GUN2.x - 195) * pieceScale(), y: ROOF_GUN2.y };
+}
+
+export function zapPoleReachAt(): { x: number; y: number } {
+  return { x: mapLaneX(ZAP_POLE_REACH.x), y: ZAP_POLE_REACH.y };
 }

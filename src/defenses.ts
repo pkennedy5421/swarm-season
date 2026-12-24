@@ -3,8 +3,9 @@
  */
 
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
-import { ZAP_FLASH_LIFE, ZAP_POLE_RANGE, SPRINKLER_RANGE, defenseActive, type GameState } from "./game";
-import { PIECE_ART, ROOF_GUN, ROOF_GUN2, ZAP_POLE_REACH, defenseSpots, type PieceId } from "./layout";
+import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, zapPoleRange, type GameState } from "./game";
+import { PIECE_ART, defenseSpots, roofGun2At, roofGunAt, zapPoleReachAt, type PieceId } from "./layout";
+import { laneScale, pieceScale } from "./yard";
 import { houseArtRect } from "./sprites";
 
 type G = CanvasRenderingContext2D;
@@ -94,6 +95,10 @@ function put(ctx: G, sprite: Sprite, x: number, y: number): void {
 
 function artScale(ctx: G): number {
   return Math.max(1, Math.min(3, Math.abs(ctx.getTransform().a) || 1));
+}
+
+function drawScale(ctx: G): number {
+  return artScale(ctx) * pieceScale();
 }
 
 /* ---------- path helpers ---------- */
@@ -289,10 +294,10 @@ function paintRoofHead(g: G, twin: boolean): void {
 }
 
 export function drawRoofMounts(ctx: G, state: GameState): void {
-  const scale = artScale(ctx);
+  const scale = drawScale(ctx);
   const mounts = [
-    state.houseTier >= 4 ? { at: ROOF_GUN, twin: false } : null,
-    state.roof2Owned ? { at: ROOF_GUN2, twin: true } : null,
+    state.houseTier >= 4 ? { at: roofGunAt(), twin: false } : null,
+    state.roof2Owned ? { at: roofGun2At(), twin: true } : null,
   ];
   for (const mount of mounts) {
     if (!mount) continue;
@@ -727,7 +732,7 @@ export interface YardPiece {
 
 /** Flat things on the lawn: under every fence, piece and bug. */
 export function drawYardDecals(ctx: G, state: GameState): void {
-  const scale = artScale(ctx);
+  const scale = drawScale(ctx);
   const spots = defenseSpots(state);
   const range = (x: number, y: number, r: number, color: string) => {
     ctx.save();
@@ -735,12 +740,16 @@ export function drawYardDecals(ctx: G, state: GameState): void {
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    // Sideways reach follows the wider lane; height stays the phone range.
+    ctx.ellipse(x, y, r * laneScale(), r, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   };
-  if (defenseActive(state, "zapPole")) range(ZAP_POLE_REACH.x, ZAP_POLE_REACH.y, ZAP_POLE_RANGE, "rgba(150,226,255,0.6)");
-  if (defenseActive(state, "sprinkler")) range(spots.sprinkler.x, spots.sprinkler.y, SPRINKLER_RANGE, "rgba(214,242,255,0.6)");
+  if (defenseActive(state, "zapPole")) {
+    const reach = zapPoleReachAt();
+    range(reach.x, reach.y, zapPoleRange(), "rgba(150,226,255,0.6)");
+  }
+  if (defenseActive(state, "sprinkler")) range(spots.sprinkler.x, spots.sprinkler.y, sprinklerRange(), "rgba(214,242,255,0.6)");
   const flat = (id: "glue" | "saltRing", paint: (g: G) => void) => {
     const art = PIECE_ART[id];
     put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), spots[id].x, spots[id].y + art.foot);
@@ -751,7 +760,7 @@ export function drawYardDecals(ctx: G, state: GameState): void {
 
 /** Every standing defense that is bought and placed, sorted back to front. */
 export function yardPieces(ctx: G, state: GameState, bar: Bar): YardPiece[] {
-  const scale = artScale(ctx);
+  const scale = drawScale(ctx);
   const spots = defenseSpots(state);
   const pieces: YardPiece[] = [];
   const add = (id: PieceId, show: boolean, draw: (x: number, ground: number) => void) => {

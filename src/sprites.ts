@@ -1,8 +1,9 @@
 /** Hand-painted PNG sprites loaded from /public/sprites. Falls back to paint.ts when missing. */
 
-import { BUGS, H, W, type BugKind } from "./data";
+import { BUGS, H, type BugKind } from "./data";
 import { bugHeading, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette } from "./depth";
 import { HOUSE_GROUND, houseWidth } from "./layout";
+import { laneCenterX, laneWidth, pieceScale } from "./yard";
 
 function softShadow(
   ctx: CanvasRenderingContext2D,
@@ -255,7 +256,7 @@ export function drawSpriteBug(
   if (bug.kind === "rumble" && bug.dug) return true;
   if (bug.faded) ctx.globalAlpha = 0.25;
 
-  const r = def.radius * (bug.kind === "gnat" ? Math.max(0.45, bug.hp / Math.max(bug.maxHp, 1)) : 1);
+  const r = def.radius * pieceScale() * (bug.kind === "gnat" ? Math.max(0.45, bug.hp / Math.max(bug.maxHp, 1)) : 1);
   const scale = bug.curled ? 0.85 : 1;
   const destH = r * 2.55 * scale;
   const destW = destH * (img.width / Math.max(1, img.height));
@@ -361,9 +362,9 @@ export function houseArtRect(tier: number): { x: number; y: number; w: number; h
   const img = images[HOUSE_KEYS[Math.max(0, Math.min(7, tier - 1))]];
   if (!img) return null;
   const aspect = img.height / Math.max(1, img.width);
-  const w = Math.min(W - 36, houseWidth(tier, aspect));
+  const w = Math.min(laneWidth() - 36, houseWidth(tier, aspect) * pieceScale());
   const h = w * aspect;
-  return { x: (W - w) / 2, y: HOUSE_GROUND - h, w, h };
+  return { x: laneCenterX() - w / 2, y: HOUSE_GROUND - h, w, h };
 }
 
 export function drawSpriteHouse(
@@ -381,7 +382,7 @@ export function drawSpriteHouse(
   const { x, y, w: destW, h: destH } = rect;
   const ground = HOUSE_GROUND;
   drawCastSilhouette(ctx, silhouetteOf(key, img, 160, 4), x, y, destW, destH, ground - 4, 0.3, 0.06);
-  softShadow(ctx, W / 2, ground - 6, destW * 0.48, 16, 0.34);
+  softShadow(ctx, laneCenterX(), ground - 6, destW * 0.48, 16, 0.34);
   ctx.drawImage(shadedHouse(key, img), x, y, destW, destH);
   // Tall houses carry the bar on the roof so it stays clear of the main fence's HP bar.
   barFn(x + 12, Math.max(586, y - 10), destW - 24, houseHp / houseMax, "#d4654a");

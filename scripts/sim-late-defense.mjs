@@ -121,6 +121,8 @@ function jitterPlan(plan, rand) {
 const SHOOTERS = {
   shoot: { look: 15, spread: 14, holds: () => true },
   casual: { look: 40, spread: 50, holds: (tickIndex) => tickIndex % 120 < 84 },
+  // A desktop player who never moves the mouse: the gun keeps firing at one spot mid-yard.
+  parked: { look: 0, spread: 0, holds: () => true },
 };
 
 function aim(state, rand, spread) {
@@ -150,8 +152,12 @@ function play(wave, mode, buildName, trial) {
   const plan = getWavePlan(state);
   const shooter = SHOOTERS[mode];
   const restore = jitterPlan(plan, rand);
+  if (mode === "parked") {
+    state.aimX = 195;
+    state.aimY = 330;
+  }
   for (let i = 0; i < 60 * 600 && state.phase === "play"; i++) {
-    if (shooter && i % shooter.look === 0) aim(state, rand, shooter.spread);
+    if (shooter?.look && i % shooter.look === 0) aim(state, rand, shooter.spread);
     tick(state, 1 / 60, Boolean(shooter?.holds(i)));
   }
   restore();
@@ -174,12 +180,13 @@ const COLUMNS = [
   ["shoot", "full"],
   ["shoot", "budget"],
   ["casual", "budget"],
+  ["parked", "full"],
 ];
 const pct = (value) => `${Math.round(value * 100)}%`.padStart(4);
 const cell = (row) => `${pct(row.rate)} (house ${pct(row.house)})${row.stalled ? ` ${row.stalled} stalled` : ""}`;
 
 console.log(`win rate (average house HP left), ${TRIALS} trials per cell`);
-console.log("wave bugs | idle, full | shooting, full | shooting, budget | casual, budget");
+console.log("wave bugs | idle, full | shooting, full | shooting, budget | casual, budget | parked mouse, full");
 const table = [];
 for (const wave of WAVE_LIST) {
   const cells = COLUMNS.map(([mode, build]) => measure(wave, mode, build));
@@ -192,8 +199,8 @@ if (!("report" in args)) {
   const failures = [];
   const average = (list) => list.reduce((sum, value) => sum + value, 0) / Math.max(1, list.length);
   for (const { wave, cells } of table) {
-    const [idle, full, budget] = cells;
-    if (idle.stalled || full.stalled || budget.stalled) failures.push(`wave ${wave}: a run never finished`);
+    const [idle, full, budget, , parked] = cells;
+    if (idle.stalled || full.stalled || budget.stalled || parked.stalled) failures.push(`wave ${wave}: a run never finished`);
     if (wave >= 20 && idle.rate > 0.25) failures.push(`wave ${wave}: idle full build wins ${pct(idle.rate)}`);
     if (full.rate < 0.75) failures.push(`wave ${wave}: shooting with a full build only wins ${pct(full.rate)}`);
   }
@@ -201,9 +208,13 @@ if (!("report" in args)) {
   if (early.length && average(early) > 0.5) failures.push(`waves 16-19: idle full build averages ${pct(average(early))}`);
   const budget = table.map((row) => row.cells[2].rate);
   if (average(budget) < 0.75) failures.push(`shooting with a budget build averages ${pct(average(budget))}`);
+  const parked = average(table.map((row) => row.cells[4].rate));
+  if (parked > 0.25) failures.push(`a parked mouse with a full build averages ${pct(parked)}`);
+  const finale = table.find((row) => row.wave === 50);
+  if (finale && finale.cells[4].rate > 0.25) failures.push(`wave 50: a parked mouse wins ${pct(finale.cells[4].rate)}`);
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exit(1);
   }
-  console.log("late defense ok: idle full builds lose, shooting players win");
+  console.log("late defense ok: idle and parked-mouse full builds lose, shooting players win");
 }

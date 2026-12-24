@@ -13,7 +13,7 @@ Open the local URL. On a computer, the gun follows the mouse and fires by itself
 
 Kills drop elements. The result card turns them into Credits. Dot's Shed has Offense, Defense, Repairs, and Helpers tabs. House tiers go through Cabin, Cottage, Farmhouse, Brick House, Walled Homestead, Stronghold, and Fortress.
 
-From campaign wave 16 the yard can't hold on its own. More and faster bugs arrive, and armored **Ironbacks** (tagged "Gun only") ignore every defense except fences: only your gun and Bug Bombs hurt them. `npx tsx scripts/sim-late-defense.mjs` checks that a fully built yard loses with nobody shooting while a shooting player can still win.
+From campaign wave 16 the yard can't hold on its own. More and faster bugs arrive, and armored **Ironbacks** (tagged "Gun only") ignore every defense except fences: only your gun and Bug Bombs hurt them. `npx tsx scripts/sim-late-defense.mjs` checks that a fully built yard loses with nobody shooting, or with the mouse left parked, while a shooting player can still win.
 
 The **Field Guide** unlocks bug pages as you fight them (stamps and family bonuses). **Overnight Catch** pays Credits from your fortifications while you are away (up to 8 hours). A light **Daily** set of three goals refreshes each day.
 

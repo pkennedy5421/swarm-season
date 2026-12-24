@@ -650,7 +650,7 @@ function withLateRamp(plan: Spawn[], waveNumber: number): Spawn[] {
   const armored: BugKind[] = ["nibbler"];
   if (waveNumber >= 21) armored.push("hauler");
   if (waveNumber >= 26) armored.push("hornet");
-  const bossShare = waveNumber % 10 === 0 ? LATE.bossIronbacks : 1;
+  const bossShare = waveNumber % 10 === 0 && waveNumber < MAX_WAVE ? LATE.bossIronbacks : 1;
   const count = Math.round(Math.min(LATE.ironbackCap, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare);
   const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({
     at: Number((3 + (Math.floor(i / 2) / Math.ceil(count / 2)) * lastAt * 0.85 + (i % 2) * 0.6).toFixed(2)),

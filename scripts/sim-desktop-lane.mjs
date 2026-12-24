@@ -1,5 +1,5 @@
 // Desktop lane: a mid-wave save must reload onto the same spots, and phone ranges must not grow taller.
-import { remapYard, saveInPhoneLane, newGame, startWave, zapPoleRange, ZAP_POLE_RANGE } from "../src/game.ts";
+import { remapYard, saveInPhoneLane, newGame, startWave, tick, zapPoleRange, ZAP_POLE_RANGE } from "../src/game.ts";
 import { configureYard, laneDist, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX } from "../src/yard.ts";
 import { W } from "../src/data.ts";
 
@@ -84,10 +84,72 @@ check("zap does not reach a bug 160 units below", laneDist(pole.x, pole.y, farBe
   oldScaled: Math.round(ZAP_POLE_RANGE * scale),
 });
 
+// Held-gun aim has no range cap. It should lock the bug that is closer on screen,
+// even when the sideways bug looks closer after the lane stretch is divided out.
+const aim = newGame();
+startWave(aim);
+aim.ownedGuns = ["firework"];
+aim.gunId = "firework";
+aim.fireCd = 0;
+aim.spawned = 999;
+const aimX = mapLaneX(195);
+const aimY = 360;
+aim.aimX = aimX;
+aim.aimY = aimY;
+const proto = aim.bugs[0] ?? { kind: "nibbler", hp: 30, maxHp: 30, alive: true };
+aim.bugs = [
+  { ...proto, id: 11, kind: "nibbler", x: aimX + 40, y: aimY, hp: 30, maxHp: 30, alive: true, ironback: false, faded: false },
+  { ...proto, id: 12, kind: "nibbler", x: aimX, y: aimY + 30, hp: 30, maxHp: 30, alive: true, ironback: false, faded: false },
+];
+const screenSide = Math.hypot(40, 0);
+const screenDown = Math.hypot(0, 30);
+const laneSide = laneDist(aimX, aimY, aimX + 40, aimY);
+check("sideways bug is closer only after lane compression", laneSide < screenDown && screenSide > screenDown, {
+  laneSide: Number(laneSide.toFixed(2)),
+  screenSide,
+  screenDown,
+});
+tick(aim, 0.05, true);
+const shot = aim.shots.find((item) => item.from === "gun");
+const originX = (laneLeftX() + laneRightX()) / 2;
+const originY = 668;
+const toSide = Math.atan2(aimY - originY, aimX + 40 - originX);
+const toDown = Math.atan2(aimY + 30 - originY, aimX - originX);
+const shotAng = shot ? Math.atan2(shot.vy, shot.vx) : NaN;
+const err = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+check("firework seeks the bug closer on screen", Boolean(shot) && err(shotAng, toDown) < err(shotAng, toSide), {
+  shotAng: Number(shotAng.toFixed(3)),
+  toDown: Number(toDown.toFixed(3)),
+  toSide: Number(toSide.toFixed(3)),
+});
+
 configureYard(W, false);
+const phoneAim = newGame();
+startWave(phoneAim);
+phoneAim.ownedGuns = ["firework"];
+phoneAim.gunId = "firework";
+phoneAim.fireCd = 0;
+phoneAim.spawned = 999;
+phoneAim.aimX = 195;
+phoneAim.aimY = 360;
+const phoneProto = phoneAim.bugs[0] ?? proto;
+phoneAim.bugs = [
+  { ...phoneProto, id: 21, kind: "nibbler", x: 235, y: 360, hp: 30, maxHp: 30, alive: true, ironback: false, faded: false },
+  { ...phoneProto, id: 22, kind: "nibbler", x: 195, y: 390, hp: 30, maxHp: 30, alive: true, ironback: false, faded: false },
+];
+tick(phoneAim, 0.05, true);
+const phoneShot = phoneAim.shots.find((item) => item.from === "gun");
+const phoneAng = phoneShot ? Math.atan2(phoneShot.vy, phoneShot.vx) : NaN;
+const phoneDown = Math.atan2(390 - 668, 195 - 195);
+const phoneSide = Math.atan2(360 - 668, 235 - 195);
+check("phone firework still seeks the bug closer on screen", Boolean(phoneShot) && err(phoneAng, phoneDown) < err(phoneAng, phoneSide), {
+  phoneAng: Number(phoneAng.toFixed(3)),
+  phoneDown: Number(phoneDown.toFixed(3)),
+  phoneSide: Number(phoneSide.toFixed(3)),
+});
 
 if (failed) {
   console.error("desktop lane sim failed");
   process.exit(1);
 }
-console.log("desktop lane sim OK: phone-unit saves, reload positions, vertical range");
+console.log("desktop lane sim OK: phone-unit saves, reload positions, vertical range, screen-closer aim");

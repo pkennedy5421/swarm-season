@@ -2392,12 +2392,13 @@ function pay(state: GameState, cost: number, apply: () => void): string {
   return "Bought";
 }
 
-/** `auto` is a yard defense aiming, which can't touch Ironbacks. */
+/** `auto` is a yard defense aiming, which can't touch Ironbacks. Unlimited aim uses screen distance. */
 function nearestBug(state: GameState, x: number, y: number, skipCloud = false, auto = false): Bug | null {
-  return nearestBugInRange(state, x, y, 9999, skipCloud, auto);
+  return nearestBugInRange(state, x, y, 9999, skipCloud, auto, false);
 }
 
-function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false, auto = false): Bug | null {
+/** Limited defense ranges measure the wide lane. Unlimited aim keeps the bug that is closer on screen. */
+function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false, auto = false, laneRange = true): Bug | null {
   let best: Bug | null = null;
   let bestD = range;
   for (const bug of state.bugs) {
@@ -2405,7 +2406,7 @@ function nearestBugInRange(state: GameState, x: number, y: number, range: number
     if (auto && bug.ironback) continue;
     if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
     if (bug.faded) continue;
-    const reach = laneDist(x, y, bug.x, bug.y);
+    const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
     if (reach > range) continue;
     let d = reach;
     if (defenseActive(state, "yardLamp") && (bug.kind === "moth" || bug.kind === "gnat" || bug.kind === "phase")) d *= 0.7;

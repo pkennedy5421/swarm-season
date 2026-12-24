@@ -1,3 +1,4 @@
+import { SAVE_VERSION } from "../src/data.ts";
 import { buy, migrateSave, newGame, startWave, tick } from "../src/game.ts";
 import {
   claimOvernight,
@@ -37,7 +38,7 @@ if (state.dailyGoals.length !== 3) {
 
 const raw = JSON.parse(JSON.stringify({ ...state, version: 6, guide: undefined, dailyGoals: undefined, lastActiveAt: undefined }));
 const migrated = migrateSave(raw);
-if (!migrated.guide.nibbler || migrated.version !== 10) {
+if (!migrated.guide.nibbler || migrated.version !== SAVE_VERSION) {
   console.error("migrate failed", migrated.version, migrated.guide?.nibbler);
   process.exit(1);
 }

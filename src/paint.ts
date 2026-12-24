@@ -312,6 +312,56 @@ function familyOf(kind: BugKind): "round" | "ant" | "shell" | "flyer" | "long" |
   return "round";
 }
 
+const tagSpots: { x: number; y: number }[] = [];
+
+/** One tag per huddle, so they never print over each other. Resets after each frame. */
+function claimTagSpot(x: number, y: number): boolean {
+  if (tagSpots.some((spot) => Math.abs(spot.x - x) < 52 && Math.abs(spot.y - y) < 14)) return false;
+  if (!tagSpots.length) queueMicrotask(() => (tagSpots.length = 0));
+  tagSpots.push({ x, y });
+  return true;
+}
+
+/** Steel shell and tag that say the yard can't hurt this one. */
+function drawIronShell(
+  ctx: CanvasRenderingContext2D,
+  bug: { kind: BugKind; x: number; y: number; hp: number; maxHp: number },
+  barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
+): void {
+  const r = BUGS[bug.kind].radius;
+  ctx.save();
+  ctx.fillStyle = "#8c98a6d9";
+  ctx.strokeStyle = "#1c232c";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(bug.x, bug.y + r * 0.15, r * 0.85, r * 0.7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = "#e6edf4";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(bug.x, bug.y + r * 0.15 - r * 0.7);
+  ctx.lineTo(bug.x, bug.y + r * 0.15 + r * 0.7);
+  ctx.stroke();
+  ctx.fillStyle = "#f4f8fc";
+  for (const [dx, dy] of [[-0.45, -0.15], [0.45, -0.15], [-0.45, 0.45], [0.45, 0.45]]) {
+    ctx.beginPath();
+    ctx.arc(bug.x + dx * r, bug.y + dy * r, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (claimTagSpot(bug.x, bug.y - r - 12)) {
+    ctx.font = "700 9px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#1c232c";
+    ctx.strokeText("GUN ONLY", bug.x, bug.y - r - 12);
+    ctx.fillStyle = "#e6edf4";
+    ctx.fillText("GUN ONLY", bug.x, bug.y - r - 12);
+  }
+  ctx.restore();
+  barFn(bug.x - r, bug.y - r - 8, r * 2, bug.hp / bug.maxHp, "#c8d4e0");
+}
+
 export function drawPaintedBug(
   ctx: CanvasRenderingContext2D,
   bug: {
@@ -330,7 +380,21 @@ export function drawPaintedBug(
     burnSlow?: boolean;
     lanternStage?: number;
     wingHp?: number;
+    ironback?: boolean;
   },
+  barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
+): void {
+  if (!bug.ironback) {
+    drawBugBody(ctx, bug, barFn);
+    return;
+  }
+  drawBugBody(ctx, bug, () => {});
+  drawIronShell(ctx, bug, barFn);
+}
+
+function drawBugBody(
+  ctx: CanvasRenderingContext2D,
+  bug: Parameters<typeof drawPaintedBug>[1],
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
   if (spritesReady() && drawSpriteBug(ctx, bug, barFn)) return;

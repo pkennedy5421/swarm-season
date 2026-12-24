@@ -1,5 +1,5 @@
 import { SAVE_KEY, SAVE_VERSION } from "../src/data.ts";
-import { newGame } from "../src/game.ts";
+import { migrateSave, newGame, startWave, tick } from "../src/game.ts";
 import {
   BACKUP_PREFIX,
   allowSaves,
@@ -70,6 +70,28 @@ function backups(store) {
   const result = loadSave();
   check(result.status === "ok" && result.state.credits === 4321 && result.state.wave === 7, "valid save loads", result.status);
   check(!savesBlocked(), "valid save leaves saves on");
+}
+
+// v10 save paused mid-way through a late wave restarts that wave under the new plan.
+{
+  const game = newGame();
+  Object.assign(game, { wave: 19, credits: 5000, fenceOwned: true, fenceHp: 40 });
+  startWave(game);
+  for (let i = 0; i < 60 * 12; i++) tick(game, 1 / 60, false);
+  check(game.spawned > 0, "late wave: spawned before save");
+  const spent = { ...structuredClone(game), version: 10, phase: "resume", houseHp: 3 };
+  const loaded = migrateSave(spent);
+  check(loaded.phase === "resume" && loaded.wave === 19, "late wave: still resumes wave 19", loaded.phase);
+  check(loaded.spawned === 0 && loaded.bugs.length === 0 && loaded.time === 0, "late wave: restarted", loaded.spawned);
+  check(loaded.houseHp === loaded.houseMax && loaded.fenceHp === loaded.fenceMax, "late wave: yard mended");
+  check(loaded.credits === 5000 && loaded.fenceOwned, "late wave: keeps credits and gear");
+
+  const early = { ...structuredClone(game), version: 10, phase: "resume", wave: 9 };
+  check(migrateSave(early).spawned === game.spawned, "early wave: left mid-fight");
+  const current = { ...structuredClone(game), phase: "resume" };
+  check(migrateSave(current).spawned === game.spawned, "current version: left mid-fight");
+  const shed = { ...structuredClone(game), version: 10, phase: "shed", houseHp: 3 };
+  check(migrateSave(shed).houseHp === 3, "late shed save: untouched");
 }
 
 // Unreadable saves: backed up, never overwritten, reason reported.
@@ -169,4 +191,4 @@ if (failures) {
   console.error(`save sim: ${failures} failure(s)`);
   process.exit(1);
 }
-console.log("save sim OK: empty, valid, corrupt, newer, migrate, storage-denied, quota, replace, clear");
+console.log("save sim OK: empty, valid, corrupt, newer, v11 late-wave restart, migrate, storage-denied, quota, replace, clear");

@@ -1,4 +1,4 @@
-import { BUGS, WAVES, type BugKind, type Spawn } from "./data";
+import { BUGS, CAMPAIGN_WAVES, LATE, LATE_AFTER, WAVES, type BugKind, type Spawn } from "./data";
 
 export type PlayMode = "campaign" | "yearTwo" | "longNight";
 
@@ -108,7 +108,26 @@ export function threatScale(state: { mode: PlayMode; wave: number; longNightWave
     return 1.18 + Math.min(0.55, yearIndex * 0.008);
   }
   if (state.wave <= 4) return 1;
-  return 1 + Math.min(0.22, (state.wave - 4) * 0.028);
+  return 1 + Math.min(0.22, (state.wave - 4) * 0.028) + Math.min(LATE.hpCap, lateDepth(state) * LATE.hpPerWave) + lanceDepth(state) * LATE.lanceHpPerWave;
+}
+
+export function lanceDepth(state: { mode: PlayMode; wave: number }): number {
+  return lateDepth(state) ? Math.max(0, state.wave - LATE.lanceAfter) : 0;
+}
+
+/** Waves into the campaign's late ramp; 0 before it and in other modes. */
+export function lateDepth(state: { mode: PlayMode; wave: number }): number {
+  if (state.mode !== "campaign" || state.wave > CAMPAIGN_MAX) return 0;
+  return Math.max(0, state.wave - LATE_AFTER);
+}
+
+export function paceScale(state: { mode: PlayMode; wave: number }): number {
+  const depth = lateDepth(state);
+  return depth ? 1 + Math.min(LATE.speedCap, LATE.speed + depth * LATE.speedPerWave) : 1;
+}
+
+export function chewScale(state: { mode: PlayMode; wave: number }): number {
+  return 1 + Math.min(LATE.chewCap, lateDepth(state) * LATE.chewPerWave);
 }
 
 export function getWavePlan(state: {
@@ -119,7 +138,7 @@ export function getWavePlan(state: {
 }): Spawn[] {
   if (state.mode === "longNight") return longNightPlan(state.longNightWave, state.rng);
   if (state.wave > CAMPAIGN_MAX) return yearTwoPlan(state.wave);
-  return WAVES[state.wave - 1] ?? [];
+  return (state.mode === "campaign" ? CAMPAIGN_WAVES : WAVES)[state.wave - 1] ?? [];
 }
 
 export function yearTwoPlan(waveNum: number): Spawn[] {

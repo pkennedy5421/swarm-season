@@ -45,7 +45,7 @@ import {
   type GuideEntry,
 } from "./guide";
 import { FENCE_Y, FENCE2_Y, FENCE3_Y, defenseSpots, roofGun2At, roofGunAt, zapPoleReachAt } from "./layout";
-import { laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
+import { defenseScale, laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
 
 export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily";
 
@@ -1468,10 +1468,10 @@ function fireTurrets(state: GameState, dt: number): void {
       const target = nearestBugInRange(state, reach.x, reach.y, zapPoleRange(), true, true);
       if (target) {
         state.zapPoleCd = 0.55;
-        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", spots.zapPole.x, spots.zapPole.y - 36);
+        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", spots.zapPole.x, spots.zapPole.y - 36 * defenseScale());
         let fromId = 0;
         let fromX = spots.zapPole.x;
-        let fromY = spots.zapPole.y - 36;
+        let fromY = spots.zapPole.y - 36 * defenseScale();
         for (const hop of hops) {
           state.zapFlashes.push({
             x: fromX,

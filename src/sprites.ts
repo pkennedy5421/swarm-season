@@ -2,7 +2,7 @@
 
 import { BUGS, H, type BugKind } from "./data";
 import { bugHeading, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette } from "./depth";
-import { HOUSE_GROUND, houseWidth } from "./layout";
+import { HOUSE_GROUND, grownHouseWidth } from "./layout";
 import { laneCenterX, laneWidth, pieceScale } from "./yard";
 
 function softShadow(
@@ -362,7 +362,7 @@ export function houseArtRect(tier: number): { x: number; y: number; w: number; h
   const img = images[HOUSE_KEYS[Math.max(0, Math.min(7, tier - 1))]];
   if (!img) return null;
   const aspect = img.height / Math.max(1, img.width);
-  const w = Math.min(laneWidth() - 36, houseWidth(tier, aspect) * pieceScale());
+  const w = Math.min(laneWidth() - 36, grownHouseWidth(tier, aspect, pieceScale()));
   const h = w * aspect;
   return { x: laneCenterX() - w / 2, y: HOUSE_GROUND - h, w, h };
 }

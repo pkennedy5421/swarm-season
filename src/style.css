@@ -559,9 +559,9 @@ button.danger {
   #app {
     --yard-h: 100svh;
     /* Side margins hold the larger gun, helper and Live Yard controls. */
-    --col-w: 64px;
-    --live-w: 156px;
-    --side-pad: 176px;
+    --col-w: 74px;
+    --live-w: 180px;
+    --side-pad: 202px;
     --yard-w: min(calc(100vw - var(--side-pad) * 2), calc(var(--yard-h) * 1180 / 780));
     --yard-left: calc((100vw - var(--yard-w)) / 2);
     --beside-yard: calc(var(--yard-left) + var(--yard-w) + 10px);
@@ -574,20 +574,30 @@ button.danger {
   }
 
   .hud-frame .topbar {
-    font-size: 17px;
+    font-size: 20px;
   }
 
   .hud-frame .pill {
-    padding: 6px 12px;
+    padding: 7px 14px;
+  }
+
+  /* Taller pills push the bounty bar and second row down. */
+  .bounty {
+    top: 80px;
+    height: 10px;
+  }
+
+  .topbar.topbar-secondary {
+    top: 93px;
   }
 
   .gun-btn,
   .helper-btn {
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .gun-switcher {
-    --gun-h: min(37px, (100svh - 4px - (var(--guns) - 1) * 2px) / var(--guns));
+    --gun-h: min(43px, (100svh - 4px - (var(--guns) - 1) * 2px) / var(--guns));
     left: max(6px, calc(var(--yard-left) - var(--col-w) - 10px));
     right: auto;
   }
@@ -598,7 +608,15 @@ button.danger {
   }
 
   .helper-btn {
-    height: 37px;
+    height: 43px;
+  }
+
+  .helper-strip ~ .live-yard-hud {
+    bottom: 140px;
+  }
+
+  .live-tag {
+    font-size: 13px;
   }
 
   .live-yard-hud {
@@ -607,69 +625,77 @@ button.danger {
   }
 
   .live-chip {
-    height: 32px;
-    font-size: 12px;
+    height: 37px;
+    font-size: 14px;
   }
 
   .hud-toggle,
   .pause-btn {
-    height: 32px;
-    font-size: 14px;
+    height: 37px;
+    font-size: 16px;
   }
 
   .pause-btn {
-    width: 39px;
+    width: 45px;
   }
 
   .hud-chevron {
-    font-size: 16px;
+    font-size: 18px;
   }
 
   .panel {
-    width: min(1080px, calc(100vw - 72px));
+    width: min(1240px, calc(100vw - 72px));
     height: min(940px, calc(100svh - 24px));
     max-height: calc(100svh - 24px);
-    padding: 28px 32px 24px;
-    gap: 14px;
-    font-size: 17px;
+    padding: 30px 36px 26px;
+    gap: 16px;
+    font-size: 20px;
   }
 
   .panel h1 {
-    font-size: 36px;
+    font-size: 41px;
   }
 
   .panel h2 {
-    font-size: 26px;
+    font-size: 30px;
   }
 
   .panel button {
-    padding: 12px 16px;
-    font-size: 16px;
+    padding: 14px 18px;
+    font-size: 18px;
   }
 
   .panel.shed .shop {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(322px, 1fr));
     align-content: start;
-    gap: 10px;
+    gap: 12px;
     max-height: none;
   }
 
   .panel.shed .item {
-    padding: 12px 14px;
-    min-height: 64px;
+    padding: 14px 16px;
+    min-height: 74px;
   }
 
   .panel.shed .item strong {
-    font-size: 17px;
+    font-size: 20px;
   }
 
   .panel.shed .item small {
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .guide-grid {
     grid-template-columns: repeat(4, 1fr);
+  }
+
+  .guide-family strong {
+    font-size: 15px;
+  }
+
+  .guide-cell small {
+    font-size: 12px;
   }
 
   .guide-scroll {

@@ -2,6 +2,7 @@
 import { remapYard, saveInPhoneLane, newGame, startWave, tick, zapPoleRange, ZAP_POLE_RANGE } from "../src/game.ts";
 import { configureYard, laneDist, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX } from "../src/yard.ts";
 import { W } from "../src/data.ts";
+import { defenseSpots, zapPoleReachAt } from "../src/layout.ts";
 
 let failed = false;
 function check(label, ok, detail) {
@@ -83,6 +84,19 @@ check("zap does not reach a bug 160 units below", laneDist(pole.x, pole.y, farBe
   dist: Number(laneDist(pole.x, pole.y, farBelow.x, farBelow.y).toFixed(2)),
   oldScaled: Math.round(ZAP_POLE_RANGE * scale),
 });
+
+// Larger desktop defenses spread their layout, but the ones with a range at the fence keep the phone height.
+for (const fences of [{ fence2Owned: false, fence3Owned: false }, { fence2Owned: true, fence3Owned: true }]) {
+  configureYard(W, false);
+  const phoneSpots = defenseSpots(fences);
+  configureYard(viewW, true);
+  const wideSpots = defenseSpots(fences);
+  const drift = Object.fromEntries(
+    ["snap", "popPots", "thumper", "sprinkler", "burnerVent", "saltRing"].map((id) => [id, Number((wideSpots[id].y - phoneSpots[id].y).toFixed(1))]),
+  );
+  check(`fence-side defenses keep their phone height (${fences.fence3Owned ? 3 : 1} fence rows)`, Object.values(drift).every((dy) => Math.abs(dy) <= 8), drift);
+}
+check("zap range origin keeps its phone height", zapPoleReachAt().y === 580, { y: zapPoleReachAt().y });
 
 // Held-gun aim has no range cap. It should lock the bug that is closer on screen,
 // even when the sideways bug looks closer after the lane stretch is divided out.

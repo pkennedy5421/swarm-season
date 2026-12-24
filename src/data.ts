@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 /** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
 export const MAX_WAVE = 50;
 
@@ -170,8 +170,40 @@ export const BUGS: Record<BugKind, BugDef> = {
   glowRammer: { name: "Glow Stag Rammer", element: "carapacine", hp: 120, speed: 22, radius: 18, houseDps: 12, fenceDps: 16, charge: true, glow: true, color: "#5a4a30", accent: "#6fe0d6" },
 };
 
-/** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. */
-export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean };
+/** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. `swarm` bugs are the closing rush. */
+export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean; swarm?: boolean };
+
+/** Wave clear pay is `clearBase + clearPerWave * wave`; a bounty crate pays `bountyPerWave * wave` every `bountyEvery` paying kills. */
+export const ECONOMY = {
+  clearBase: 220,
+  clearPerWave: 45,
+  bountyEvery: 50,
+  bountyPerWave: 85,
+  /** Share of the listed Overnight Catch rate that is actually paid. */
+  overnight: 0.75,
+};
+
+/** Damage from every yard defense, roof mount and tower, against the gun's full damage. */
+export const DEFENSE_POWER = 0.8;
+
+/** Every campaign and Year Two wave closes with a dense rush that drops no loot. */
+export const FINAL_SWARM = {
+  gap: 2.5,
+  /** Seconds the whole rush takes to arrive. */
+  spread: 3,
+  base: 10,
+  perWave: 0.8,
+  /** Late waves already carry a mid-wave swarm, so the closing rush stops growing here. */
+  cap: 22,
+  /** Year Two rushes start here and grow per wave into it. */
+  yearTwoBase: 26,
+  yearTwoPerWave: 0.2,
+  yearTwoCap: 38,
+  /** Breather waves (11, 16, 21...) and boss waves close with a smaller rush. */
+  light: 0.6,
+  /** Seconds before the rush that the SWARM banner shows. */
+  warn: 2,
+};
 
 // Early teach (1-4) stays sparse. From wave 5 the yard ramps: wave 6 wood fences
 // leak unless the player upgrades. Later chapters keep denser pressure packs.
@@ -578,25 +610,29 @@ export const WAVES: Spawn[][] = [
 export const LATE_AFTER = 15;
 export const LATE = {
   /** Spawn times shrink by this much at the first late wave, then a bit more each wave. */
-  squeeze: 0.86,
+  squeeze: 0.8,
   squeezePerWave: 0.006,
   squeezeFloor: 0.68,
-  swarm: 8,
-  swarmPerWave: 1.2,
-  ironbacks: 2,
-  ironbacksPerWave: 1.2,
+  /** Swarm and Ironbacks start heavier and grow slower, so waves 16-30 bite and 34-39 stop being a wall. */
+  swarm: 20,
+  swarmPerWave: 0.6,
+  ironbacks: 7,
+  ironbacksPerWave: 0.9,
   ironbackHp: 2,
   ironbackHpPerWave: 0.05,
   ironbackHpCap: 0.8,
-  ironbackCap: 26,
+  ironbackCap: 22,
   /** The Thunder Lance unlocks at wave 41; waves past it need thicker skins to stay a fight. */
   lanceAfter: 41,
-  lanceHpPerWave: 0.1,
-  lanceIronbackHpPerWave: 0.2,
+  lanceHpPerWave: 0.22,
+  lanceIronbackHpPerWave: 0.3,
+  /** The Ironback cap also grows past wave 41, since the Lance melts single targets. Year Two stays at the wave 50 cap. */
+  lanceIronbacksPerWave: 1,
   /** Share of the Ironbacks that come along on a boss wave. */
   bossIronbacks: 0.4,
   hpPerWave: 0.02,
-  hpCap: 0.6,
+  /** With the early ramp's 0.5 on top, late waves top out where they did before the early ramp grew. */
+  hpCap: 0.32,
   speed: 0.06,
   speedPerWave: 0.006,
   speedCap: 0.25,
@@ -604,8 +640,72 @@ export const LATE = {
   chewCap: 1,
 };
 
+/**
+ * Waves 34-41 come before the Lance and were a wall for anyone not aiming hard; wave 48 opens on two
+ * Spore Puffers. Their swarm and Ironbacks shrink by these shares so the climb stays smooth.
+ */
+export const LATE_EASE: Record<number, number> = { 34: 0.92, 35: 0.9, 36: 0.85, 37: 0.78, 38: 0.88, 39: 0.88, 41: 0.92, 48: 0.8 };
+
+/** From wave 8 a few Ironbacks join before the late ramp, so leaning on the yard stops working early. */
+export const EARLY_IRONBACKS = { from: 8, every: 2 };
+
 /** What the campaign spawns. Year Two keeps remixing `WAVES`. */
-export const CAMPAIGN_WAVES: Spawn[][] = WAVES.map((plan, index) => withLateRamp(plan, index + 1));
+export const CAMPAIGN_WAVES: Spawn[][] = WAVES.map((plan, index) =>
+  withFinalSwarm(withLateRamp(withEarlyIronbacks(plan, index + 1), index + 1), index + 1, finalSwarmSize(index + 1)),
+);
+
+function withEarlyIronbacks(plan: Spawn[], waveNumber: number): Spawn[] {
+  if (waveNumber < EARLY_IRONBACKS.from || waveNumber > LATE_AFTER) return plan;
+  const count = 1 + Math.floor((waveNumber - EARLY_IRONBACKS.from) / EARLY_IRONBACKS.every);
+  const lastAt = plan.reduce((max, spawn) => Math.max(max, spawn.at), 0);
+  const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({
+    at: Number((6 + ((i + 0.5) / count) * (lastAt - 10)).toFixed(2)),
+    kind: "nibbler",
+    x: [120, 270, 195, 90, 300][(i + waveNumber) % 5],
+    bonus: true,
+    ironback: true,
+  }));
+  return merge(plan, ironbacks);
+}
+
+/** Breathers (11, 16, 21...) and boss waves, by their 1-50 chapter wave. */
+export function lightWave(waveNumber: number): boolean {
+  const chapter = ((waveNumber - 1) % MAX_WAVE) + 1;
+  return chapter % 10 === 0 || (chapter > 10 && chapter % 5 === 1);
+}
+
+/** How many bugs close this wave. */
+export function finalSwarmSize(waveNumber: number): number {
+  const full =
+    waveNumber > MAX_WAVE
+      ? Math.min(FINAL_SWARM.yearTwoCap, FINAL_SWARM.yearTwoBase + (waveNumber - MAX_WAVE) * FINAL_SWARM.yearTwoPerWave)
+      : Math.min(FINAL_SWARM.cap, FINAL_SWARM.base + waveNumber * FINAL_SWARM.perWave);
+  return Math.round(full * (lightWave(waveNumber) ? FINAL_SWARM.light : 1));
+}
+
+/** The closing rush: the wave's own light bugs, plus quick fodder, all arriving within a few seconds. */
+export function withFinalSwarm(plan: Spawn[], waveNumber: number, size: number): Spawn[] {
+  if (size <= 0) return plan;
+  const lastAt = plan.reduce((max, spawn) => Math.max(max, spawn.at), 0);
+  const own = [...new Set(plan.filter((spawn) => !spawn.ironback && BUGS[spawn.kind].hp <= 30 && !BUGS[spawn.kind].queenCredits).map((spawn) => spawn.kind))];
+  const quick: BugKind = waveNumber >= 42 ? "glowDart" : "dart";
+  const kinds: BugKind[] = waveNumber <= 2 ? ["nibbler"] : [...own.filter((kind) => kind !== "egg"), quick, quick];
+  const start = lastAt + FINAL_SWARM.gap;
+  const xs = [80, 310, 140, 250, 195, 110, 280, 60, 330, 170, 220];
+  const rush: Spawn[] = Array.from({ length: size }, (_, i) => ({
+    at: Number((start + (i / size) * FINAL_SWARM.spread).toFixed(2)),
+    kind: kinds[(i * 5 + waveNumber) % kinds.length],
+    x: xs[(i + waveNumber) % xs.length] + ((i * 13) % 17) - 8,
+    bonus: true,
+    swarm: true,
+  }));
+  return merge(plan, rush);
+}
+
+/** When the closing rush starts, or Infinity if this plan has none. */
+export function swarmStart(plan: Spawn[]): number {
+  return plan.find((spawn) => spawn.swarm)?.at ?? Infinity;
+}
 
 function wave(rows: [number, BugKind, number][]): Spawn[] {
   return rows.map(([at, kind, x]) => ({ at, kind, x }));
@@ -623,8 +723,8 @@ function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spa
   }));
 }
 
-function withLateRamp(plan: Spawn[], waveNumber: number): Spawn[] {
-  const depth = waveNumber - LATE_AFTER;
+/** Squeezes the plan and adds a loot-free swarm plus Ironbacks. Year Two passes its own depth. */
+export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumber - LATE_AFTER): Spawn[] {
   if (depth <= 0) return plan;
 
   const squeeze = Math.max(LATE.squeezeFloor, LATE.squeeze - depth * LATE.squeezePerWave);
@@ -633,8 +733,9 @@ function withLateRamp(plan: Spawn[], waveNumber: number): Spawn[] {
   const xs = [90, 270, 150, 330, 60, 210, 120, 300, 180, 240];
 
   // Breathers and boss waves get a thinner swarm; Ironbacks keep coming.
-  const light = waveNumber % 10 === 0 || waveNumber % 5 === 1;
-  const swarmSize = Math.round((LATE.swarm + depth * LATE.swarmPerWave) * (light ? 0.6 : 1));
+  const light = lightWave(waveNumber);
+  const ease = waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] ?? 1 : 1;
+  const swarmSize = Math.round((LATE.swarm + depth * LATE.swarmPerWave) * (light ? 0.6 : 1) * ease);
   const pool = plan.filter((spawn) => !BUGS[spawn.kind].boss && !BUGS[spawn.kind].queenCredits);
   const packs = Math.ceil(swarmSize / 5);
   const swarm: Spawn[] = Array.from({ length: swarmSize }, (_, i) => {
@@ -650,8 +751,10 @@ function withLateRamp(plan: Spawn[], waveNumber: number): Spawn[] {
   const armored: BugKind[] = ["nibbler"];
   if (waveNumber >= 21) armored.push("hauler");
   if (waveNumber >= 26) armored.push("hornet");
-  const bossShare = waveNumber % 10 === 0 && waveNumber < MAX_WAVE ? LATE.bossIronbacks : 1;
-  const count = Math.round(Math.min(LATE.ironbackCap, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare);
+  const bossShare = waveNumber % 10 === 0 && waveNumber % MAX_WAVE !== 0 ? LATE.bossIronbacks : 1;
+  const lanceWaves = Math.min(MAX_WAVE - LATE.lanceAfter, Math.max(0, waveNumber - LATE.lanceAfter));
+  const cap = LATE.ironbackCap + lanceWaves * LATE.lanceIronbacksPerWave;
+  const count = Math.round(Math.min(cap, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare * ease);
   const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({
     at: Number((3 + (Math.floor(i / 2) / Math.ceil(count / 2)) * lastAt * 0.85 + (i % 2) * 0.6).toFixed(2)),
     kind: armored[i % armored.length],
@@ -681,24 +784,20 @@ function withPressure(plan: Spawn[], waveNumber: number): Spawn[] {
     fodder = ["nibbler", "dart", "hornet", "slime"];
   } else if (waveNumber >= 22) {
     packSize = 4;
-    every = 11;
-    fodder = ["nibbler", "dart", "flea"];
-  } else if (waveNumber >= 12) {
-    packSize = 3;
-    every = 12;
-    fodder = ["nibbler", "dart"];
-  } else if (waveNumber >= 8) {
-    packSize = 2;
-    every = 12;
-    fodder = ["nibbler", "dart"];
-  } else if (waveNumber >= 7) {
-    packSize = 3;
-    every = 11;
-    fodder = ["nibbler", "dart"];
-  } else if (waveNumber >= 5) {
-    packSize = 2;
     every = 10;
-    fodder = ["nibbler", "dart"];
+    fodder = ["nibbler", "dart", "flea", "pill"];
+  } else if (waveNumber >= 12) {
+    packSize = 4;
+    every = 10;
+    fodder = ["nibbler", "dart", "pill", "flea"];
+  } else if (waveNumber >= 8) {
+    packSize = 4;
+    every = 7;
+    fodder = ["nibbler", "dart", "pill", "flea"];
+  } else if (waveNumber >= 5) {
+    packSize = 3;
+    every = 7;
+    fodder = ["nibbler", "dart", "flea"];
   }
 
   // Boss waves already carry dart lines; lighter pressure only.
@@ -736,6 +835,9 @@ export const GUNS: Record<
   firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
 };
+
+/** Each extra Nail Post, Zap Pole or Sprinkler costs this much more of the base price than the one before. */
+export const COPY_PRICE_STEP = 0.5;
 
 export const PRICES = {
   fence: 900,

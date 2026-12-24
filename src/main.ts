@@ -21,6 +21,8 @@ import {
   HOUSE_Y,
   ZAP_FLASH_LIFE,
   buy,
+  copiesOwned,
+  copyPrice,
   defenseActive,
   enterLongNight,
   enterYearTwo,
@@ -35,6 +37,7 @@ import {
   phaseAfterLoad,
   repairCost,
   startWave,
+  swarmCue,
   tick,
   toggleLiveSlot,
   useBugBomb,
@@ -80,7 +83,7 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
-import { FENCE_ART, SIDE_CLEAR } from "./layout";
+import { FENCE_ART, MAX_COPIES, SIDE_CLEAR, type MultiPiece } from "./layout";
 import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
@@ -502,6 +505,9 @@ function draw(): void {
     ctx.fillText(toast, toastX + 18, 143);
   }
 
+  const swarm = swarmCue(state);
+  if (swarm > 0) drawSwarmBanner(swarm);
+
   if (paused && state.phase === "play") {
     ctx.fillStyle = "#1a221488";
     ctx.fillRect(0, 0, viewW, H);
@@ -522,6 +528,25 @@ function draw(): void {
     ctx.fillText(String(Math.ceil(countdown)), laneCenterX(), 390);
     ctx.textAlign = "start";
   }
+}
+
+/** The closing-rush warning: a red band across the yard, pulsing while it shows. */
+function drawSwarmBanner(strength: number): void {
+  const cx = laneCenterX();
+  const pulse = 1 + 0.06 * Math.sin(state.time * 14);
+  ctx.save();
+  ctx.globalAlpha = strength * 0.9;
+  ctx.fillStyle = "#5a1410";
+  ctx.fillRect(cx - 150, 214, 300, 56);
+  ctx.strokeStyle = "#f2c94c";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(cx - 148.5, 215.5, 297, 53);
+  ctx.globalAlpha = strength;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fff4d6";
+  ctx.font = `800 ${Math.round(34 * pulse)}px Georgia, 'Times New Roman', serif`;
+  ctx.fillText("SWARM!", cx, 254);
+  ctx.restore();
 }
 
 function chapterLabel(): string {
@@ -1339,9 +1364,9 @@ function defenseItems(): string {
     item("popPots", "Pop Pots", state.popPotsOwned ? "Owned" : "Burst when jumpers land", state.popPotsOwned ? "Owned" : `${PRICES.popPots}`, state.popPotsOwned),
     item("thumper", "Thumper", state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${PRICES.thumper}`, state.thumperOwned),
     item("deepFoot", "Deep Footing", state.deepFootOwned ? "Owned" : "Stops Tunnelers", state.deepFootOwned ? "Owned" : state.fenceOwned ? `${PRICES.deepFoot}` : "Needs fence", state.deepFootOwned || !state.fenceOwned),
-    item("nail", "Nail Post", state.nailOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Shoots the nearest bug", state.nailOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.nail}`, state.nailOwned || state.houseTier < 2),
-    item("sprinkler", "Sprinkler", state.sprinklerOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Slows and hurts nearby bugs", state.sprinklerOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.sprinkler}`, state.sprinklerOwned || state.houseTier < 2),
-    item("zapPole", "Zap Pole", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Needs the cabin" : "Chips nearby bugs", state.zapPoleOwned ? "Owned" : state.houseTier < 2 ? "Locked" : `${PRICES.zapPole}`, state.zapPoleOwned || state.houseTier < 2),
+    copyItem("nail", "Nail Post", "Shoots the nearest bug"),
+    copyItem("sprinkler", "Sprinkler", "Slows and hurts nearby bugs"),
+    copyItem("zapPole", "Zap Pole", "Chips nearby bugs"),
     item("lobPot", "Lob Pot", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.lobPot}`, state.lobPotOwned || state.houseTier < 3),
     item("yardLamp", "Yard Lamp", state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${PRICES.yardLamp}`, state.yardLampOwned),
     item("scarecrow", "Scarecrow", state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${PRICES.scarecrow}`, state.scarecrowOwned),
@@ -1374,6 +1399,17 @@ function helperItems(): string {
     item("patchKit", "Patch Kit", helperDetail(state.patchKits, "P", "Kit"), `${PRICES.patchKit}`, false),
     item("picnicDecoy", "Picnic Decoy", helperDetail(state.picnicDecoys, "O", "Decoy"), `${PRICES.picnicDecoy}`, false),
   ].join("");
+}
+
+/** A piece the Shed sells several of: shows how many stand in the yard and what the next one costs. */
+function copyItem(id: MultiPiece, title: string, detail: string): string {
+  const owned = copiesOwned(state, id);
+  const max = MAX_COPIES[id];
+  const locked = state.houseTier < 2;
+  const full = owned >= max;
+  const name = owned ? `${title} ${owned}/${max}` : title;
+  const note = full ? `All ${max} placed` : locked ? "Needs the cabin" : owned ? `Add another: ${detail.toLowerCase()}` : detail;
+  return item(id, name, note, full ? "Owned" : locked ? "Locked" : `${copyPrice(id, owned)}`, full || locked);
 }
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {

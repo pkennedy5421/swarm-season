@@ -1,4 +1,4 @@
-import { BUGS, ELEMENTS, type BugKind, type ElementId, type FenceMaterial } from "./data";
+import { BUGS, ECONOMY, ELEMENTS, type BugKind, type ElementId, type FenceMaterial } from "./data";
 
 export const GUIDE_MILESTONES = [10, 50, 200, 1000, 5000] as const;
 export const STAMP_THRESHOLDS = [10, 50, 200] as const; // bronze, silver, gold
@@ -226,7 +226,7 @@ export function overnightRate(state: MetaState): number {
   if (state.towerOwned) rate += 12;
   if (state.roof2Owned) rate += 14;
   if (state.searchlightsOwned) rate += 10;
-  return rate;
+  return Math.round(rate * ECONOMY.overnight);
 }
 
 export function computeOvernight(state: MetaState, now = Date.now()): { credits: number; hours: number } {

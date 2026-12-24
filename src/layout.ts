@@ -106,6 +106,46 @@ function spotsFor(frontFence: number): Spots {
 
 const SPOTS = [spotsFor(FENCE_Y), spotsFor(FENCE2_Y), spotsFor(FENCE3_Y)];
 
+/** Pieces the Shed sells more than one of, and how many. */
+export type MultiPiece = "nail" | "zapPole" | "sprinkler";
+export const MAX_COPIES: Record<MultiPiece, number> = { nail: 8, zapPole: 2, sprinkler: 3 };
+
+/**
+ * Where the second and later copies stand. The home yard is full, so they go out on the lawn:
+ * a row of posts above the Glue Patch, a short row above that, and a sprinkler under the Lookout Bell.
+ */
+function extrasFor(frontFence: number): Record<MultiPiece, { x: number; y: number }[]> {
+  const near = frontFence - FENCE_ART.above - 10;
+  const postRow = near - 160;
+  const backRow = near - 228;
+  return {
+    nail: [
+      { x: 92, y: postRow },
+      { x: 298, y: postRow },
+      { x: 147, y: postRow },
+      { x: 243, y: postRow },
+      { x: 347, y: postRow },
+      { x: 110, y: backRow },
+      { x: 280, y: backRow },
+    ],
+    zapPole: [{ x: 195, y: postRow }],
+    sprinkler: [
+      { x: 50, y: near - 55 },
+      { x: 195, y: backRow },
+    ],
+  };
+}
+
+const EXTRAS = [extrasFor(FENCE_Y), extrasFor(FENCE2_Y), extrasFor(FENCE3_Y)];
+
+/** Every copy's gameplay point, first copy first, for `count` owned copies. */
+export function copySpots(fences: { fence2Owned: boolean; fence3Owned: boolean }, id: MultiPiece, count: number): { x: number; y: number }[] {
+  const row = fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0;
+  const first = defenseSpots(fences)[id];
+  const extras = EXTRAS[row][id].slice(0, Math.max(0, count - 1)).map((spot) => ({ x: mapLaneX(spot.x), y: spot.y }));
+  return count > 0 ? [first, ...extras] : [];
+}
+
 let spotCache: { key: string; spots: Spots } | null = null;
 
 export function defenseSpots(fences: { fence2Owned: boolean; fence3Owned: boolean }): Spots {
@@ -136,4 +176,9 @@ export function roofGun2At(): { x: number; y: number } {
 
 export function zapPoleReachAt(): { x: number; y: number } {
   return { x: mapLaneX(ZAP_POLE_REACH.x), y: ZAP_POLE_REACH.y };
+}
+
+/** Where each Zap Pole measures range from: the first from its reach point, later ones from where they stand. */
+export function zapPoleReaches(fences: { fence2Owned: boolean; fence3Owned: boolean }, count: number): { x: number; y: number }[] {
+  return copySpots(fences, "zapPole", count).map((spot, i) => (i === 0 ? zapPoleReachAt() : spot));
 }

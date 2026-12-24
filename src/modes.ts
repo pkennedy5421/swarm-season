@@ -1,4 +1,15 @@
-import { BUGS, CAMPAIGN_WAVES, LATE, LATE_AFTER, WAVES, type BugKind, type Spawn } from "./data";
+import {
+  BUGS,
+  CAMPAIGN_WAVES,
+  LATE,
+  LATE_AFTER,
+  WAVES,
+  finalSwarmSize,
+  withFinalSwarm,
+  withLateRamp,
+  type BugKind,
+  type Spawn,
+} from "./data";
 
 export type PlayMode = "campaign" | "yearTwo" | "longNight";
 
@@ -101,33 +112,41 @@ export function waveCapLabel(state: { mode: PlayMode; wave: number; longNightWav
 /** Hp multiplier. Campaign stays 1 through the teach waves, then ramps. */
 export function threatScale(state: { mode: PlayMode; wave: number; longNightWave: number }): number {
   if (state.mode === "longNight") {
-    return 1.15 + Math.min(1.6, (state.longNightWave - 1) * 0.04);
+    return LONG_NIGHT.hp + Math.min(LONG_NIGHT.hpCap, (state.longNightWave - 1) * LONG_NIGHT.hpPerNight);
   }
   if (state.mode === "yearTwo" || state.wave > CAMPAIGN_MAX) {
     const yearIndex = state.wave - CAMPAIGN_MAX; // 1..50 for waves 51..100
-    return 1.18 + Math.min(0.55, yearIndex * 0.008);
+    return YEAR_TWO.hp + yearIndex * YEAR_TWO.hpPerWave;
   }
   if (state.wave <= 4) return 1;
-  return 1 + Math.min(0.22, (state.wave - 4) * 0.028) + Math.min(LATE.hpCap, lateDepth(state) * LATE.hpPerWave) + lanceDepth(state) * LATE.lanceHpPerWave;
+  return 1 + Math.min(EARLY.hpCap, (state.wave - 4) * EARLY.hpPerWave) + Math.min(LATE.hpCap, lateDepth(state) * LATE.hpPerWave) + lanceDepth(state) * LATE.lanceHpPerWave;
 }
 
+/** Year Two starts a little under wave 50's skins, since its remixed waves are denser, and climbs past them. */
+export const YEAR_TWO = { hp: 2.9, hpPerWave: 0.025, lanceDepth: 9 };
+/** Waves 5 and up get tougher skins before the late ramp joins in. */
+export const EARLY = { hpPerWave: 0.07, hpCap: 0.5, speedPerWave: 0.012, speedCap: 0.12, chewPerWave: 0.06, chewCap: 0.6 };
+
 export function lanceDepth(state: { mode: PlayMode; wave: number }): number {
+  if (state.mode === "yearTwo" || (state.mode === "campaign" && state.wave > CAMPAIGN_MAX)) return YEAR_TWO.lanceDepth;
   return lateDepth(state) ? Math.max(0, state.wave - LATE.lanceAfter) : 0;
 }
 
-/** Waves into the campaign's late ramp; 0 before it and in other modes. */
+/** Waves into the late ramp: campaign past wave 15, and all of Year Two. 0 in The Long Night. */
 export function lateDepth(state: { mode: PlayMode; wave: number }): number {
-  if (state.mode !== "campaign" || state.wave > CAMPAIGN_MAX) return 0;
+  if (state.mode === "longNight") return 0;
   return Math.max(0, state.wave - LATE_AFTER);
 }
 
 export function paceScale(state: { mode: PlayMode; wave: number }): number {
   const depth = lateDepth(state);
-  return depth ? 1 + Math.min(LATE.speedCap, LATE.speed + depth * LATE.speedPerWave) : 1;
+  if (depth) return 1 + Math.min(LATE.speedCap, LATE.speed + depth * LATE.speedPerWave);
+  return state.mode === "longNight" || state.wave <= 4 ? 1 : 1 + Math.min(EARLY.speedCap, (state.wave - 4) * EARLY.speedPerWave);
 }
 
 export function chewScale(state: { mode: PlayMode; wave: number }): number {
-  return 1 + Math.min(LATE.chewCap, lateDepth(state) * LATE.chewPerWave);
+  const early = state.mode === "longNight" ? 0 : Math.min(EARLY.chewCap, Math.max(0, state.wave - 6) * EARLY.chewPerWave);
+  return 1 + early + Math.min(LATE.chewCap, lateDepth(state) * LATE.chewPerWave);
 }
 
 export function getWavePlan(state: {
@@ -141,7 +160,7 @@ export function getWavePlan(state: {
   return (state.mode === "campaign" ? CAMPAIGN_WAVES : WAVES)[state.wave - 1] ?? [];
 }
 
-export function yearTwoPlan(waveNum: number): Spawn[] {
+function buildYearTwoPlan(waveNum: number): Spawn[] {
   const baseIndex = (waveNum - 1) % CAMPAIGN_MAX;
   const base = WAVES[baseIndex] ?? [];
   const yearDepth = Math.floor((waveNum - 1) / CAMPAIGN_MAX); // 1 for 51–100
@@ -177,10 +196,15 @@ export function yearTwoPlan(waveNum: number): Spawn[] {
       });
     }
   }
-  return mergeSpawns(remixed, extra);
+  const yearIndex = waveNum - CAMPAIGN_MAX;
+  const ramped = withLateRamp(mergeSpawns(remixed, extra), waveNum, YEAR_TWO_RAMP.depth + Math.floor(yearIndex * YEAR_TWO_RAMP.depthPerWave));
+  return withFinalSwarm(ramped, waveNum, finalSwarmSize(waveNum));
 }
 
-export function longNightPlan(nightWave: number, seed: number): Spawn[] {
+/** Year Two plans get the late ramp's swarm and Ironbacks as if they were this many waves past wave 15. */
+const YEAR_TWO_RAMP = { depth: 33, depthPerWave: 0.2 };
+
+function buildLongNightPlan(nightWave: number, seed: number): Spawn[] {
   const tier = Math.min(4, Math.floor((nightWave - 1) / 5));
   const pool = LONG_NIGHT_POOL.slice(0, tier + 1).flat();
   const length = 28 + nightWave * 1.1;
@@ -202,17 +226,48 @@ export function longNightPlan(nightWave: number, seed: number): Spawn[] {
     plan.push({ at: 1, kind: boss, x: 195 });
   }
 
-  // Closing swarm
-  for (let i = 0; i < 4 + Math.floor(nightWave / 8); i++) {
+  const ironbacks = Math.min(LONG_NIGHT.ironbackCap, LONG_NIGHT.ironbacks + Math.floor(nightWave * LONG_NIGHT.ironbacksPerNight));
+  for (let i = 0; i < ironbacks; i++) {
     plan.push({
-      at: Number((length + 1 + i * 0.25).toFixed(2)),
+      at: Number((3 + ((i + 0.5) / ironbacks) * (length - 4)).toFixed(2)),
+      kind: nightWave >= 12 && i % 3 === 2 ? "hornet" : "nibbler",
+      x: clampX(80 + ((i * 71 + nightWave * 13) % 230)),
+      bonus: true,
+      ironback: true,
+    });
+  }
+
+  const rush = Math.min(LONG_NIGHT.swarmCap, LONG_NIGHT.swarm + Math.floor(nightWave * LONG_NIGHT.swarmPerNight));
+  for (let i = 0; i < rush; i++) {
+    plan.push({
+      at: Number((length + 2 + (i / rush) * 3).toFixed(2)),
       kind: nightWave >= 8 ? "glowDart" : "dart",
-      x: clampX(100 + i * 40),
+      x: clampX(70 + ((i * 47) % 250)),
+      swarm: true,
     });
   }
 
   return mergeSpawns(plan);
 }
+
+const LONG_NIGHT = { hp: 1.25, hpPerNight: 0.05, hpCap: 1.8, swarm: 6, swarmPerNight: 0.4, swarmCap: 30, ironbacks: 3, ironbacksPerNight: 0.6, ironbackCap: 20 };
+
+/** Plans are read every tick, so each Year Two wave and night is built once. */
+function cached<T extends unknown[]>(build: (...args: T) => Spawn[]): (...args: T) => Spawn[] {
+  const plans = new Map<string, Spawn[]>();
+  return (...args: T) => {
+    const key = args.join(":");
+    let plan = plans.get(key);
+    if (!plan) {
+      plan = build(...args);
+      plans.set(key, plan);
+    }
+    return plan;
+  };
+}
+
+export const yearTwoPlan = cached(buildYearTwoPlan);
+export const longNightPlan = cached(buildLongNightPlan);
 
 function mergeSpawns(...parts: Spawn[][]): Spawn[] {
   return parts.flat().sort((a, b) => a.at - b.at || a.x - b.x);

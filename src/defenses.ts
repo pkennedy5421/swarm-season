@@ -3,8 +3,8 @@
  */
 
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
-import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, zapPoleRange, type GameState } from "./game";
-import { PIECE_ART, defenseSpots, roofGun2At, roofGunAt, zapPoleReachAt, type PieceId } from "./layout";
+import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, sprinklerSpots, zapPoleRange, type GameState } from "./game";
+import { PIECE_ART, copySpots, defenseSpots, roofGun2At, roofGunAt, zapPoleReaches, type MultiPiece, type PieceId } from "./layout";
 import { laneScale, pieceScale } from "./yard";
 import { houseArtRect } from "./sprites";
 
@@ -213,8 +213,8 @@ function paintNailGun(g: G): void {
   box(g, -2, 8, 4, 5, "#2c3236", 1);
 }
 
-function drawNail(ctx: G, state: GameState, x: number, y: number, scale: number, bar: Bar): void {
-  const dead = state.nailHp <= 0;
+function drawNail(ctx: G, state: GameState, x: number, y: number, scale: number, bar: Bar, hp: number): void {
+  const dead = hp <= 0;
   put(ctx, bake("nailStand", 18, 24, scale, paintNailStand), x, y);
   const head = bake("nailGun", 18, 23, scale, paintNailGun, false, 14);
   const angle = dead ? 1.9 : aim(state, x, y - 22, 0.9);
@@ -234,7 +234,7 @@ function drawNail(ctx: G, state: GameState, x: number, y: number, scale: number,
     ctx.ellipse(x, y - 23, 10, 9, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  bar(x - 16, y + 3, 32, state.nailHp / state.nailMax, "#d9d3c4");
+  bar(x - 16, y + 3, 32, hp / state.nailMax, "#d9d3c4");
 }
 
 function puff(ctx: G, x: number, y: number, time: number, color: string): void {
@@ -746,10 +746,11 @@ export function drawYardDecals(ctx: G, state: GameState): void {
     ctx.restore();
   };
   if (defenseActive(state, "zapPole")) {
-    const reach = zapPoleReachAt();
-    range(reach.x, reach.y, zapPoleRange(), "rgba(150,226,255,0.6)");
+    for (const reach of zapPoleReaches(state, state.zapPoleCds.length)) range(reach.x, reach.y, zapPoleRange(), "rgba(150,226,255,0.6)");
   }
-  if (defenseActive(state, "sprinkler")) range(spots.sprinkler.x, spots.sprinkler.y, sprinklerRange(), "rgba(214,242,255,0.6)");
+  if (defenseActive(state, "sprinkler")) {
+    for (const head of sprinklerSpots(state)) range(head.x, head.y, sprinklerRange(), "rgba(214,242,255,0.6)");
+  }
   const flat = (id: "glue" | "saltRing", paint: (g: G) => void) => {
     const art = PIECE_ART[id];
     put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), spots[id].x, spots[id].y + art.foot);
@@ -780,10 +781,17 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar): YardPiece[] {
   add("lookoutBell", state.lookoutBellOwned, still("bell", "lookoutBell", paintBell));
   add("repairBench", state.repairBenchOwned, still("bench", "repairBench", paintBench));
   add("thumper", defenseActive(state, "thumper"), (x, y) => drawThumper(ctx, state, x, y, scale));
-  add("sprinkler", defenseActive(state, "sprinkler"), (x, y) => drawSprinkler(ctx, state, x, y, scale));
-  add("zapPole", defenseActive(state, "zapPole"), (x, y) => drawZapPole(ctx, state, x, y, scale));
+  const copies = (id: MultiPiece, count: number, draw: (x: number, ground: number, i: number) => void) => {
+    if (!defenseActive(state, id)) return;
+    copySpots(state, id, count).forEach((spot, i) => {
+      const base = spot.y + PIECE_ART[id].foot;
+      pieces.push({ base, draw: () => draw(spot.x, base, i) });
+    });
+  };
+  copies("sprinkler", state.sprinklers, (x, y) => drawSprinkler(ctx, state, x, y, scale));
+  copies("zapPole", state.zapPoleCds.length, (x, y) => drawZapPole(ctx, state, x, y, scale));
   add("burnerVent", defenseActive(state, "burnerVent"), (x, y) => drawBurner(ctx, state, x, y, scale));
-  add("nail", defenseActive(state, "nail"), (x, y) => drawNail(ctx, state, x, y, scale, bar));
+  copies("nail", state.nailHps.length, (x, y, i) => drawNail(ctx, state, x, y, scale, bar, state.nailHps[i]));
   add("tower", state.towerOwned, (x, y) => drawTower(ctx, state, x, y, scale));
   add("scarecrow", defenseActive(state, "scarecrow"), (x, y) => drawScarecrow(ctx, state, x, y, scale, bar));
   add("yardLamp", defenseActive(state, "yardLamp"), (x, y) => drawLamp(ctx, state, x, y, scale));

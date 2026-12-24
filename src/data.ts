@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 /** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
 export const MAX_WAVE = 50;
 
@@ -170,7 +170,8 @@ export const BUGS: Record<BugKind, BugDef> = {
   glowRammer: { name: "Glow Stag Rammer", element: "carapacine", hp: 120, speed: 22, radius: 18, houseDps: 12, fenceDps: 16, charge: true, glow: true, color: "#5a4a30", accent: "#6fe0d6" },
 };
 
-export type Spawn = { at: number; kind: BugKind; x: number };
+/** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. */
+export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean };
 
 // Early teach (1-4) stays sparse. From wave 5 the yard ramps: wave 6 wood fences
 // leak unless the player upgrades. Later chapters keep denser pressure packs.
@@ -573,6 +574,39 @@ export const WAVES: Spawn[][] = [
   ),
 ].map((plan, index) => withPressure(plan, index + 1));
 
+/** Campaign waves past this one get the late ramp. */
+export const LATE_AFTER = 15;
+export const LATE = {
+  /** Spawn times shrink by this much at the first late wave, then a bit more each wave. */
+  squeeze: 0.86,
+  squeezePerWave: 0.006,
+  squeezeFloor: 0.68,
+  swarm: 8,
+  swarmPerWave: 1.2,
+  ironbacks: 2,
+  ironbacksPerWave: 1.2,
+  ironbackHp: 2,
+  ironbackHpPerWave: 0.05,
+  ironbackHpCap: 0.8,
+  ironbackCap: 26,
+  /** The Thunder Lance unlocks at wave 41; waves past it need thicker skins to stay a fight. */
+  lanceAfter: 41,
+  lanceHpPerWave: 0.1,
+  lanceIronbackHpPerWave: 0.2,
+  /** Share of the Ironbacks that come along on a boss wave. */
+  bossIronbacks: 0.4,
+  hpPerWave: 0.02,
+  hpCap: 0.6,
+  speed: 0.06,
+  speedPerWave: 0.006,
+  speedCap: 0.25,
+  chewPerWave: 0.04,
+  chewCap: 1,
+};
+
+/** What the campaign spawns. Year Two keeps remixing `WAVES`. */
+export const CAMPAIGN_WAVES: Spawn[][] = WAVES.map((plan, index) => withLateRamp(plan, index + 1));
+
 function wave(rows: [number, BugKind, number][]): Spawn[] {
   return rows.map(([at, kind, x]) => ({ at, kind, x }));
 }
@@ -587,6 +621,46 @@ function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spa
     kind,
     x: x + (i % 2 === 0 ? -6 : 6),
   }));
+}
+
+function withLateRamp(plan: Spawn[], waveNumber: number): Spawn[] {
+  const depth = waveNumber - LATE_AFTER;
+  if (depth <= 0) return plan;
+
+  const squeeze = Math.max(LATE.squeezeFloor, LATE.squeeze - depth * LATE.squeezePerWave);
+  const base = plan.map((spawn) => ({ ...spawn, at: Number((spawn.at * squeeze).toFixed(2)) }));
+  const lastAt = base.reduce((max, spawn) => Math.max(max, spawn.at), 0);
+  const xs = [90, 270, 150, 330, 60, 210, 120, 300, 180, 240];
+
+  // Breathers and boss waves get a thinner swarm; Ironbacks keep coming.
+  const light = waveNumber % 10 === 0 || waveNumber % 5 === 1;
+  const swarmSize = Math.round((LATE.swarm + depth * LATE.swarmPerWave) * (light ? 0.6 : 1));
+  const pool = plan.filter((spawn) => !BUGS[spawn.kind].boss && !BUGS[spawn.kind].queenCredits);
+  const packs = Math.ceil(swarmSize / 5);
+  const swarm: Spawn[] = Array.from({ length: swarmSize }, (_, i) => {
+    const pack = Math.floor(i / 5);
+    return {
+      at: Number((5 + (pack / packs) * (lastAt - 7) + (i % 5) * 0.22).toFixed(2)),
+      kind: pool[(i * 7 + waveNumber) % pool.length].kind,
+      x: xs[(i + waveNumber) % xs.length],
+      bonus: true,
+    };
+  });
+
+  const armored: BugKind[] = ["nibbler"];
+  if (waveNumber >= 21) armored.push("hauler");
+  if (waveNumber >= 26) armored.push("hornet");
+  const bossShare = waveNumber % 10 === 0 ? LATE.bossIronbacks : 1;
+  const count = Math.round(Math.min(LATE.ironbackCap, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare);
+  const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({
+    at: Number((3 + (Math.floor(i / 2) / Math.ceil(count / 2)) * lastAt * 0.85 + (i % 2) * 0.6).toFixed(2)),
+    kind: armored[i % armored.length],
+    x: xs[(i * 3 + waveNumber) % xs.length],
+    bonus: true,
+    ironback: true,
+  }));
+
+  return merge(base, swarm, ironbacks);
 }
 
 /** Extra staggered fodder so mid/late waves approach design concurrent targets. Breathers stay light. */
@@ -653,53 +727,53 @@ export const GUNS: Record<
   { name: string; unlockWave: number; price: number; damage: number; interval: number; spread?: number; pierce?: boolean; slow?: boolean; splash?: boolean; chain?: boolean; burn?: boolean; seek?: boolean }
 > = {
   pellet: { name: "Pellet Popper", unlockWave: 1, price: 0, damage: 8, interval: 0.32 },
-  salt: { name: "Salt Scatter", unlockWave: 5, price: 1200, damage: 5, interval: 0.38, spread: 0.28 },
-  nailGun: { name: "Nail Driver", unlockWave: 7, price: 1800, damage: 11, interval: 0.42, pierce: true },
-  soaker: { name: "Garden Soaker", unlockWave: 12, price: 3000, damage: 4, interval: 0.12, slow: true },
-  spud: { name: "Spud Lobber", unlockWave: 16, price: 4200, damage: 18, interval: 0.7, splash: true },
-  zap: { name: "Zap Wand", unlockWave: 22, price: 6000, damage: 10, interval: 0.36, chain: true },
-  torch: { name: "Weed Torch", unlockWave: 27, price: 8250, damage: 7, interval: 0.2, burn: true, spread: 0.22 },
-  firework: { name: "Firework Rack", unlockWave: 33, price: 11250, damage: 28, interval: 0.9, splash: true, seek: true },
-  lance: { name: "Glow Lance", unlockWave: 41, price: 18000, damage: 6, interval: 0.08 },
+  salt: { name: "Salt Scatter", unlockWave: 5, price: 2400, damage: 5, interval: 0.38, spread: 0.28 },
+  nailGun: { name: "Nail Driver", unlockWave: 7, price: 3600, damage: 11, interval: 0.42, pierce: true },
+  soaker: { name: "Garden Soaker", unlockWave: 12, price: 6000, damage: 4, interval: 0.12, slow: true },
+  spud: { name: "Spud Lobber", unlockWave: 16, price: 8400, damage: 18, interval: 0.7, splash: true },
+  zap: { name: "Zap Wand", unlockWave: 22, price: 12000, damage: 10, interval: 0.36, chain: true },
+  torch: { name: "Weed Torch", unlockWave: 27, price: 16500, damage: 7, interval: 0.2, burn: true, spread: 0.22 },
+  firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
+  lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
 };
 
 export const PRICES = {
-  fence: 450,
-  fence2: 1125,
-  fence3: 1950,
-  glue: 600,
-  spikes: 525,
-  tallNet: 675,
-  snap: 975,
-  popPots: 1500,
-  thumper: 1800,
-  sprinkler: 1275,
-  zapPole: 1950,
-  lobPot: 2475,
-  deepFoot: 1350,
-  yardLamp: 1125,
-  scarecrow: 1200,
-  beeBox: 2700,
-  repairBench: 3000,
-  lookoutBell: 2175,
-  burnerVent: 3600,
-  saltRing: 3300,
-  nail: 825,
-  plank: 1125,
-  stone: 2400,
-  steel: 4800,
-  glowglass: 9300,
-  bugBomb: 600,
-  patchKit: 525,
-  picnicDecoy: 450,
-  gunLevel: (level: number) => Math.round(Math.round(200 * Math.pow(1.15, level - 1)) * 1.5),
-  cabin: 1800,
-  cottage: 3750,
-  farmhouse: 7200,
-  brick: 12000,
-  homestead: 18750,
-  stronghold: 28500,
-  fortress: 42000,
+  fence: 900,
+  fence2: 2250,
+  fence3: 3900,
+  glue: 1200,
+  spikes: 1050,
+  tallNet: 1350,
+  snap: 1950,
+  popPots: 3000,
+  thumper: 3600,
+  sprinkler: 2550,
+  zapPole: 3900,
+  lobPot: 4950,
+  deepFoot: 2700,
+  yardLamp: 2250,
+  scarecrow: 2400,
+  beeBox: 5400,
+  repairBench: 6000,
+  lookoutBell: 4350,
+  burnerVent: 7200,
+  saltRing: 6600,
+  nail: 1650,
+  plank: 2250,
+  stone: 4800,
+  steel: 9600,
+  glowglass: 18600,
+  bugBomb: 1200,
+  patchKit: 1050,
+  picnicDecoy: 900,
+  gunLevel: (level: number) => Math.round(Math.round(200 * Math.pow(1.15, level - 1)) * 1.5) * 2,
+  cabin: 3600,
+  cottage: 7500,
+  farmhouse: 14400,
+  brick: 24000,
+  homestead: 37500,
+  stronghold: 57000,
+  fortress: 84000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

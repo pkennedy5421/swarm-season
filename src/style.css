@@ -552,3 +552,73 @@ button.danger {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* Wide desktop: the yard and Dot's Shed use the screen instead of a phone column. */
+@media (min-width: 1100px) and (min-height: 700px) and (min-aspect-ratio: 6/5) {
+  #app {
+    --yard-h: 100svh;
+    --yard-w: min(calc(100vw - 320px), calc(var(--yard-h) * 1180 / 780));
+    --beside-yard: calc(50vw + var(--yard-w) / 2 + 12px);
+  }
+
+  #yard,
+  .hud-frame {
+    width: var(--yard-w);
+    height: var(--yard-h);
+  }
+
+  .hud-frame .topbar {
+    font-size: 15px;
+  }
+
+  .panel {
+    width: min(1080px, calc(100vw - 72px));
+    height: min(940px, calc(100svh - 24px));
+    max-height: calc(100svh - 24px);
+    padding: 28px 32px 24px;
+    gap: 14px;
+    font-size: 17px;
+  }
+
+  .panel h1 {
+    font-size: 36px;
+  }
+
+  .panel h2 {
+    font-size: 26px;
+  }
+
+  .panel button {
+    padding: 12px 16px;
+    font-size: 16px;
+  }
+
+  .panel.shed .shop {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    align-content: start;
+    gap: 10px;
+    max-height: none;
+  }
+
+  .panel.shed .item {
+    padding: 12px 14px;
+    min-height: 64px;
+  }
+
+  .panel.shed .item strong {
+    font-size: 17px;
+  }
+
+  .panel.shed .item small {
+    font-size: 14px;
+  }
+
+  .guide-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .guide-scroll {
+    max-height: none;
+  }
+}

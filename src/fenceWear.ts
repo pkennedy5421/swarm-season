@@ -2,6 +2,7 @@
 
 import { W } from "./data";
 import { FENCE_INSET } from "./layout";
+import { laneLeftX, laneWidth } from "./yard";
 
 export type FenceRowId = "fence" | "fence2" | "fence3";
 
@@ -17,12 +18,20 @@ export function emptyWear(): Record<FenceRowId, number[]> {
   return { fence: row(), fence2: row(), fence3: row() };
 }
 
+function laneFenceLeft(): number {
+  return laneLeftX() + FENCE_LEFT;
+}
+
+function laneSegW(): number {
+  return (laneWidth() - FENCE_LEFT * 2) / FENCE_SEGMENTS;
+}
+
 export function segmentAt(x: number): number {
-  return Math.max(0, Math.min(FENCE_SEGMENTS - 1, Math.floor((x - FENCE_LEFT) / FENCE_SEG_W)));
+  return Math.max(0, Math.min(FENCE_SEGMENTS - 1, Math.floor((x - laneFenceLeft()) / laneSegW())));
 }
 
 export function segmentCenter(i: number): number {
-  return FENCE_LEFT + (i + 0.5) * FENCE_SEG_W;
+  return laneFenceLeft() + (i + 0.5) * laneSegW();
 }
 
 /**

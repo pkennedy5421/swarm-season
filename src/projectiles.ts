@@ -4,12 +4,15 @@
 
 import { LIGHT, groundShadow } from "./depth";
 import type { Shot, ShotLook } from "./game";
+import { laneCenterX, pieceScale } from "./yard";
 
 /** Backing pixels per world unit, so sprites stay sharp on dense screens. */
 const RES = 3;
 /** How far above the lawn shots fly, which sets how far their shadows fall. */
 const FLY_HEIGHT = 26;
-const LANCE_MUZZLE = { x: 195, y: 668 };
+function lanceMuzzle(): { x: number; y: number } {
+  return { x: laneCenterX(), y: 668 };
+}
 
 interface Sprite {
   canvas: HTMLCanvasElement;
@@ -307,14 +310,15 @@ function ageOf(shot: Shot): number {
 }
 
 function stamp(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number, angle = 0, scale = 1): void {
-  if (!angle && scale === 1) {
+  const grow = scale * pieceScale();
+  if (!angle && grow === 1) {
     ctx.drawImage(s.canvas, x - s.ax, y - s.ay, s.w, s.h);
     return;
   }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.drawImage(s.canvas, -s.ax * scale, -s.ay * scale, s.w * scale, s.h * scale);
+  ctx.drawImage(s.canvas, -s.ax * grow, -s.ay * grow, s.w * grow, s.h * grow);
   ctx.restore();
 }
 
@@ -360,16 +364,17 @@ function drawLance(ctx: CanvasRenderingContext2D, x: number, y: number, glint: S
   ctx.lineCap = "round";
   ctx.globalAlpha = alpha;
   ctx.beginPath();
-  ctx.moveTo(LANCE_MUZZLE.x, LANCE_MUZZLE.y);
+  const muzzle = lanceMuzzle();
+  ctx.moveTo(muzzle.x, muzzle.y);
   ctx.lineTo(x, y);
   ctx.strokeStyle = "rgba(60,235,190,0.3)";
-  ctx.lineWidth = 11;
+  ctx.lineWidth = 11 * pieceScale();
   ctx.stroke();
   ctx.strokeStyle = "#5cf0c8";
-  ctx.lineWidth = 4.5;
+  ctx.lineWidth = 4.5 * pieceScale();
   ctx.stroke();
   ctx.strokeStyle = "#f2fffb";
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 1.8 * pieceScale();
   ctx.stroke();
   stamp(ctx, glint, x, y, 0, 2.2);
   ctx.restore();
@@ -406,7 +411,8 @@ export function drawShots(ctx: CanvasRenderingContext2D, shots: Shot[], time: nu
       continue;
     }
     if (look === "lance") {
-      beam = { x: LANCE_MUZZLE.x + shot.vx / 8, y: LANCE_MUZZLE.y + shot.vy / 8, time };
+      const muzzle = lanceMuzzle();
+      beam = { x: muzzle.x + shot.vx / 8, y: muzzle.y + shot.vy / 8, time };
       drawLance(ctx, beam.x, beam.y, art.glint, 0.55 + 0.45 * Math.min(1, shot.life / 0.08));
       continue;
     }

@@ -6,6 +6,7 @@
 import { W, type FenceMaterial } from "./data";
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
 import { FENCE_LEFT, FENCE_SEG_W, FENCE_SEGMENTS, segmentCenter } from "./fenceWear";
+import { laneLeftX, laneRightX, pieceScale } from "./yard";
 
 type G = CanvasRenderingContext2D;
 type RGB = [number, number, number];
@@ -910,7 +911,26 @@ export function drawFenceRow(
   else canvas = buildRow(material, stages, depth, extras, scale);
   rows.set(key, canvas);
   if (rows.size > MAX_ROWS) rows.delete(rows.keys().next().value!);
-  ctx.drawImage(canvas, 0, y - ABOVE, W, ABOVE + BELOW);
+  const left = laneLeftX();
+  const right = laneRightX();
+  const grow = pieceScale();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, y - ABOVE * grow - 8, right - left, (ABOVE + BELOW) * grow + 16);
+  ctx.clip();
+  // Keep the wall on its gameplay line while the desktop fence reads larger.
+  ctx.translate(0, y);
+  ctx.scale(1, grow);
+  ctx.translate(0, -y);
+  if (right - left <= W + 0.5) {
+    ctx.drawImage(canvas, left, y - ABOVE, W, ABOVE + BELOW);
+  } else {
+    const step = W - FENCE_LEFT * 2;
+    for (let x = left; x < right - 1; x += step) {
+      ctx.drawImage(canvas, x, y - ABOVE, W, ABOVE + BELOW);
+    }
+  }
+  ctx.restore();
 }
 
 /**

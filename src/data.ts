@@ -626,7 +626,7 @@ export const LATE = {
   lanceAfter: 41,
   lanceHpPerWave: 0.22,
   lanceIronbackHpPerWave: 0.3,
-  /** The Ironback cap also grows past wave 41, since the Lance melts single targets. Year Two stays at the wave 50 cap. */
+  /** The campaign's Ironback cap also grows past wave 41, since the Lance melts single targets. Year Two keeps the base cap. */
   lanceIronbacksPerWave: 1,
   /** Share of the Ironbacks that come along on a boss wave. */
   bossIronbacks: 0.4,
@@ -752,7 +752,7 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
   if (waveNumber >= 21) armored.push("hauler");
   if (waveNumber >= 26) armored.push("hornet");
   const bossShare = waveNumber % 10 === 0 && waveNumber % MAX_WAVE !== 0 ? LATE.bossIronbacks : 1;
-  const lanceWaves = Math.min(MAX_WAVE - LATE.lanceAfter, Math.max(0, waveNumber - LATE.lanceAfter));
+  const lanceWaves = waveNumber > MAX_WAVE ? 0 : Math.max(0, waveNumber - LATE.lanceAfter);
   const cap = LATE.ironbackCap + lanceWaves * LATE.lanceIronbacksPerWave;
   const count = Math.round(Math.min(cap, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare * ease);
   const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({

@@ -31,12 +31,12 @@ const STRATEGIES = {
   active: { look: 15, spread: 14, holds: () => true },
 };
 
-/** What a sensible player buys first, then everything else the Shed sells, extra posts, poles and sprinklers included. `gun:N` upgrades to level N. */
+/** What a sensible player buys first, then everything else the Shed sells, extra posts, poles, sprinklers and burners included. `gun:N` upgrades to level N. */
 const SHOPPING = [
   "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
   "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "steel", "lobPot", "repairBench",
   "brick", "fence3", "gun:9", "lance", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
-  "homestead", "nail", "sprinkler", "gun:12", "stronghold", "fortress", "nail", "nail", "nail", "nail", "sprinkler",
+  "homestead", "nail", "sprinkler", "gun:12", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
   "popPots", "tallNet", "deepFoot", "yardLamp", "scarecrow", "lookoutBell", "saltRing",
 ];
 

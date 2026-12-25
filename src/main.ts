@@ -84,6 +84,8 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
+import { placeCopy, placeKind, placedSpots, putBack, slotOf, storeCopy, storedCopies } from "./arrange";
+import { copyAt, copyName, drawArrange, targetAt, type ArrangeUi } from "./arrangeView";
 import { FENCE_ART, MAX_COPIES, SIDE_CLEAR, type MultiPiece } from "./layout";
 import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, remapLaneX, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
@@ -136,6 +138,9 @@ let touchPlay = window.matchMedia("(hover: none) and (pointer: coarse)").matches
 let toast = "";
 let toastLife = 0;
 let hudSig = "";
+const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
+/** A press on the yard in Arrange yard: where it started and the copy under it, if any. */
+let arrangePress: { id: number; x: number; y: number; key: string | null; moved: boolean } | null = null;
 // The wave HUD starts collapsed so the boxes don't hide bugs.
 let hudOpen = loadHudOpen();
 
@@ -257,6 +262,10 @@ function persist(): void {
 
 function onPointerDown(event: PointerEvent): void {
   if (notice) return;
+  if (state.phase === "arrange") {
+    arrangeDown(event);
+    return;
+  }
   if (state.phase === "resume") {
     beginResume();
     return;
@@ -277,6 +286,10 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 function onPointerMove(event: PointerEvent): void {
+  if (state.phase === "arrange") {
+    arrangeMove(event);
+    return;
+  }
   if (state.phase !== "play" || paused) return;
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
@@ -293,6 +306,10 @@ function onPointerMove(event: PointerEvent): void {
 }
 
 function onPointerUp(event: PointerEvent): void {
+  if (state.phase === "arrange") {
+    arrangeUp(event);
+    return;
+  }
   if (event.pointerId === pointerId) {
     dragging = false;
     pointerId = null;
@@ -477,6 +494,21 @@ function draw(): void {
   }
   drawYard();
   drawHouse();
+  const arranging = state.phase === "arrange";
+  if (arranging) {
+    drawYardDecals(ctx, state, true);
+    drawFences();
+    if (isWideYard()) {
+      drawSideWoods(viewW);
+      drawBanner(viewW);
+    }
+    for (const piece of yardPieces(ctx, state, bar, true)) piece.draw();
+    drawRoofMounts(ctx, state);
+    drawArrange(ctx, state, arrangeUi);
+    ctx.restore();
+    drawToast();
+    return;
+  }
   for (const bridge of state.bridges) if (bridge.hp > 0) drawBridge(bridge.x, bridge.hp);
   drawYardDecals(ctx, state);
   drawBlastGround(ctx);
@@ -514,20 +546,7 @@ function draw(): void {
   ctx.restore();
   drawBlastFlash(ctx, viewW, H);
 
-  if (toastLife > 0 && toast) {
-    const parchment = getPaintKit().parchment;
-    ctx.save();
-    ctx.globalAlpha = 0.92;
-    const toastX = laneCenterX() - 105;
-    ctx.drawImage(parchment, toastX, 120, 210, 36);
-    ctx.strokeStyle = "#5a4834";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(toastX + 0.5, 120.5, 209, 35);
-    ctx.restore();
-    ctx.fillStyle = "#2a2112";
-    ctx.font = "600 15px Georgia, 'Times New Roman', serif";
-    ctx.fillText(toast, toastX + 18, 143);
-  }
+  drawToast();
 
   const swarm = swarmCue(state);
   if (swarm > 0) drawSwarmBanner(swarm);
@@ -551,6 +570,26 @@ function draw(): void {
     ctx.textAlign = "center";
     ctx.fillText(String(Math.ceil(countdown)), laneCenterX(), 390);
     ctx.textAlign = "start";
+  }
+}
+
+/** The Arrange yard panel covers the top of the phone yard, so its toasts sit lower. */
+function drawToast(): void {
+  if (toastLife > 0 && toast) {
+    const top = state.phase === "arrange" && !isWideYard() ? 214 : 120;
+    ctx.font = "600 15px Georgia, 'Times New Roman', serif";
+    const width = Math.max(210, ctx.measureText(toast).width + 36);
+    const parchment = getPaintKit().parchment;
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    const toastX = laneCenterX() - width / 2;
+    ctx.drawImage(parchment, toastX, top, width, 36);
+    ctx.strokeStyle = "#5a4834";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(toastX + 0.5, top + 0.5, width - 1, 35);
+    ctx.restore();
+    ctx.fillStyle = "#2a2112";
+    ctx.fillText(toast, toastX + 18, top + 23);
   }
 }
 
@@ -883,7 +922,8 @@ function drawHud(): void {
   }
   const live = liveYardActive(state);
   const touch = touchUi();
-  const slots = live ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key)) : [];
+  // A piece with every copy in the shed has nothing to place or pull.
+  const slots = live ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key) && placedSpots(state, key).some(Boolean)) : [];
   // Only what can't change mid-wave goes in the signature; counts and on/off states update in place
   // so buttons under a finger are never replaced during a fight.
   const sig = [state.ownedGuns.join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0, wideHud() ? 1 : 0].join("|");
@@ -1036,6 +1076,143 @@ function onLiveAction(act: string): void {
   }
 }
 
+/* ---------- Arrange yard ---------- */
+
+/** A drag starts once the pointer has moved this far, in yard units. */
+const DRAG_START = 9;
+
+function arrangeDown(event: PointerEvent): void {
+  if (arrangePress) return;
+  const point = toWorld(event);
+  setTouchPlay(event.pointerType !== "mouse");
+  arrangePress = { id: event.pointerId, x: point.x, y: point.y, key: copyAt(state, point.x, point.y, touchUi()), moved: false };
+  canvas.setPointerCapture(event.pointerId);
+}
+
+function arrangeMove(event: PointerEvent): void {
+  const point = toWorld(event);
+  const touch = event.pointerType !== "mouse";
+  if (!arrangePress || event.pointerId !== arrangePress.id) {
+    if (touch) return;
+    // Mouse hover: show which spot a click would use, and what can be picked up.
+    const hover = arrangeUi.selected ? targetAt(state, arrangeUi.selected, point.x, point.y, false) : null;
+    arrangeUi.hover = hover;
+    canvas.style.cursor = hover || copyAt(state, point.x, point.y, false) ? "pointer" : "default";
+    return;
+  }
+  const press = arrangePress;
+  if (!press.moved && Math.hypot(point.x - press.x, point.y - press.y) < DRAG_START * pieceScale()) return;
+  if (!press.key) return;
+  if (!press.moved) {
+    press.moved = true;
+    arrangeUi.selected = press.key;
+    renderUi();
+  }
+  arrangeUi.drag = point;
+  arrangeUi.hover = targetAt(state, press.key, point.x, point.y, touch);
+  canvas.style.cursor = "grabbing";
+}
+
+function arrangeUp(event: PointerEvent): void {
+  const press = arrangePress;
+  if (!press || event.pointerId !== press.id) return;
+  arrangePress = null;
+  const point = toWorld(event);
+  const touch = event.pointerType !== "mouse";
+  if (event.type === "pointercancel") {
+    arrangeUi.drag = null;
+    arrangeUi.hover = null;
+    renderUi();
+    return;
+  }
+  if (press.moved && press.key) {
+    const slot = targetAt(state, press.key, point.x, point.y, touch);
+    arrangeUi.drag = null;
+    arrangeUi.hover = null;
+    if (slot) arrangePlace(press.key, slot);
+    else arrangeToast("Not a free spot for it");
+    renderUi();
+    return;
+  }
+  const target = arrangeUi.selected ? targetAt(state, arrangeUi.selected, point.x, point.y, touch) : null;
+  if (target && arrangeUi.selected) arrangePlace(arrangeUi.selected, target);
+  else if (press.key) arrangeUi.selected = arrangeUi.selected === press.key ? null : press.key;
+  else arrangeUi.selected = null;
+  arrangeUi.hover = null;
+  renderUi();
+}
+
+function arrangePlace(key: string, slot: string): void {
+  const kind = placeKind(state, key, slot);
+  const wasStored = slotOf(state, key) === null;
+  if (!kind || !placeCopy(state, key, slot)) return;
+  arrangeToast(kind === "swap" ? "Swapped" : wasStored ? "Put back" : "Moved");
+  arrangeUi.selected = null;
+  persist();
+}
+
+function arrangeToast(text: string): void {
+  toast = text;
+  toastLife = 1.2;
+}
+
+function onArrangeAction(act: string): void {
+  if (act === "arrange") {
+    arrangeUi.selected = null;
+    arrangeUi.drag = null;
+    arrangeUi.hover = null;
+    state.phase = "arrange";
+  } else if (act === "arrange-done") {
+    const stored = storedCopies(state).length;
+    state.message = stored ? `Yard arranged. ${stored} in the shed.` : "Yard arranged.";
+    state.phase = "shed";
+    canvas.style.cursor = "";
+  } else if (act === "arrange-remove" && arrangeUi.selected) {
+    if (storeCopy(state, arrangeUi.selected)) arrangeToast(`${copyName(arrangeUi.selected)} stored`);
+    arrangeUi.selected = null;
+  } else if (act === "arrange-putback" && arrangeUi.selected) {
+    const key = arrangeUi.selected;
+    if (putBack(state, key)) {
+      arrangeToast("Put back");
+      arrangeUi.selected = null;
+    } else arrangeToast("No free spot: move or remove something");
+  } else if (act.startsWith("arrange-pick:")) {
+    const key = act.slice("arrange-pick:".length);
+    arrangeUi.selected = arrangeUi.selected === key ? null : key;
+  }
+  persist();
+  renderUi();
+}
+
+function arrangeHtml(): string {
+  const sel = arrangeUi.selected;
+  const selStored = sel !== null && slotOf(state, sel) === null;
+  const tap = touchUi() ? "Tap" : "Click";
+  const hint = !sel
+    ? `${tap} a defense to pick it up, or drag it to a new spot.`
+    : selStored
+      ? `${tap} a green spot to put ${copyName(sel)} back.`
+      : `${tap} a green spot to move ${copyName(sel)}, or an amber one to swap.`;
+  const stored = storedCopies(state);
+  const chips = stored.length
+    ? stored
+        .map((key) => `<button class="arrange-chip ${key === sel ? "" : "secondary"}" data-act="arrange-pick:${key}">${copyName(key)}</button>`)
+        .join("")
+    : `<span class="muted">Nothing in the shed</span>`;
+  return `<div class="panel arrange">
+    <div class="arrange-head">
+      <h1>Arrange yard</h1>
+      <button data-act="arrange-done">Done</button>
+    </div>
+    <p class="arrange-hint">${hint}</p>
+    <div class="row arrange-actions">
+      <button class="secondary" data-act="arrange-remove" ${sel && !selStored ? "" : "disabled"}>Remove</button>
+      <button class="secondary" data-act="arrange-putback" ${selStored ? "" : "disabled"}>Put back</button>
+    </div>
+    <div class="arrange-tray"><strong>In the shed</strong><div class="row">${chips}</div></div>
+  </div>`;
+}
+
 function renderUi(): void {
   if (notice) {
     overlay.innerHTML = noticeHtml(notice);
@@ -1117,6 +1294,8 @@ function renderUi(): void {
     </div>`;
   } else if (state.phase === "shed") {
     overlay.innerHTML = shedHtml();
+  } else if (state.phase === "arrange") {
+    overlay.innerHTML = arrangeHtml();
   } else if (state.phase === "guide") {
     overlay.innerHTML = guideHtml();
   } else if (state.phase === "daily") {
@@ -1250,6 +1429,7 @@ function shedHtml(): string {
     </div>
     <div class="row panel-actions">
       <button data-act="back">${backLabel}</button>
+      <button class="secondary" data-act="arrange">Arrange yard</button>
       <button class="secondary" data-act="guide">Field Guide</button>
       <button class="secondary" data-act="daily">Daily</button>
       ${modeButtons}
@@ -1398,16 +1578,16 @@ function defenseItems(): string {
     item("popPots", "Pop Pots", state.popPotsOwned ? "Owned" : "Burst when jumpers land", state.popPotsOwned ? "Owned" : `${PRICES.popPots}`, state.popPotsOwned),
     item("thumper", "Thumper", state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${PRICES.thumper}`, state.thumperOwned),
     item("deepFoot", "Deep Footing", state.deepFootOwned ? "Owned" : "Stops Tunnelers", state.deepFootOwned ? "Owned" : state.fenceOwned ? `${PRICES.deepFoot}` : "Needs fence", state.deepFootOwned || !state.fenceOwned),
-    copyItem("nail", "Nail Post", "Shoots the nearest bug"),
-    copyItem("sprinkler", "Sprinkler", "Slows and hurts nearby bugs"),
-    copyItem("zapPole", "Zap Pole", "Chips nearby bugs"),
+    copyItem("nail", "Nail Post", "Shoots the nearest bug", cabinLock()),
+    copyItem("sprinkler", "Sprinkler", "Slows and hurts nearby bugs", cabinLock()),
+    copyItem("zapPole", "Zap Pole", "Chips nearby bugs", cabinLock()),
     item("lobPot", "Lob Pot", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.lobPot}`, state.lobPotOwned || state.houseTier < 3),
     item("yardLamp", "Yard Lamp", state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${PRICES.yardLamp}`, state.yardLampOwned),
     item("scarecrow", "Scarecrow", state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${PRICES.scarecrow}`, state.scarecrowOwned),
     item("beeBox", "Bee Box", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Clear wave 22 first" : "Friendly bees sting bugs", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Locked" : `${PRICES.beeBox}`, state.beeBoxOwned || (state.stars[21] ?? 0) === 0),
     item("repairBench", "Repair Bench", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Clear wave 25 first" : "Mends fences during a wave", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Locked" : `${PRICES.repairBench}`, state.repairBenchOwned || (state.stars[24] ?? 0) === 0),
     item("lookoutBell", "Lookout Bell", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Clear wave 26 first" : "Earlier digger warnings", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Locked" : `${PRICES.lookoutBell}`, state.lookoutBellOwned || (state.stars[25] ?? 0) === 0),
-    item("burnerVent", "Burner Vent", state.burnerVentOwned ? "Owned" : (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : "Cone of flame", state.burnerVentOwned ? "Owned" : (state.stars[26] ?? 0) === 0 ? "Locked" : `${PRICES.burnerVent}`, state.burnerVentOwned || (state.stars[26] ?? 0) === 0),
+    copyItem("burnerVent", "Burner Vent", "Cone of flame", (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : null),
     item("saltRing", "Salt Ring", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Clear wave 30 first" : "Hurts soft bugs, dries slime", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Locked" : `${PRICES.saltRing}`, state.saltRingOwned || (state.stars[29] ?? 0) === 0),
     item("cabin", "Cabin", state.houseTier >= 2 ? "Built" : (state.stars[4] ?? 0) === 0 ? "Clear wave 5 first" : "Turret post and more health", state.houseTier >= 2 ? "Built" : `${PRICES.cabin}`, state.houseTier >= 2 || (state.stars[4] ?? 0) === 0),
     item("cottage", "Cottage", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Needs Queen Crumb Trophy" : "Second fence row", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Locked" : `${PRICES.cottage}`, state.houseTier >= 3 || !state.trophies.includes("queen")),
@@ -1435,15 +1615,18 @@ function helperItems(): string {
   ].join("");
 }
 
-/** A piece the Shed sells several of: shows how many stand in the yard and what the next one costs. */
-function copyItem(id: MultiPiece, title: string, detail: string): string {
+function cabinLock(): string | null {
+  return state.houseTier < 2 ? "Needs the cabin" : null;
+}
+
+/** A piece the Shed sells several of: shows how many the yard has and what the next one costs. `lock` says why it can't be bought yet. */
+function copyItem(id: MultiPiece, title: string, detail: string, lock: string | null): string {
   const owned = copiesOwned(state, id);
   const max = MAX_COPIES[id];
-  const locked = state.houseTier < 2;
   const full = owned >= max;
   const name = owned ? `${title} ${owned}/${max}` : title;
-  const note = full ? `All ${max} placed` : locked ? "Needs the cabin" : owned ? `Add another: ${detail.toLowerCase()}` : detail;
-  return item(id, name, note, full ? "Owned" : locked ? "Locked" : `${copyPrice(id, owned)}`, full || locked);
+  const note = full ? `All ${max} bought` : lock ?? (owned ? `Add another: ${detail.toLowerCase()}` : detail);
+  return item(id, name, note, full ? "Owned" : lock ? "Locked" : `${copyPrice(id, owned)}`, full || Boolean(lock));
 }
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {
@@ -1452,6 +1635,10 @@ function item(id: string, title: string, detail: string, label: string, disabled
 }
 
 function onAction(act: string): void {
+  if (act === "arrange" || act.startsWith("arrange-")) {
+    onArrangeAction(act);
+    return;
+  }
   if (act.startsWith("tab:")) {
     state.shedTab = act.slice(4) as GameState["shedTab"];
     renderUi();

@@ -1,0 +1,198 @@
+/** Arrange yard on the canvas: what a tap or drag lands on, and the outlines, spot markers and drag ghost. */
+
+import type { GameState } from "./game";
+import { isMulti, ownedCopies, parseCopyKey, placeKind, placedSpots, type PlaceKind } from "./arrange";
+import { PIECE_ART, SLOT_IDS, fenceRow, pieceRect, slotPoint, type PieceId, type SlotId } from "./layout";
+import { defenseScale, pieceScale } from "./yard";
+
+type G = CanvasRenderingContext2D;
+type Box = [number, number, number, number];
+
+export interface ArrangeUi {
+  /** Copy key picked up, placed or stored. */
+  selected: string | null;
+  /** Where a drag is, in yard units, while one is under way. */
+  drag: { x: number; y: number } | null;
+  /** Target slot under the pointer or drag. */
+  hover: SlotId | null;
+}
+
+export const PIECE_NAMES: Record<PieceId, string> = {
+  glue: "Glue Patch",
+  saltRing: "Salt Ring",
+  snap: "Snap Trap",
+  popPots: "Pop Pots",
+  thumper: "Thumper",
+  sprinkler: "Sprinkler",
+  burnerVent: "Burner Vent",
+  zapPole: "Zap Pole",
+  lobPot: "Lob Pot",
+  lookoutBell: "Lookout Bell",
+  repairBench: "Repair Bench",
+  nail: "Nail Post",
+  tower: "Watchtower",
+  scarecrow: "Scarecrow",
+  yardLamp: "Yard Lamp",
+  beeBox: "Bee Box",
+};
+
+export function copyName(key: string): string {
+  const { piece, copy } = parseCopyKey(key);
+  return isMulti(piece) ? `${PIECE_NAMES[piece]} ${copy + 1}` : PIECE_NAMES[piece];
+}
+
+/** Fingers cover more than the art, so taps reach a little past each box. */
+function tapPad(touch: boolean): number {
+  return (touch ? 10 : 4) * pieceScale();
+}
+
+function inBox(box: Box, x: number, y: number, pad: number): boolean {
+  return x >= box[0] - pad && x <= box[2] + pad && y >= box[1] - pad && y <= box[3] + pad;
+}
+
+function centerDist(box: Box, x: number, y: number): number {
+  return Math.hypot((box[0] + box[2]) / 2 - x, (box[1] + box[3]) / 2 - y);
+}
+
+/** Art box of a placed copy on the current view. */
+function copyBox(state: GameState, key: string): Box | null {
+  const { piece, copy } = parseCopyKey(key);
+  const at = placedSpots(state, piece)[copy];
+  return at ? pieceRect(piece, at.x, at.y, defenseScale()) : null;
+}
+
+/** Box `piece` would fill in `slot` on the current view. */
+function slotBox(state: GameState, slot: SlotId, piece: PieceId): Box {
+  const at = slotPoint(fenceRow(state), slot, piece);
+  return pieceRect(piece, at.x, at.y, defenseScale());
+}
+
+/** The placed copy under (x, y): the one standing furthest forward, as it is drawn on top. */
+export function copyAt(state: GameState, x: number, y: number, touch: boolean): string | null {
+  let best: string | null = null;
+  let bestGround = -Infinity;
+  for (const key of ownedCopies(state)) {
+    const box = copyBox(state, key);
+    if (!box || !inBox(box, x, y, tapPad(touch))) continue;
+    if (box[3] > bestGround) {
+      best = key;
+      bestGround = box[3];
+    }
+  }
+  return best;
+}
+
+/** Every slot copy `key` could move or swap into. */
+export function targetsFor(state: GameState, key: string): { slot: SlotId; kind: PlaceKind }[] {
+  return SLOT_IDS.flatMap((slot) => {
+    const kind = placeKind(state, key, slot);
+    return kind ? [{ slot, kind }] : [];
+  });
+}
+
+/** The target slot nearest (x, y) whose box, for the picked-up piece, is under it. */
+export function targetAt(state: GameState, key: string, x: number, y: number, touch: boolean): SlotId | null {
+  const { piece } = parseCopyKey(key);
+  let best: SlotId | null = null;
+  let bestD = Infinity;
+  for (const { slot } of targetsFor(state, key)) {
+    const box = slotBox(state, slot, piece);
+    if (!inBox(box, x, y, tapPad(touch) + 6 * pieceScale())) continue;
+    const d = centerDist(box, x, y);
+    if (d < bestD) {
+      best = slot;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Outlines every movable piece, rings the targets for the picked-up one, and shows the drag. */
+export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
+  const grow = defenseScale();
+  const line = pieceScale();
+  ctx.save();
+  ctx.lineWidth = 1.4 * line;
+  ctx.setLineDash([4 * line, 4 * line]);
+  ctx.strokeStyle = "rgba(246,240,228,0.75)";
+  for (const key of ownedCopies(state)) {
+    if (key === ui.selected) continue;
+    const box = copyBox(state, key);
+    if (box) roundRect(ctx, box, 5 * line, false);
+  }
+  ctx.setLineDash([]);
+
+  if (ui.selected) {
+    const { piece } = parseCopyKey(ui.selected);
+    for (const { slot, kind } of targetsFor(state, ui.selected)) {
+      const box = slotBox(state, slot, piece);
+      const hot = slot === ui.hover;
+      const cx = (box[0] + box[2]) / 2;
+      const ground = box[3] - 4 * grow;
+      ctx.beginPath();
+      ctx.ellipse(cx, ground, PIECE_ART[piece].hw * grow + 4, 8 * grow, 0, 0, Math.PI * 2);
+      if (kind === "move") {
+        ctx.fillStyle = hot ? "rgba(140,230,110,0.75)" : "rgba(140,230,110,0.38)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(220,255,200,0.95)";
+      } else {
+        ctx.fillStyle = hot ? "rgba(242,180,70,0.6)" : "rgba(242,180,70,0.22)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,214,120,0.95)";
+      }
+      ctx.lineWidth = (hot ? 2.6 : 1.6) * line;
+      ctx.stroke();
+      if (hot) {
+        ctx.setLineDash([5 * line, 3 * line]);
+        ctx.strokeStyle = kind === "move" ? "rgba(220,255,200,0.95)" : "rgba(255,214,120,0.95)";
+        roundRect(ctx, box, 5 * line, false);
+        ctx.setLineDash([]);
+      }
+    }
+    const box = copyBox(state, ui.selected);
+    if (box) {
+      ctx.strokeStyle = "#f2c94c";
+      ctx.lineWidth = 2.6 * line;
+      ctx.shadowColor = "#f2c94c";
+      ctx.shadowBlur = 10;
+      roundRect(ctx, box, 6 * line, false);
+      ctx.shadowBlur = 0;
+      label(ctx, copyName(ui.selected), (box[0] + box[2]) / 2, box[1] - 6 * line);
+    }
+    if (ui.drag) {
+      const art = PIECE_ART[piece];
+      const w = art.hw * 2 * grow;
+      const h = art.h * grow;
+      const ghost: Box = [ui.drag.x - w / 2, ui.drag.y - h / 2, ui.drag.x + w / 2, ui.drag.y + h / 2];
+      ctx.fillStyle = ui.hover ? "rgba(140,230,110,0.35)" : "rgba(242,120,90,0.3)";
+      roundRect(ctx, ghost, 6 * line, true);
+      ctx.strokeStyle = "#fff4d6";
+      ctx.lineWidth = 2 * line;
+      roundRect(ctx, ghost, 6 * line, false);
+      label(ctx, copyName(ui.selected), ui.drag.x, ghost[1] - 6 * line);
+    }
+  }
+  ctx.restore();
+}
+
+function roundRect(ctx: G, box: Box, r: number, fill: boolean): void {
+  ctx.beginPath();
+  ctx.roundRect(box[0], box[1], box[2] - box[0], box[3] - box[1], r);
+  if (fill) ctx.fill();
+  else ctx.stroke();
+}
+
+function label(ctx: G, text: string, x: number, y: number): void {
+  const size = Math.round(12 * pieceScale());
+  ctx.font = `700 ${size}px "Source Sans 3", "Segoe UI", sans-serif`;
+  const w = ctx.measureText(text).width + 12;
+  ctx.fillStyle = "rgba(36,48,28,0.88)";
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - size - 5, w, size + 8, 5);
+  ctx.fill();
+  ctx.fillStyle = "#fff4d6";
+  ctx.textAlign = "center";
+  ctx.fillText(text, x, y - 2);
+  ctx.textAlign = "start";
+}
+

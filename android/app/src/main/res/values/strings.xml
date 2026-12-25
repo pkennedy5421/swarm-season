@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Swarm Season</string>
+    <string name="title_activity_main">Swarm Season</string>
+    <string name="package_name">com.pkennedy.swarmseason</string>
+    <string name="custom_url_scheme">com.pkennedy.swarmseason</string>
+</resources>

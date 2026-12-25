@@ -1,0 +1,134 @@
+# Mobile release (Android and iOS)
+
+Swarm Season ships to Google Play and the App Store as a [Capacitor](https://capacitorjs.com) app: the
+normal Vite build (`dist/`) is copied into the native projects in `android/` and `ios/` and runs offline
+in the system WebView. Gameplay code is the same as the web version.
+
+- App ID: `com.pkennedy.swarmseason` (in `capacitor.config.ts`, `android/app/build.gradle` and the
+  Xcode project). **Change it before the first store upload if you want a different one**; after
+  that it is permanent for each store.
+- App name: "Swarm Season".
+- Phones are locked to portrait (the game's phone layout is a tall 390×780 frame). iPad allows every
+  orientation, which Apple requires for iPad multitasking; landscape on iPad uses the wide yard.
+  Android 16+ ignores the portrait lock on large screens (600dp+); the wide layout covers that too.
+- Full screen: status and navigation bars are hidden (`SystemBars.hidden` in `capacitor.config.ts`);
+  the HUD already pads for notches with `env(safe-area-inset-*)`.
+
+## Requirements
+
+| For | You need |
+| --- | --- |
+| Android | Node 22+, JDK 21, Android SDK platform 36 (Android Studio installs both) |
+| iOS | A Mac with Xcode 26 or newer. iOS can't be built on Linux or Windows. |
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run cap:sync` | Web build, then copies it and the config into both native projects |
+| `npm run android:build` | Web build + sync + debug APK at `android/app/build/outputs/apk/debug/app-debug.apk` |
+| `npm run android:bundle` | Web build + sync + release AAB at `android/app/build/outputs/bundle/release/app-release.aab` (signed only if `android/keystore.properties` exists) |
+| `npm run android:open` | Opens `android/` in Android Studio |
+| `npm run ios:sync` | Web build + sync into `ios/` |
+| `npm run ios:open` | Opens the Xcode project (Mac only) |
+| `npm run cap:assets` | Regenerates launcher icons and splash screens from the game's sprites (`scripts/make-app-assets.mjs`) |
+
+Run `npm run cap:sync` (or the platform script) after every web change before building a store version.
+
+Install a debug APK on a phone with USB debugging on: `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
+
+## Versions
+
+Bump both before every store upload:
+
+- Android: `versionCode` (integer, must increase) and `versionName` in `android/app/build.gradle`.
+- iOS: Version (`MARKETING_VERSION`) and Build (`CURRENT_PROJECT_VERSION`) in Xcode, target App > General.
+
+## Signing
+
+Never commit keystores, certificates or passwords. `.gitignore` already excludes `*.jks`, `*.keystore`,
+`android/keystore.properties`, `*.apk` and `*.aab`.
+
+### Android (upload key)
+
+Google Play uses Play App Signing: you sign uploads with your own **upload key**, and Google re-signs
+for users. Create the upload key once, on your own machine, and back it up (with its passwords) somewhere
+safe outside the repo; you need it for every update.
+
+```bash
+keytool -genkeypair -v -keystore ~/keys/swarm-season-upload.jks \
+  -alias upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Then create `android/keystore.properties` (gitignored):
+
+```properties
+storeFile=/home/you/keys/swarm-season-upload.jks
+storePassword=...
+keyAlias=upload
+keyPassword=...
+```
+
+`npm run android:bundle` now produces a signed `app-release.aab` to upload in Play Console.
+If the upload key is lost, Play support can reset it; the app signing key stays with Google.
+
+### iOS
+
+1. Join the Apple Developer Program.
+2. On the Mac: `npm ci && npm run ios:sync && npm run ios:open`.
+3. In Xcode, target App > Signing & Capabilities: pick your Team and keep "Automatically manage signing".
+   Change the Bundle Identifier here too if you changed the app ID.
+4. Choose "Any iOS Device", then Product > Archive, then Distribute App > App Store Connect.
+5. The build shows up in App Store Connect / TestFlight after processing. `ITSAppUsesNonExemptEncryption`
+   is already set to false (the game uses no encryption), so uploads skip the export question.
+
+## Accounts and costs
+
+| Store | Account | Cost |
+| --- | --- | --- |
+| Google Play | [Play Console](https://play.google.com/console) developer account, with identity verification | $25 one time |
+| App Store | [Apple Developer Program](https://developer.apple.com/programs/) | $99 per year |
+
+New **personal** Play Console accounts must run a closed test with at least 12 testers for 14 days
+before they can publish to production. Organization accounts skip this but need a D-U-N-S number.
+
+## Store listing checklist
+
+Both stores:
+
+- **Privacy policy URL** (required by both, even though the game collects nothing). It should say that
+  progress is saved only on the device, no account or personal data is collected, there are no ads or
+  analytics, and that the app loads its fonts from Google Fonts (which sees the device's IP address).
+- Support URL or email, app description, category (Games > Strategy or Casual), age rating questionnaire.
+- Screenshots of real gameplay.
+
+Google Play:
+
+- App icon 512×512 PNG, feature graphic 1024×500, 2 to 8 phone screenshots (16:9 or 9:16, 320 to 3840 px).
+- Short description (80 characters) and full description (4000 characters).
+- Data safety form (no data collected or shared), content rating (IARC), target audience, ads: none.
+
+App Store:
+
+- 1024×1024 icon (already in the Xcode project), iPhone 6.9" screenshots (1320×2868 portrait), and
+  iPad 13" screenshots (2064×2752) because the app runs on iPad.
+- Name, subtitle, keywords, description, App Privacy answers ("Data Not Collected"), age rating.
+- Apple reviews web-wrapped apps under guideline 4.2 (minimum functionality). A full offline game
+  bundled in the app usually passes; make sure the listing shows real gameplay.
+
+## Save data and web assets
+
+- Progress is stored in WebView `localStorage`, which persists across launches and updates. The
+  origin is `https://localhost` on Android and `capacitor://localhost` on iOS. **Don't change
+  `server.hostname`, `androidScheme` or `iosScheme`**, or existing players lose their saves.
+- App saves are separate from the browser version at the published web URL; uninstalling deletes them.
+- All game art is bundled in the app and loads from the app's own origin, so the game works offline.
+  Only the two web fonts come from Google Fonts; offline, text falls back to system fonts.
+- The game has no audio today, so there's nothing platform-specific to unlock for sound.
+
+## Icons and splash
+
+`npm run cap:assets` builds `assets/` (gitignored) from `public/sprites/hornet.png` and `house3.png`,
+generates every Android and iOS size with `@capacitor/assets`, then palette-compresses them
+(`scripts/compress-app-assets.mjs`) to keep the repo small for the web publish. Replace the art in
+`scripts/make-app-assets.mjs` and rerun to change them.

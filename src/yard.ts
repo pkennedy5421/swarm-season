@@ -3,8 +3,10 @@
 
 import { W } from "./data";
 
-/** How much bigger bugs, defenses, the house, fences and shots read on the wide desktop yard. */
-export const DESKTOP_PIECE_SCALE = 1.15;
+/** How much bigger bugs, the house, fences and shots read on the wide desktop yard. */
+export const DESKTOP_PIECE_SCALE = 1.32;
+/** Yard defenses grow less: their phone layout is packed tight under the fixed 780-unit yard height. */
+export const DESKTOP_DEFENSE_SCALE = 1.15;
 
 let viewW = W;
 let laneLeft = 0;
@@ -37,6 +39,11 @@ export function isWideYard(): boolean {
 
 export function pieceScale(): number {
   return wide ? DESKTOP_PIECE_SCALE : 1;
+}
+
+/** Never more than the lane widens, so side-by-side defenses keep their phone spacing. */
+export function defenseScale(): number {
+  return wide ? Math.min(DESKTOP_DEFENSE_SCALE, laneScale()) : 1;
 }
 
 /** Lane width relative to the phone yard. Sideways distances use this so coverage stays similar. */

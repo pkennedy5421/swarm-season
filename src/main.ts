@@ -569,7 +569,7 @@ function drawBanner(viewW: number): void {
   ctx.fillStyle = "#8a7350";
   ctx.fillRect(0, 30, viewW, 8);
   ctx.fillStyle = "#f4efe2";
-  ctx.font = `600 ${isWideYard() ? 14 : 12}px Georgia, 'Times New Roman', serif`;
+  ctx.font = `600 ${isWideYard() ? 16 : 12}px Georgia, 'Times New Roman', serif`;
   ctx.fillText(chapterLabel(), 12, 20);
 }
 
@@ -601,6 +601,9 @@ function drawYard(): void {
   }
 }
 
+/** Trees, bushes and rocks around the wide lane read this much larger than phone size. */
+const WOODS_SCALE = 1.15;
+
 /** Far-edge trees on the wide lane, tiled at phone size so later waves are not stretched. */
 function drawWideYardExtras(): void {
   const wave = artWave();
@@ -620,15 +623,15 @@ function drawWideYardExtras(): void {
   }
   const left = laneLeftX() + 16;
   const right = laneRightX() - 16;
-  const count = Math.max(6, Math.round((right - left) / 64));
+  const count = Math.max(6, Math.round((right - left) / (64 * WOODS_SCALE)));
   for (let i = 0; i < count; i++) {
     const x = left + ((i + 0.5) / count) * (right - left);
-    const canopy = ctx.createRadialGradient(x, 58, 4, x, 58, 28);
+    const canopy = ctx.createRadialGradient(x, 58, 4, x, 58, 28 * WOODS_SCALE);
     canopy.addColorStop(0, "#6a8a48cc");
     canopy.addColorStop(1, "#3a502888");
     ctx.fillStyle = canopy;
     ctx.beginPath();
-    ctx.ellipse(x, 58 + (i % 2) * 6, 26, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, 58 + (i % 2) * 6, 26 * WOODS_SCALE, 18 * WOODS_SCALE, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -651,15 +654,18 @@ function drawWoodStrip(x0: number, x1: number, inward: number): void {
   for (let i = 0; i < trees; i++) {
     const along = 70 + i * ((H - 120) / Math.max(1, trees - 1));
     const wobble = ((i * 47) % 17) - 8;
-    const x = x0 + width * (0.42 + ((i * 13) % 5) * 0.06) + wobble * 0.3;
     const kind = i % 4;
-    drawYardTree(x, along, kind, 0.82 + ((i * 7) % 5) * 0.06);
+    const scale = (0.82 + ((i * 7) % 5) * 0.06) * WOODS_SCALE;
+    // Keep each canopy inside the strip so it never reaches over the lane.
+    const reach = Math.min(width / 2, (kind === 2 ? 28 : 34) * scale * (kind === 1 ? 0.72 : 1));
+    const x = Math.max(x0 + reach, Math.min(x1 - reach, x0 + width * (0.42 + ((i * 13) % 5) * 0.06) + wobble * 0.3));
+    drawYardTree(x, along, kind, scale);
   }
   for (let i = 0; i < trees + 2; i++) {
     const y = 110 + i * 78;
     const x = x0 + width * (i % 2 ? 0.72 : 0.28);
-    drawBush(x, y, 16 + (i % 3) * 4);
-    if (i % 3 === 0) drawRock(x + inward * -10, y + 22, 9 + (i % 3) * 2);
+    drawBush(x, y, (16 + (i % 3) * 4) * WOODS_SCALE);
+    if (i % 3 === 0) drawRock(x + inward * -10, y + 22, (9 + (i % 3) * 2) * WOODS_SCALE);
   }
 }
 
@@ -832,7 +838,7 @@ function drawDrop(x: number, y: number, element: ElementId, age: number): void {
   ctx.globalAlpha = 1 - t;
   ctx.fillStyle = ELEMENTS[element].color;
   ctx.beginPath();
-  ctx.arc(x, y - t * 40, 6, 0, Math.PI * 2);
+  ctx.arc(x, y - t * 40, 6 * pieceScale(), 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
 }

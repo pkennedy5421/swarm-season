@@ -3,8 +3,10 @@
  */
 
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
-import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, sprinklerSpots, zapPoleRange, type GameState } from "./game";
-import { PIECE_ART, copySpots, defenseSpots, roofGun2At, roofGunAt, zapPoleReaches, type MultiPiece, type PieceId } from "./layout";
+import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, zapPoleRange, type GameState } from "./game";
+import type { LiveSlotKey } from "./modes";
+import { PIECE_ART, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { pieceCount, placedSpots, zapPoleReachSpots } from "./arrange";
 import { defenseScale, laneScale } from "./yard";
 import { houseArtRect } from "./sprites";
 
@@ -754,10 +756,14 @@ export interface YardPiece {
   draw: () => void;
 }
 
+/** Whether a piece shows: bought and placed, and, under Live Yard, switched on. Arrange yard shows every owned piece. */
+function shows(state: GameState, id: LiveSlotKey, arranging: boolean): boolean {
+  return arranging ? pieceCount(state, id) > 0 : defenseActive(state, id);
+}
+
 /** Flat things on the lawn: under every fence, piece and bug. */
-export function drawYardDecals(ctx: G, state: GameState): void {
+export function drawYardDecals(ctx: G, state: GameState, arranging = false): void {
   const scale = drawScale(ctx);
-  const spots = defenseSpots(state);
   const range = (x: number, y: number, r: number, color: string) => {
     ctx.save();
     ctx.setLineDash([5, 8]);
@@ -769,31 +775,36 @@ export function drawYardDecals(ctx: G, state: GameState): void {
     ctx.stroke();
     ctx.restore();
   };
-  if (defenseActive(state, "zapPole")) {
-    for (const reach of zapPoleReaches(state, state.zapPoleCds.length)) range(reach.x, reach.y, zapPoleRange(), "rgba(150,226,255,0.6)");
+  if (shows(state, "zapPole", arranging)) {
+    for (const reach of zapPoleReachSpots(state)) if (reach) range(reach.x, reach.y, zapPoleRange(), "rgba(150,226,255,0.6)");
   }
-  if (defenseActive(state, "sprinkler")) {
-    for (const head of sprinklerSpots(state)) range(head.x, head.y, sprinklerRange(), "rgba(214,242,255,0.6)");
+  if (shows(state, "sprinkler", arranging)) {
+    for (const head of placedSpots(state, "sprinkler")) if (head) range(head.x, head.y, sprinklerRange(), "rgba(214,242,255,0.6)");
   }
   const flat = (id: "glue" | "saltRing", paint: (g: G) => void) => {
     const art = PIECE_ART[id];
-    const x = spots[id].x;
-    const ground = groundOf(id, spots[id].y);
+    const at = placedSpots(state, id)[0];
+    if (!at) return;
+    const x = at.x;
+    const ground = groundOf(id, at.y);
     grown(ctx, x, ground, () => put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), x, ground));
   };
-  if (defenseActive(state, "glue")) flat("glue", paintGlue);
-  if (defenseActive(state, "saltRing")) flat("saltRing", paintSaltRing);
+  if (shows(state, "glue", arranging)) flat("glue", paintGlue);
+  if (shows(state, "saltRing", arranging)) flat("saltRing", paintSaltRing);
 }
 
 /** Every standing defense that is bought and placed, sorted back to front. */
-export function yardPieces(ctx: G, state: GameState, bar: Bar): YardPiece[] {
+export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false): YardPiece[] {
   const scale = drawScale(ctx);
-  const spots = defenseSpots(state);
   const pieces: YardPiece[] = [];
-  const add = (id: PieceId, show: boolean, draw: (x: number, ground: number) => void) => {
+  /** Every placed copy of `id`; `show` is the Live Yard and ownership gate for the whole piece. */
+  const add = (id: PieceId, show: boolean, draw: (x: number, ground: number, copy: number) => void) => {
     if (!show) return;
-    const base = groundOf(id, spots[id].y);
-    pieces.push({ base, draw: () => grown(ctx, spots[id].x, base, () => draw(spots[id].x, base)) });
+    placedSpots(state, id).forEach((spot, copy) => {
+      if (!spot) return;
+      const base = groundOf(id, spot.y);
+      pieces.push({ base, draw: () => grown(ctx, spot.x, base, () => draw(spot.x, base, copy)) });
+    });
   };
   const still = (key: string, id: PieceId, paint: (g: G) => void) => (x: number, y: number) => {
     const art = PIECE_ART[id];
@@ -801,27 +812,20 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar): YardPiece[] {
   };
   const armed = state.snapReady <= 0;
 
-  add("snap", defenseActive(state, "snap"), still(armed ? "snap" : "snapSprung", "snap", (g) => paintSnap(g, armed)));
-  add("popPots", defenseActive(state, "popPots"), still(state.popPotsUsed ? "popPotsUsed" : "popPots", "popPots", (g) => paintPopPots(g, state.popPotsUsed)));
-  add("lobPot", defenseActive(state, "lobPot"), still("lobPot", "lobPot", paintLobPot));
+  add("snap", shows(state, "snap", arranging), still(armed ? "snap" : "snapSprung", "snap", (g) => paintSnap(g, armed)));
+  add("popPots", shows(state, "popPots", arranging), still(state.popPotsUsed ? "popPotsUsed" : "popPots", "popPots", (g) => paintPopPots(g, state.popPotsUsed)));
+  add("lobPot", shows(state, "lobPot", arranging), still("lobPot", "lobPot", paintLobPot));
   add("lookoutBell", state.lookoutBellOwned, still("bell", "lookoutBell", paintBell));
   add("repairBench", state.repairBenchOwned, still("bench", "repairBench", paintBench));
-  add("thumper", defenseActive(state, "thumper"), (x, y) => drawThumper(ctx, state, x, y, scale));
-  const copies = (id: MultiPiece, count: number, draw: (x: number, ground: number, i: number) => void) => {
-    if (!defenseActive(state, id)) return;
-    copySpots(state, id, count).forEach((spot, i) => {
-      const base = groundOf(id, spot.y);
-      pieces.push({ base, draw: () => grown(ctx, spot.x, base, () => draw(spot.x, base, i)) });
-    });
-  };
-  copies("sprinkler", state.sprinklers, (x, y) => drawSprinkler(ctx, state, x, y, scale));
-  copies("zapPole", state.zapPoleCds.length, (x, y) => drawZapPole(ctx, state, x, y, scale));
-  add("burnerVent", defenseActive(state, "burnerVent"), (x, y) => drawBurner(ctx, state, x, y, scale));
-  copies("nail", state.nailHps.length, (x, y, i) => drawNail(ctx, state, x, y, scale, bar, state.nailHps[i]));
+  add("thumper", shows(state, "thumper", arranging), (x, y) => drawThumper(ctx, state, x, y, scale));
+  add("sprinkler", shows(state, "sprinkler", arranging), (x, y) => drawSprinkler(ctx, state, x, y, scale));
+  add("zapPole", shows(state, "zapPole", arranging), (x, y) => drawZapPole(ctx, state, x, y, scale));
+  add("burnerVent", shows(state, "burnerVent", arranging), (x, y) => drawBurner(ctx, state, x, y, scale));
+  add("nail", shows(state, "nail", arranging), (x, y, i) => drawNail(ctx, state, x, y, scale, bar, state.nailHps[i]));
   add("tower", state.towerOwned, (x, y) => drawTower(ctx, state, x, y, scale));
-  add("scarecrow", defenseActive(state, "scarecrow"), (x, y) => drawScarecrow(ctx, state, x, y, scale, bar));
-  add("yardLamp", defenseActive(state, "yardLamp"), (x, y) => drawLamp(ctx, state, x, y, scale));
-  add("beeBox", defenseActive(state, "beeBox"), (x, y) => drawBeeBox(ctx, state, x, y, scale));
+  add("scarecrow", shows(state, "scarecrow", arranging), (x, y) => drawScarecrow(ctx, state, x, y, scale, bar));
+  add("yardLamp", shows(state, "yardLamp", arranging), (x, y) => drawLamp(ctx, state, x, y, scale));
+  add("beeBox", shows(state, "beeBox", arranging), (x, y) => drawBeeBox(ctx, state, x, y, scale));
 
   if (state.decoyLife > 0) {
     const base = groundOf("decoy", state.decoyY);

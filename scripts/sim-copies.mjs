@@ -1,8 +1,9 @@
-// Up to 8 Nail Posts, 2 Zap Poles and 3 Sprinklers: the Shed stops at the cap, each copy costs more,
-// and every copy works from its own spot in a wave.
+// Up to 8 Nail Posts, 2 Zap Poles, 3 Sprinklers and 3 Burner Vents: the Shed stops at the cap, each copy costs
+// more, and every copy works from its own spot in a wave.
 import { PRICES } from "../src/data.ts";
-import { buy, copiesOwned, copyPrice, newGame, nailPostSpots, sprinklerSpots, startWave, tick } from "../src/game.ts";
+import { burnerSpots, buy, copiesOwned, copyPrice, newGame, nailPostSpots, sprinklerSpots, startWave, tick } from "../src/game.ts";
 import { MAX_COPIES, copySpots, zapPoleReaches } from "../src/layout.ts";
+import { storedCopies } from "../src/arrange.ts";
 
 const failures = [];
 const check = (ok, label, detail) => {
@@ -68,6 +69,13 @@ function holdBugsAt(spots) {
   return bugs;
 }
 
+check(storedCopies(state).length === 0, "nothing waits in the shed", storedCopies(state));
+check(burnerSpots(state).length === MAX_COPIES.burnerVent, "every Burner Vent stands in the yard", burnerSpots(state).length);
+burnerSpots(state).forEach((vent, i) => {
+  const [bug] = holdBugsAt([{ x: vent.x, y: vent.y - 20 }]);
+  check(bug.hp < 900, `burner vent ${i + 1} burns a bug in its flame`, bug.hp);
+});
+
 holdBugsAt(sprinklerSpots(state)).forEach((bug, i) => check(bug.hp < 900, `sprinkler ${i + 1} hurts a bug on it`, bug.hp));
 zapPoleReaches(state, MAX_COPIES.zapPole).forEach((reach, i) => {
   const [bug] = holdBugsAt([reach]);
@@ -78,4 +86,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log(`copies ok: ${MAX_COPIES.nail} Nail Posts, ${MAX_COPIES.zapPole} Zap Poles, ${MAX_COPIES.sprinkler} Sprinklers, each working from its own spot`);
+console.log(`copies ok: ${MAX_COPIES.nail} Nail Posts, ${MAX_COPIES.zapPole} Zap Poles, ${MAX_COPIES.sprinkler} Sprinklers, ${MAX_COPIES.burnerVent} Burner Vents, each working from its own spot`);

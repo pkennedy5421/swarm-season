@@ -26,7 +26,7 @@ for (const item of [
 ]) {
   buy(state, item);
 }
-for (let i = 0; i < 8; i++) for (const item of ["nail", "zapPole", "sprinkler"]) buy(state, item);
+for (let i = 0; i < 8; i++) for (const item of ["nail", "zapPole", "sprinkler", "burnerVent"]) buy(state, item);
 while (state.gunLevel < 12) buy(state, "gun");
 
 state.ownedGuns = state.ownedGuns.slice(0, Number(args.guns ?? 9));

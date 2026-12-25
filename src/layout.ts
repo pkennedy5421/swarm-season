@@ -136,8 +136,8 @@ const FRONT_FENCES = [FENCE_Y, FENCE2_Y, FENCE3_Y];
 const SPOTS = FRONT_FENCES.map(spotsFor);
 
 /** Pieces the Shed sells more than one of, and how many. */
-export type MultiPiece = "nail" | "zapPole" | "sprinkler";
-export const MAX_COPIES: Record<MultiPiece, number> = { nail: 8, zapPole: 2, sprinkler: 3 };
+export type MultiPiece = "nail" | "zapPole" | "sprinkler" | "burnerVent";
+export const MAX_COPIES: Record<MultiPiece, number> = { nail: 8, zapPole: 2, sprinkler: 3, burnerVent: 3 };
 
 /**
  * Where the second and later copies stand. The home yard is full, so they go out on the lawn: a row of posts
@@ -161,6 +161,12 @@ function extrasFor(frontFence: number): Record<MultiPiece, { x: number; y: numbe
     sprinkler: [
       { x: 38, y: near - 40 },
       { x: 86, y: near - 110 },
+    ],
+    // The lawn has no free ground left once every other copy is bought, so these share room with
+    // Sprinkler 2 and Nail Post 7: a slot only takes a piece while nothing placed overlaps it.
+    burnerVent: [
+      { x: 38, y: near - 8 },
+      { x: 86, y: near - 48 },
     ],
   };
 }
@@ -227,4 +233,126 @@ export function zapPoleReachAt(): { x: number; y: number } {
 /** Where each Zap Pole measures range from: the first from its reach point, later ones from where they stand. */
 export function zapPoleReaches(fences: { fence2Owned: boolean; fence3Owned: boolean }, count: number): { x: number; y: number }[] {
   return copySpots(fences, "zapPole", count).map((spot, i) => (i === 0 ? zapPoleReachAt() : spot));
+}
+
+/* ---------- arrange slots ---------- */
+
+/**
+ * Every default spot above is a slot, named for the piece (and copy) that stands there out of the box:
+ * "snap", "nail3", "burnerVent2". Arrange yard moves pieces between slots, so the yard stays a set of
+ * spots checked against the fences, house and HUD on every view (sim-layout.mjs), and lawn slots keep
+ * following the outermost fence row when another row is bought.
+ */
+export type SlotId = string;
+export type SlotZone = "front" | "lawn" | "home" | "glue" | "salt";
+
+export const ARRANGE_PIECES: PieceId[] = [
+  "glue", "saltRing", "snap", "popPots", "thumper", "sprinkler", "burnerVent", "zapPole", "lobPot",
+  "lookoutBell", "repairBench", "nail", "tower", "scarecrow", "yardLamp", "beeBox",
+];
+
+export const SLOT_IDS: SlotId[] = [
+  ...ARRANGE_PIECES,
+  ...(Object.keys(MAX_COPIES) as MultiPiece[]).flatMap((id) => EXTRAS[0][id].map((_, i) => `${id}${i + 2}`)),
+];
+
+const FRONT_SLOTS = ["snap", "popPots", "thumper", "sprinkler", "burnerVent", "burnerVent2"];
+const HOME_SLOTS = ["zapPole", "tower", "nail", "scarecrow", "yardLamp", "beeBox"];
+
+const SLOT_ZONE: Record<SlotId, SlotZone> = Object.fromEntries(
+  SLOT_IDS.map((slot): [SlotId, SlotZone] => {
+    if (slot === "glue") return [slot, "glue"];
+    if (slot === "saltRing") return [slot, "salt"];
+    if (FRONT_SLOTS.includes(slot)) return [slot, "front"];
+    return [slot, HOME_SLOTS.includes(slot) ? "home" : "lawn"];
+  }),
+);
+
+/**
+ * What may stand in each zone. The fence line (front) keeps Snap Trap on bugs chewing the outer fence.
+ * Pop Pots, Thumper, Sprinkler and Burner Vent work on bugs walking past, so any lawn slot in front of the
+ * outer fence keeps them working, but never the home yard behind the fences. Glue and Salt Ring are too wide
+ * for any other slot, and the Salt Ring only hurts bugs chewing the fence from its own slot.
+ */
+const ZONE_PIECES: Record<SlotZone, PieceId[]> = {
+  front: ["snap", "popPots", "thumper", "sprinkler", "burnerVent"],
+  lawn: ["popPots", "thumper", "sprinkler", "burnerVent", "zapPole", "nail", "lobPot", "lookoutBell", "repairBench", "tower", "scarecrow", "yardLamp", "beeBox"],
+  home: ["zapPole", "nail", "lookoutBell", "repairBench", "tower", "scarecrow", "yardLamp", "beeBox"],
+  glue: ["glue"],
+  salt: ["saltRing"],
+};
+
+/**
+ * Slot and piece pairs that would reach a fence, the house, the HUD or a side of the yard on some view, or,
+ * for Zap Poles low in the home yard, leave the outer fence out of reach.
+ */
+const TOP_ROW_DENY: PieceId[] = ["burnerVent", "scarecrow", "tower"];
+const SLOT_DENY: Partial<Record<SlotId, PieceId[]>> = {
+  nail: ["zapPole", "scarecrow", "tower"],
+  zapPole: ["scarecrow", "tower"],
+  nail2: TOP_ROW_DENY,
+  nail3: TOP_ROW_DENY,
+  nail4: TOP_ROW_DENY,
+  nail5: TOP_ROW_DENY,
+  nail6: TOP_ROW_DENY,
+  zapPole2: TOP_ROW_DENY,
+  repairBench: ["scarecrow", "tower"],
+  scarecrow: ["zapPole"],
+  yardLamp: ["zapPole"],
+  beeBox: ["zapPole"],
+};
+
+function parseSlot(slot: SlotId): { owner: PieceId; copy: number } {
+  const match = /^([a-zA-Z]+)(\d*)$/.exec(slot);
+  const owner = (match?.[1] ?? slot) as PieceId;
+  return { owner, copy: match?.[2] ? Number(match[2]) - 1 : 0 };
+}
+
+export function slotZone(slot: SlotId): SlotZone {
+  return SLOT_ZONE[slot];
+}
+
+export function slotAllows(slot: SlotId, piece: PieceId): boolean {
+  const zone = SLOT_ZONE[slot];
+  return Boolean(zone) && ZONE_PIECES[zone].includes(piece) && !SLOT_DENY[slot]?.includes(piece);
+}
+
+/** The slot copy `copy` of `piece` stands in out of the box, if it has one. */
+export function defaultSlot(piece: PieceId, copy: number): SlotId | null {
+  const slot = copy === 0 ? piece : `${piece}${copy + 1}`;
+  return slot in SLOT_ZONE ? slot : null;
+}
+
+export function fenceRow(fences: { fence2Owned: boolean; fence3Owned: boolean }): number {
+  return fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0;
+}
+
+/** A slot's spot on the phone yard: its x and the ground line its owner's art stands on. */
+function slotBase(row: number, slot: SlotId): { x: number; ground: number } {
+  const { owner, copy } = parseSlot(slot);
+  const spot = copy === 0 ? SPOTS[row][owner] : EXTRAS[row][owner as MultiPiece][copy - 1];
+  return { x: spot.x, ground: spot.y + PIECE_ART[owner].foot };
+}
+
+/** Gameplay point, in phone units, of `piece` standing in `slot`. Every piece keeps its feet on the slot's ground. */
+export function slotPhonePoint(row: number, slot: SlotId, piece: PieceId): { x: number; y: number } {
+  const base = slotBase(row, slot);
+  return { x: base.x, y: base.ground - PIECE_ART[piece].foot };
+}
+
+/** Gameplay point of `piece` standing in `slot` on the current lane. */
+export function slotPoint(row: number, slot: SlotId, piece: PieceId): { x: number; y: number } {
+  const at = slotPhonePoint(row, slot, piece);
+  return phoneView() ? at : toView(piece, at, row);
+}
+
+/** Phone-yard art box of `piece` in `slot`. Desktop boxes are spread copies, so a clash shows here first. */
+export function slotRect(row: number, slot: SlotId, piece: PieceId): [number, number, number, number] {
+  const at = slotPhonePoint(row, slot, piece);
+  return pieceRect(piece, at.x, at.y);
+}
+
+/** Where a Zap Pole in `slot` measures range from: the home slot keeps its reach point, others use the pole. */
+export function zapReachFor(slot: SlotId, at: { x: number; y: number }): { x: number; y: number } {
+  return slot === "zapPole" ? zapPoleReachAt() : at;
 }

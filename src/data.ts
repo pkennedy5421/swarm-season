@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 /** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
 export const MAX_WAVE = 50;
 
@@ -844,6 +844,8 @@ export const GUNS: Record<
 
 /** Each extra Nail Post, Zap Pole or Sprinkler costs this much more of the base price than the one before. */
 export const COPY_PRICE_STEP = 0.5;
+/** Burner Vents climb faster: each one burns a whole column of the lawn. */
+export const BURNER_COPY_STEP = 1;
 
 export const PRICES = {
   fence: 900,

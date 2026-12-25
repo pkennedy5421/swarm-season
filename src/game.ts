@@ -9,6 +9,7 @@ import {
   H,
   W,
   LATE,
+  BURNER_COPY_STEP,
   COPY_PRICE_STEP,
   DEFENSE_POWER,
   ECONOMY,
@@ -2207,7 +2208,8 @@ export function copiesOwned(state: GameState, id: MultiPiece): number {
 
 /** Each extra copy costs more than the last. */
 export function copyPrice(id: MultiPiece, owned: number): number {
-  return Math.round((PRICES[id] * (1 + COPY_PRICE_STEP * owned)) / 50) * 50;
+  const step = id === "burnerVent" ? BURNER_COPY_STEP : COPY_PRICE_STEP;
+  return Math.round((PRICES[id] * (1 + step * owned)) / 50) * 50;
 }
 
 export function buy(state: GameState, item: string): string {

@@ -844,6 +844,8 @@ export const GUNS: Record<
 
 /** Each extra Nail Post, Zap Pole or Sprinkler costs this much more of the base price than the one before. */
 export const COPY_PRICE_STEP = 0.5;
+/** Burner Vents climb faster: each one burns a whole column of the lawn. */
+export const BURNER_COPY_STEP = 1;
 
 export const PRICES = {
   fence: 900,

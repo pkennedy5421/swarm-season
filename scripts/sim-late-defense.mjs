@@ -74,8 +74,8 @@ function gearUp(state, wave, build) {
     .map(([name]) => name);
   if (build) {
     for (const item of [...build.houses, ...build.fences, ...build.yard, ...GUN_LIST]) buy(state, item);
-    // Every extra Nail Post, Zap Pole and Sprinkler too.
-    for (let i = 0; i < 8; i++) for (const item of ["nail", "zapPole", "sprinkler"]) buy(state, item);
+    // Every extra copy too. Burner Vents first, so all three stand and the lawn has no room left for Nail Posts 7 and 8.
+    for (let i = 0; i < 8; i++) for (const item of ["burnerVent", "nail", "zapPole", "sprinkler"]) buy(state, item);
     while (state.gunLevel < build.gunLevel) buy(state, "gun");
   } else {
     shop(state, wave);

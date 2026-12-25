@@ -73,6 +73,7 @@ import {
   threatNote,
   touchActivity,
 } from "./guide";
+import { blastShake, bombBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import {
@@ -84,7 +85,7 @@ import {
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
 import { FENCE_ART, MAX_COPIES, SIDE_CLEAR, type MultiPiece } from "./layout";
-import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, yardViewW } from "./yard";
+import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, remapLaneX, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
@@ -226,6 +227,8 @@ function frame(now: number): void {
       renderUi();
     }
   }
+  // The blast freezes with the yard while paused, counting down, or behind a notice.
+  if (!notice && !paused && countdown <= 0) stepBlasts(dt);
   saveTimer += dt;
   if (saveTimer >= 2) {
     saveTimer = 0;
@@ -400,7 +403,14 @@ function helperDetail(count: number, key: string, tapName: string): string {
 
 function useHelper(kind: "bomb" | "kit" | "decoy"): void {
   if (state.phase !== "play" || paused || countdown > 0) return;
-  toast = kind === "bomb" ? useBugBomb(state) : kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
+  if (kind === "bomb") {
+    const before = state.bugs.filter((bug) => bug.alive).map((bug) => ({ ...bug }));
+    const spent = state.bugBombs;
+    toast = useBugBomb(state);
+    if (state.bugBombs < spent) bombBlast(before, state.bugs);
+  } else {
+    toast = kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
+  }
   toastLife = 1.4;
   persist();
   drawHud();
@@ -432,7 +442,9 @@ function yardView(): { viewW: number; margin: number } {
 
 function syncYard(viewW: number, wide: boolean): void {
   const change = configureYard(viewW, wide);
-  if (change.changed) remapYard(state, change.fromLeft, change.fromW);
+  if (!change.changed) return;
+  remapYard(state, change.fromLeft, change.fromW);
+  remapBlasts((x) => remapLaneX(x, change.fromLeft, change.fromW));
 }
 
 function toWorld(event: PointerEvent): { x: number; y: number } {
@@ -455,10 +467,19 @@ function resize(): void {
 function draw(): void {
   const { viewW } = yardView();
   ctx.clearRect(0, 0, viewW, H);
+  const shake = blastShake();
+  ctx.save();
+  if (shake.zoom !== 1) {
+    // A slight zoom keeps the shaken yard covering the canvas edges.
+    ctx.translate(viewW / 2 + shake.x, H / 2 + shake.y);
+    ctx.scale(shake.zoom, shake.zoom);
+    ctx.translate(-viewW / 2, -H / 2);
+  }
   drawYard();
   drawHouse();
   for (const bridge of state.bridges) if (bridge.hp > 0) drawBridge(bridge.x, bridge.hp);
   drawYardDecals(ctx, state);
+  drawBlastGround(ctx);
   for (const trail of state.slimeTrails) drawSlime(trail.x, trail.y, trail.life);
   for (const patch of state.sporePatches) drawSpore(patch.x, patch.y, patch.life);
   for (const mark of state.rumbleMarks) drawRumbleMark(mark.x, mark.y, mark.warn);
@@ -477,6 +498,7 @@ function draw(): void {
   drawFenceChips(ctx, state.fenceChips);
   drawShots(ctx, state.shots, state.time);
   for (const flash of state.zapFlashes) drawZapFlash(flash);
+  drawBlastAir(ctx);
   ctx.save();
   ctx.globalAlpha = gunShouldFire() ? 1 : 0.38;
   ctx.strokeStyle = "#f4efe2";
@@ -489,6 +511,8 @@ function draw(): void {
   ctx.lineTo(state.aimX, state.aimY + 14 * pieceScale());
   ctx.stroke();
   ctx.restore();
+  ctx.restore();
+  drawBlastFlash(ctx, viewW, H);
 
   if (toastLife > 0 && toast) {
     const parchment = getPaintKit().parchment;
@@ -570,7 +594,7 @@ function drawBanner(viewW: number): void {
   ctx.fillStyle = "#8a7350";
   ctx.fillRect(0, 30, viewW, 8);
   ctx.fillStyle = "#f4efe2";
-  ctx.font = `600 ${isWideYard() ? 14 : 12}px Georgia, 'Times New Roman', serif`;
+  ctx.font = `600 ${isWideYard() ? 16 : 12}px Georgia, 'Times New Roman', serif`;
   ctx.fillText(chapterLabel(), 12, 20);
 }
 
@@ -602,6 +626,9 @@ function drawYard(): void {
   }
 }
 
+/** Trees, bushes and rocks around the wide lane read this much larger than phone size. */
+const WOODS_SCALE = 1.15;
+
 /** Far-edge trees on the wide lane, tiled at phone size so later waves are not stretched. */
 function drawWideYardExtras(): void {
   const wave = artWave();
@@ -621,15 +648,15 @@ function drawWideYardExtras(): void {
   }
   const left = laneLeftX() + 16;
   const right = laneRightX() - 16;
-  const count = Math.max(6, Math.round((right - left) / 64));
+  const count = Math.max(6, Math.round((right - left) / (64 * WOODS_SCALE)));
   for (let i = 0; i < count; i++) {
     const x = left + ((i + 0.5) / count) * (right - left);
-    const canopy = ctx.createRadialGradient(x, 58, 4, x, 58, 28);
+    const canopy = ctx.createRadialGradient(x, 58, 4, x, 58, 28 * WOODS_SCALE);
     canopy.addColorStop(0, "#6a8a48cc");
     canopy.addColorStop(1, "#3a502888");
     ctx.fillStyle = canopy;
     ctx.beginPath();
-    ctx.ellipse(x, 58 + (i % 2) * 6, 26, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, 58 + (i % 2) * 6, 26 * WOODS_SCALE, 18 * WOODS_SCALE, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -652,15 +679,18 @@ function drawWoodStrip(x0: number, x1: number, inward: number): void {
   for (let i = 0; i < trees; i++) {
     const along = 70 + i * ((H - 120) / Math.max(1, trees - 1));
     const wobble = ((i * 47) % 17) - 8;
-    const x = x0 + width * (0.42 + ((i * 13) % 5) * 0.06) + wobble * 0.3;
     const kind = i % 4;
-    drawYardTree(x, along, kind, 0.82 + ((i * 7) % 5) * 0.06);
+    const scale = (0.82 + ((i * 7) % 5) * 0.06) * WOODS_SCALE;
+    // Keep each canopy inside the strip so it never reaches over the lane.
+    const reach = Math.min(width / 2, (kind === 2 ? 28 : 34) * scale * (kind === 1 ? 0.72 : 1));
+    const x = Math.max(x0 + reach, Math.min(x1 - reach, x0 + width * (0.42 + ((i * 13) % 5) * 0.06) + wobble * 0.3));
+    drawYardTree(x, along, kind, scale);
   }
   for (let i = 0; i < trees + 2; i++) {
     const y = 110 + i * 78;
     const x = x0 + width * (i % 2 ? 0.72 : 0.28);
-    drawBush(x, y, 16 + (i % 3) * 4);
-    if (i % 3 === 0) drawRock(x + inward * -10, y + 22, 9 + (i % 3) * 2);
+    drawBush(x, y, (16 + (i % 3) * 4) * WOODS_SCALE);
+    if (i % 3 === 0) drawRock(x + inward * -10, y + 22, (9 + (i % 3) * 2) * WOODS_SCALE);
   }
 }
 
@@ -833,7 +863,7 @@ function drawDrop(x: number, y: number, element: ElementId, age: number): void {
   ctx.globalAlpha = 1 - t;
   ctx.fillStyle = ELEMENTS[element].color;
   ctx.beginPath();
-  ctx.arc(x, y - t * 40, 6, 0, Math.PI * 2);
+  ctx.arc(x, y - t * 40, 6 * pieceScale(), 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
 }

@@ -49,7 +49,7 @@ import {
   type GuideEntry,
 } from "./guide";
 import { FENCE_Y, FENCE2_Y, FENCE3_Y, MAX_COPIES, copySpots, defenseSpots, roofGun2At, roofGunAt, zapPoleReaches, type MultiPiece } from "./layout";
-import { laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
+import { defenseScale, laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
 
 export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily";
 
@@ -1500,10 +1500,10 @@ function fireTurrets(state: GameState, dt: number): void {
       const target = nearestBugInRange(state, reach.x, reach.y, zapPoleRange(), true, true);
       if (target) {
         state.zapPoleCds[i] = 0.55;
-        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", pole.x, pole.y - 36);
+        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", pole.x, pole.y - 36 * defenseScale());
         let fromId = -(i + 1);
         let fromX = pole.x;
-        let fromY = pole.y - 36;
+        let fromY = pole.y - 36 * defenseScale();
         for (const hop of hops) {
           state.zapFlashes.push({
             x: fromX,
@@ -1860,7 +1860,7 @@ function bumpZapFlashes(state: GameState, dt: number): void {
       const poles = copySpots(state, "zapPole", Math.max(1, state.zapPoleCds.length));
       const pole = poles[Math.max(0, -flash.fromId - 1)] ?? poles[0];
       flash.x = pole.x;
-      flash.y = pole.y - 36;
+      flash.y = pole.y - 36 * defenseScale();
     }
     const to = state.bugs.find((bug) => bug.id === flash.toId && bug.alive);
     if (to) {

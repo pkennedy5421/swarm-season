@@ -5,7 +5,7 @@
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
 import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, sprinklerSpots, zapPoleRange, type GameState } from "./game";
 import { PIECE_ART, copySpots, defenseSpots, roofGun2At, roofGunAt, zapPoleReaches, type MultiPiece, type PieceId } from "./layout";
-import { laneScale, pieceScale } from "./yard";
+import { defenseScale, laneScale } from "./yard";
 import { houseArtRect } from "./sprites";
 
 type G = CanvasRenderingContext2D;
@@ -98,7 +98,27 @@ function artScale(ctx: G): number {
 }
 
 function drawScale(ctx: G): number {
-  return artScale(ctx) * pieceScale();
+  return artScale(ctx) * defenseScale();
+}
+
+/** Ground contact for a piece whose gameplay point is at y. */
+function groundOf(id: keyof typeof PIECE_ART, y: number): number {
+  return y + PIECE_ART[id].foot * defenseScale();
+}
+
+/** Draws a piece grown by the desktop defense scale around its ground contact. Bakes already carry the extra resolution. */
+function grown(ctx: G, x: number, ground: number, draw: () => void): void {
+  const grow = defenseScale();
+  if (grow === 1) {
+    draw();
+    return;
+  }
+  ctx.save();
+  ctx.translate(x, ground);
+  ctx.scale(grow, grow);
+  ctx.translate(-x, -ground);
+  draw();
+  ctx.restore();
 }
 
 /* ---------- path helpers ---------- */
@@ -302,9 +322,13 @@ export function drawRoofMounts(ctx: G, state: GameState): void {
   for (const mount of mounts) {
     if (!mount) continue;
     const { x, y } = mount.at;
-    put(ctx, bake("roofMount", 12, 10, scale, paintRoofMount), x, y + PIECE_ART.roofGun.foot);
-    const head = bake(mount.twin ? "roofTwin" : "roofHead", 9, 16, scale, (g) => paintRoofHead(g, mount.twin), false, 7);
-    rotated(ctx, x, y, aim(state, x, y, 1.0), () => put(ctx, head, 0, 0));
+    const ground = groundOf("roofGun", y);
+    const pivot = ground - PIECE_ART.roofGun.foot;
+    grown(ctx, x, ground, () => {
+      put(ctx, bake("roofMount", 12, 10, scale, paintRoofMount), x, ground);
+      const head = bake(mount.twin ? "roofTwin" : "roofHead", 9, 16, scale, (g) => paintRoofHead(g, mount.twin), false, 7);
+      rotated(ctx, x, pivot, aim(state, x, y, 1.0), () => put(ctx, head, 0, 0));
+    });
   }
 }
 
@@ -753,7 +777,9 @@ export function drawYardDecals(ctx: G, state: GameState): void {
   }
   const flat = (id: "glue" | "saltRing", paint: (g: G) => void) => {
     const art = PIECE_ART[id];
-    put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), spots[id].x, spots[id].y + art.foot);
+    const x = spots[id].x;
+    const ground = groundOf(id, spots[id].y);
+    grown(ctx, x, ground, () => put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), x, ground));
   };
   if (defenseActive(state, "glue")) flat("glue", paintGlue);
   if (defenseActive(state, "saltRing")) flat("saltRing", paintSaltRing);
@@ -766,8 +792,8 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar): YardPiece[] {
   const pieces: YardPiece[] = [];
   const add = (id: PieceId, show: boolean, draw: (x: number, ground: number) => void) => {
     if (!show) return;
-    const base = spots[id].y + PIECE_ART[id].foot;
-    pieces.push({ base, draw: () => draw(spots[id].x, base) });
+    const base = groundOf(id, spots[id].y);
+    pieces.push({ base, draw: () => grown(ctx, spots[id].x, base, () => draw(spots[id].x, base)) });
   };
   const still = (key: string, id: PieceId, paint: (g: G) => void) => (x: number, y: number) => {
     const art = PIECE_ART[id];
@@ -784,8 +810,8 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar): YardPiece[] {
   const copies = (id: MultiPiece, count: number, draw: (x: number, ground: number, i: number) => void) => {
     if (!defenseActive(state, id)) return;
     copySpots(state, id, count).forEach((spot, i) => {
-      const base = spot.y + PIECE_ART[id].foot;
-      pieces.push({ base, draw: () => draw(spot.x, base, i) });
+      const base = groundOf(id, spot.y);
+      pieces.push({ base, draw: () => grown(ctx, spot.x, base, () => draw(spot.x, base, i)) });
     });
   };
   copies("sprinkler", state.sprinklers, (x, y) => drawSprinkler(ctx, state, x, y, scale));
@@ -798,13 +824,13 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar): YardPiece[] {
   add("beeBox", defenseActive(state, "beeBox"), (x, y) => drawBeeBox(ctx, state, x, y, scale));
 
   if (state.decoyLife > 0) {
-    const base = state.decoyY + PIECE_ART.decoy.foot;
+    const base = groundOf("decoy", state.decoyY);
     pieces.push({
       base,
       draw: () => {
         ctx.save();
         ctx.globalAlpha = Math.min(1, state.decoyLife / 2);
-        put(ctx, bake("decoy", PIECE_ART.decoy.hw, PIECE_ART.decoy.h, scale, paintDecoy), state.decoyX, base);
+        grown(ctx, state.decoyX, base, () => put(ctx, bake("decoy", PIECE_ART.decoy.hw, PIECE_ART.decoy.h, scale, paintDecoy), state.decoyX, base));
         ctx.restore();
       },
     });

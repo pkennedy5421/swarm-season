@@ -647,6 +647,8 @@ export const LATE = {
  * Spore Puffers. Their swarm and Ironbacks shrink by these shares so the climb stays smooth.
  */
 export const LATE_EASE: Record<number, number> = { 34: 0.92, 35: 0.9, 36: 0.85, 37: 0.78, 38: 0.88, 39: 0.88, 41: 0.92, 48: 0.8 };
+/** The same for Year Two, by the campaign wave it remixes: Phase Moths (87) and the Prism Beetle elite (95). */
+export const YEAR_TWO_EASE: Record<number, number> = { 37: 0.8, 45: 0.75 };
 
 /** From wave 8 a few Ironbacks join before the late ramp, so leaning on the yard stops working early. */
 export const EARLY_IRONBACKS = { from: 8, every: 2 };
@@ -736,7 +738,7 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
 
   // Breathers and boss waves get a thinner swarm; Ironbacks keep coming.
   const light = lightWave(waveNumber);
-  const ease = waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] ?? 1 : 1;
+  const ease = (waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] : YEAR_TWO_EASE[((waveNumber - 1) % MAX_WAVE) + 1]) ?? 1;
   const swarmSize = Math.round((LATE.swarm + depth * LATE.swarmPerWave) * (light ? 0.6 : 1) * ease);
   const pool = plan.filter((spawn) => !BUGS[spawn.kind].boss && !BUGS[spawn.kind].queenCredits);
   const packs = Math.ceil(swarmSize / 5);

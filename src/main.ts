@@ -70,6 +70,7 @@ import {
   threatNote,
   touchActivity,
 } from "./guide";
+import { blastShake, bombBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import {
@@ -81,7 +82,7 @@ import {
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
 import { FENCE_ART, SIDE_CLEAR } from "./layout";
-import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, yardViewW } from "./yard";
+import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, remapLaneX, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
@@ -223,6 +224,8 @@ function frame(now: number): void {
       renderUi();
     }
   }
+  // The blast freezes with the yard while paused, counting down, or behind a notice.
+  if (!notice && !paused && countdown <= 0) stepBlasts(dt);
   saveTimer += dt;
   if (saveTimer >= 2) {
     saveTimer = 0;
@@ -397,7 +400,14 @@ function helperDetail(count: number, key: string, tapName: string): string {
 
 function useHelper(kind: "bomb" | "kit" | "decoy"): void {
   if (state.phase !== "play" || paused || countdown > 0) return;
-  toast = kind === "bomb" ? useBugBomb(state) : kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
+  if (kind === "bomb") {
+    const before = state.bugs.filter((bug) => bug.alive).map((bug) => ({ ...bug }));
+    const spent = state.bugBombs;
+    toast = useBugBomb(state);
+    if (state.bugBombs < spent) bombBlast(before, state.bugs);
+  } else {
+    toast = kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
+  }
   toastLife = 1.4;
   persist();
   drawHud();
@@ -429,7 +439,9 @@ function yardView(): { viewW: number; margin: number } {
 
 function syncYard(viewW: number, wide: boolean): void {
   const change = configureYard(viewW, wide);
-  if (change.changed) remapYard(state, change.fromLeft, change.fromW);
+  if (!change.changed) return;
+  remapYard(state, change.fromLeft, change.fromW);
+  remapBlasts((x) => remapLaneX(x, change.fromLeft, change.fromW));
 }
 
 function toWorld(event: PointerEvent): { x: number; y: number } {
@@ -452,10 +464,19 @@ function resize(): void {
 function draw(): void {
   const { viewW } = yardView();
   ctx.clearRect(0, 0, viewW, H);
+  const shake = blastShake();
+  ctx.save();
+  if (shake.zoom !== 1) {
+    // A slight zoom keeps the shaken yard covering the canvas edges.
+    ctx.translate(viewW / 2 + shake.x, H / 2 + shake.y);
+    ctx.scale(shake.zoom, shake.zoom);
+    ctx.translate(-viewW / 2, -H / 2);
+  }
   drawYard();
   drawHouse();
   for (const bridge of state.bridges) if (bridge.hp > 0) drawBridge(bridge.x, bridge.hp);
   drawYardDecals(ctx, state);
+  drawBlastGround(ctx);
   for (const trail of state.slimeTrails) drawSlime(trail.x, trail.y, trail.life);
   for (const patch of state.sporePatches) drawSpore(patch.x, patch.y, patch.life);
   for (const mark of state.rumbleMarks) drawRumbleMark(mark.x, mark.y, mark.warn);
@@ -474,6 +495,7 @@ function draw(): void {
   drawFenceChips(ctx, state.fenceChips);
   drawShots(ctx, state.shots, state.time);
   for (const flash of state.zapFlashes) drawZapFlash(flash);
+  drawBlastAir(ctx);
   ctx.save();
   ctx.globalAlpha = gunShouldFire() ? 1 : 0.38;
   ctx.strokeStyle = "#f4efe2";
@@ -486,6 +508,8 @@ function draw(): void {
   ctx.lineTo(state.aimX, state.aimY + 14 * pieceScale());
   ctx.stroke();
   ctx.restore();
+  ctx.restore();
+  drawBlastFlash(ctx, viewW, H);
 
   if (toastLife > 0 && toast) {
     const parchment = getPaintKit().parchment;

@@ -1,2 +1,5 @@
 node_modules
 dist
+
+# Review screenshots are linked from PRs by commit SHA; keep them out of the published app.
+codereviews/**/*.png

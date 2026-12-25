@@ -2,7 +2,7 @@
 // The budget columns buy only what clearing the earlier waves paid out; casual is a sloppy shooter.
 // npx tsx scripts/sim-late-defense.mjs [--trials=12] [--waves=16,30,50] [--report]
 // --report prints the numbers without failing on the targets.
-import { BUGS, ELEMENTS } from "../src/data.ts";
+import { BUGS, ECONOMY, ELEMENTS } from "../src/data.ts";
 import { buy, newGame, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
 
@@ -30,9 +30,10 @@ const BUILDS = {
 
 /** What a sensible player buys first. `gun:N` means upgrade to level N. */
 const SHOPPING = [
-  "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "fence2", "snap", "plank", "cottage", "gun:5",
+  "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
   "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "steel", "lobPot", "repairBench",
-  "fence3", "brick", "gun:9", "lance", "glowglass", "burnerVent", "beeBox", "homestead", "gun:12", "stronghold",
+  "brick", "fence3", "gun:9", "lance", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
+  "homestead", "nail", "sprinkler", "gun:12", "stronghold",
 ];
 
 /** Credits from clearing every earlier wave once: drops, clear bonus and bounty crates. No idle income. */
@@ -44,7 +45,7 @@ function earnedBefore(wave) {
       const def = BUGS[kind];
       total += def.element === "queenstone" ? def.queenCredits ?? 1500 : ELEMENTS[def.element].credits;
     }
-    total += 250 + 55 * n + Math.floor((paying.length / 50) * 100 * n);
+    total += ECONOMY.clearBase + ECONOMY.clearPerWave * n + Math.floor((paying.length / ECONOMY.bountyEvery) * ECONOMY.bountyPerWave * n);
   }
   return total;
 }
@@ -73,6 +74,8 @@ function gearUp(state, wave, build) {
     .map(([name]) => name);
   if (build) {
     for (const item of [...build.houses, ...build.fences, ...build.yard, ...GUN_LIST]) buy(state, item);
+    // Every extra Nail Post, Zap Pole and Sprinkler too.
+    for (let i = 0; i < 8; i++) for (const item of ["nail", "zapPole", "sprinkler"]) buy(state, item);
     while (state.gunLevel < build.gunLevel) buy(state, "gun");
   } else {
     shop(state, wave);

@@ -72,7 +72,7 @@ function backups(store) {
   check(!savesBlocked(), "valid save leaves saves on");
 }
 
-// v10 save paused mid-way through a late wave restarts that wave under the new plan.
+// A save from before v12 paused mid-wave restarts that wave under the new plan (every wave now closes with a swarm).
 {
   const game = newGame();
   Object.assign(game, { wave: 19, credits: 5000, fenceOwned: true, fenceHp: 40 });
@@ -86,12 +86,27 @@ function backups(store) {
   check(loaded.houseHp === loaded.houseMax && loaded.fenceHp === loaded.fenceMax, "late wave: yard mended");
   check(loaded.credits === 5000 && loaded.fenceOwned, "late wave: keeps credits and gear");
 
-  const early = { ...structuredClone(game), version: 10, phase: "resume", wave: 9 };
-  check(migrateSave(early).spawned === game.spawned, "early wave: left mid-fight");
+  const early = migrateSave({ ...structuredClone(game), version: 11, phase: "resume", wave: 9 });
+  check(early.spawned === 0 && early.wave === 9 && early.phase === "resume", "v11 early wave: restarted", early.spawned);
   const current = { ...structuredClone(game), phase: "resume" };
   check(migrateSave(current).spawned === game.spawned, "current version: left mid-fight");
   const shed = { ...structuredClone(game), version: 10, phase: "shed", houseHp: 3 };
   check(migrateSave(shed).houseHp === 3, "late shed save: untouched");
+}
+
+// v11 kept one Nail Post, Zap Pole and Sprinkler as single fields; v12 keeps one entry per copy.
+{
+  const old = { ...newGame(), version: 11, phase: "shed", nailOwned: true, nailHp: 31, nailCd: 0.2, zapPoleOwned: true, zapPoleCd: 0.1, sprinklerOwned: true };
+  delete old.nailHps;
+  delete old.nailCds;
+  delete old.zapPoleCds;
+  delete old.sprinklers;
+  const loaded = migrateSave(old);
+  check(loaded.nailHps.length === 1 && loaded.nailHps[0] === 31 && loaded.nailCds.length === 1, "v11 nail post: one copy kept with its health", loaded.nailHps);
+  check(loaded.zapPoleCds.length === 1 && loaded.sprinklers === 1, "v11 zap pole and sprinkler: one copy each");
+  check(!("nailHp" in loaded) && !("zapPoleCd" in loaded), "v11 single fields dropped");
+  const none = migrateSave({ ...newGame(), version: 11, nailHps: undefined, zapPoleCds: undefined, sprinklers: undefined });
+  check(none.nailHps.length === 0 && none.zapPoleCds.length === 0 && none.sprinklers === 0, "v11 without them: none owned");
 }
 
 // Unreadable saves: backed up, never overwritten, reason reported.
@@ -191,4 +206,4 @@ if (failures) {
   console.error(`save sim: ${failures} failure(s)`);
   process.exit(1);
 }
-console.log("save sim OK: empty, valid, corrupt, newer, v11 late-wave restart, migrate, storage-denied, quota, replace, clear");
+console.log("save sim OK: empty, valid, corrupt, newer, v12 mid-wave restart, v12 copies, migrate, storage-denied, quota, replace, clear");

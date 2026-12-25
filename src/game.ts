@@ -9,8 +9,12 @@ import {
   H,
   W,
   LATE,
-  LATE_AFTER,
+  COPY_PRICE_STEP,
+  DEFENSE_POWER,
+  ECONOMY,
+  FINAL_SWARM,
   fenceMaxFor,
+  swarmStart,
   gunStats,
   type BugKind,
   type ElementId,
@@ -44,7 +48,7 @@ import {
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
-import { FENCE_Y, FENCE2_Y, FENCE3_Y, defenseSpots, roofGun2At, roofGunAt, zapPoleReachAt } from "./layout";
+import { FENCE_Y, FENCE2_Y, FENCE3_Y, MAX_COPIES, copySpots, defenseSpots, roofGun2At, roofGunAt, zapPoleReaches, type MultiPiece } from "./layout";
 import { defenseScale, laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
 
 export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily";
@@ -209,9 +213,12 @@ export interface GameState {
   thumperOwned: boolean;
   thumperCd: number;
   sprinklerOwned: boolean;
+  /** Sprinklers bought, up to `MAX_COPIES.sprinkler`. */
+  sprinklers: number;
   sprinklerCd: number;
   zapPoleOwned: boolean;
-  zapPoleCd: number;
+  /** One cooldown per Zap Pole bought. */
+  zapPoleCds: number[];
   lobPotOwned: boolean;
   lobPotCd: number;
   deepFootOwned: boolean;
@@ -231,7 +238,8 @@ export interface GameState {
   roof2Cd: number;
   searchlightsOwned: boolean;
   nailOwned: boolean;
-  nailHp: number;
+  /** Health of each Nail Post bought, first post first. */
+  nailHps: number[];
   nailMax: number;
   nailWebbed: number;
   dustTimer: number;
@@ -250,7 +258,7 @@ export interface GameState {
   aimX: number;
   aimY: number;
   fireCd: number;
-  nailCd: number;
+  nailCds: number[];
   roofCd: number;
   bossCd: number;
   nextId: number;
@@ -359,9 +367,10 @@ export function newGame(): GameState {
     thumperOwned: false,
     thumperCd: 0,
     sprinklerOwned: false,
+    sprinklers: 0,
     sprinklerCd: 0,
     zapPoleOwned: false,
-    zapPoleCd: 0,
+    zapPoleCds: [],
     lobPotOwned: false,
     lobPotCd: 0,
     deepFootOwned: false,
@@ -381,7 +390,7 @@ export function newGame(): GameState {
     roof2Cd: 0,
     searchlightsOwned: false,
     nailOwned: false,
-    nailHp: 0,
+    nailHps: [],
     nailMax: 80,
     nailWebbed: 0,
     dustTimer: 0,
@@ -400,7 +409,7 @@ export function newGame(): GameState {
     aimX: mapLaneX(195),
     aimY: 220,
     fireCd: 0,
-    nailCd: 0,
+    nailCds: [],
     roofCd: 0,
     bossCd: 3.5,
     nextId: 1,
@@ -523,16 +532,25 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.campaignPhase) merged.campaignPhase = "shed";
   if (merged.longNightWave == null || merged.longNightWave < 1) merged.longNightWave = 1;
   if (merged.longNightBest == null) merged.longNightBest = 0;
+  // Before v12 each of these was a single piece with its own health and cooldown fields.
+  const single = raw as Partial<GameState> & { nailHp?: number; nailCd?: number; zapPoleCd?: number };
+  if (!Array.isArray(single.nailHps)) merged.nailHps = single.nailOwned ? [single.nailHp ?? merged.nailMax] : [];
+  if (!Array.isArray(single.nailCds) || merged.nailCds.length !== merged.nailHps.length) merged.nailCds = merged.nailHps.map(() => 0);
+  if (!Array.isArray(single.zapPoleCds)) merged.zapPoleCds = single.zapPoleOwned ? [single.zapPoleCd ?? 0] : [];
+  if (single.sprinklers == null) merged.sprinklers = single.sprinklerOwned ? 1 : 0;
+  delete (merged as typeof single).nailHp;
+  delete (merged as typeof single).nailCd;
+  delete (merged as typeof single).zapPoleCd;
   if ((raw.version ?? 0) < 10 && merged.fenceOwned) rescaleFences(merged);
-  if ((raw.version ?? 0) < 11) restartLateWave(merged);
+  if ((raw.version ?? 0) < 12) restartChangedWave(merged);
   ensureDaily(merged);
   return merged;
 }
 
-/** A wave saved mid-fight under the old late-campaign plan starts over, with the yard mended. */
-function restartLateWave(state: GameState): void {
+/** Every wave plan changed in v12 (closing swarms, Year Two Ironbacks), so a wave saved mid-fight starts over with the yard mended. */
+function restartChangedWave(state: GameState): void {
   const midWave = state.phase === "play" || state.phase === "resume" || state.uiReturn === "resume";
-  if (!midWave || state.mode !== "campaign" || state.wave <= LATE_AFTER || state.wave > CAMPAIGN_MAX) return;
+  if (!midWave) return;
   const { phase } = state;
   if (phase !== "play" && phase !== "resume" && phase !== "catch") return;
   mendYard(state);
@@ -544,7 +562,7 @@ function mendYard(state: GameState): void {
   if (state.fenceOwned) state.fenceHp = state.fenceMax;
   if (state.fence2Owned) state.fence2Hp = state.fence2Max;
   if (state.fence3Owned) state.fence3Hp = state.fence3Max;
-  if (state.nailOwned) state.nailHp = state.nailMax;
+  state.nailHps = state.nailHps.map(() => state.nailMax);
   if (state.scarecrowOwned) state.scarecrowHp = 90;
   state.houseHp = state.houseMax;
 }
@@ -599,7 +617,7 @@ export function toggleLiveSlot(state: GameState, key: LiveSlotKey): string {
   if (!liveYardActive(state)) return "Live Yard is off";
   if (!ownedDefense(state, key)) return "Not owned";
   state.liveSlots[key] = !state.liveSlots[key];
-  if (key === "nail" && state.liveSlots.nail && state.nailHp <= 0) state.nailHp = state.nailMax;
+  if (key === "nail" && state.liveSlots.nail) state.nailHps = state.nailHps.map((hp) => (hp <= 0 ? state.nailMax : hp));
   if (key === "scarecrow" && state.liveSlots.scarecrow && state.scarecrowHp <= 0) state.scarecrowHp = 90;
   return state.liveSlots[key] ? "Placed" : "Pulled";
 }
@@ -673,12 +691,12 @@ export function startWave(state: GameState): void {
   state.paidOut = false;
   state.lastGain = 0;
   state.fireCd = 0;
-  state.nailCd = 0;
+  state.nailCds = state.nailHps.map(() => 0);
   state.roofCd = 0;
   state.bossCd = 3.5;
   state.snapReady = 0;
   state.sprinklerCd = 0;
-  state.zapPoleCd = 0;
+  state.zapPoleCds = state.zapPoleCds.map(() => 0);
   state.lobPotCd = 0;
   state.thumperCd = 0;
   state.beeBoxCd = 0;
@@ -693,6 +711,15 @@ export function startWave(state: GameState): void {
   if (defenseActive(state, "scarecrow")) state.scarecrowHp = 90;
 }
 
+/** 0-1 strength of the SWARM banner: it shows a little before the closing rush and fades once the last of it is in. */
+export function swarmCue(state: GameState): number {
+  if (state.phase !== "play") return 0;
+  const shown = state.time - (swarmStart(getWavePlan(state)) - FINAL_SWARM.warn);
+  const end = FINAL_SWARM.warn + FINAL_SWARM.spread;
+  if (!(shown >= 0 && shown <= end)) return 0;
+  return Math.min(1, shown / 0.3, (end - shown) / 0.5);
+}
+
 export function convertPending(state: GameState): number {
   let gained = 0;
   (Object.keys(state.pending) as ElementId[]).forEach((id) => {
@@ -703,7 +730,7 @@ export function convertPending(state: GameState): number {
     state.pending[id] = 0;
   });
   const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
-  const clear = 250 + 55 * waveNum;
+  const clear = ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum;
   gained += clear;
   state.credits += gained;
   return gained;
@@ -906,18 +933,14 @@ function moveBugs(state: GameState, dt: number): void {
     if (def.pounce) {
       bug.pounceCd -= dt;
       if (bug.pounceCd <= 0) {
-        const target =
-          defenseActive(state, "scarecrow") && state.scarecrowHp > 0
-            ? spots.scarecrow
-            : defenseActive(state, "nail") && state.nailHp > 0
-              ? spots.nail
-              : null;
+        const post = defenseActive(state, "scarecrow") && state.scarecrowHp > 0 ? -1 : nearestNailPost(state, bug.x, bug.y);
+        const target = post < 0 ? (defenseActive(state, "scarecrow") && state.scarecrowHp > 0 ? spots.scarecrow : null) : nailPostSpots(state)[post];
         if (target) {
           bug.pounceCd = 3.2;
           bug.x = target.x;
           bug.y = target.y - 8;
-          if (target === spots.nail) state.nailHp = Math.max(0, state.nailHp - 18);
-          if (target === spots.scarecrow) state.scarecrowHp = Math.max(0, state.scarecrowHp - 22);
+          if (post >= 0) state.nailHps[post] = Math.max(0, state.nailHps[post] - 18);
+          else state.scarecrowHp = Math.max(0, state.scarecrowHp - 22);
           continue;
         }
         bug.pounceCd = 1.2;
@@ -944,7 +967,7 @@ function moveBugs(state: GameState, dt: number): void {
 
     if (def.web) {
       bug.spitCd -= dt;
-      if (bug.spitCd <= 0 && defenseActive(state, "nail") && state.nailHp > 0) {
+      if (bug.spitCd <= 0 && nearestNailPost(state, bug.x, bug.y) >= 0) {
         bug.spitCd = 3.5;
         state.nailWebbed = 4;
       }
@@ -961,12 +984,14 @@ function moveBugs(state: GameState, dt: number): void {
     if (def.sip) {
       if (bug.sipTarget === "none") {
         if (defenseActive(state, "scarecrow") && state.scarecrowHp > 0) bug.sipTarget = "scarecrow";
-        else if (defenseActive(state, "nail") && state.nailHp > 0) bug.sipTarget = "nail";
+        else if (nearestNailPost(state, bug.x, bug.y) >= 0) bug.sipTarget = "nail";
         else if (state.fenceOwned && state.fenceHp > 0) bug.sipTarget = "fence";
       }
+      const sipPost = bug.sipTarget === "nail" ? nearestNailPost(state, bug.x, bug.y) : -1;
+      if (bug.sipTarget === "nail" && sipPost < 0) bug.sipTarget = "none";
       const target =
-        bug.sipTarget === "nail"
-          ? spots.nail
+        sipPost >= 0
+          ? nailPostSpots(state)[sipPost]
           : bug.sipTarget === "scarecrow"
             ? spots.scarecrow
             : null;
@@ -975,7 +1000,7 @@ function moveBugs(state: GameState, dt: number): void {
         const dy = target.y - 10 - bug.y;
         const len = Math.hypot(dx, dy) || 1;
         if (len < 14) {
-          if (bug.sipTarget === "nail") state.nailHp = Math.max(0, state.nailHp - 10 * dt);
+          if (sipPost >= 0) state.nailHps[sipPost] = Math.max(0, state.nailHps[sipPost] - 10 * dt);
           if (bug.sipTarget === "scarecrow") state.scarecrowHp = Math.max(0, state.scarecrowHp - 12 * dt);
           bug.hp = Math.min(bug.maxHp, bug.hp + 4 * dt);
           continue;
@@ -1019,14 +1044,14 @@ function moveBugs(state: GameState, dt: number): void {
         if (def.wood && state.fenceMaterial === "steel") dps *= 0.25;
         if (def.wood && state.fenceMaterial === "glowglass") dps *= 0.15;
         if (defenseActive(state, "saltRing") && !bug.ironback && laneDist(bug.x, bug.y, spots.saltRing.x, spots.saltRing.y) < 55 && !def.shell) {
-          bug.hp -= 5 * dt;
+          bug.hp -= 5 * DEFENSE_POWER * dt;
           if (bug.hp <= 0) {
             killBug(state, bug);
             continue;
           }
         }
         if (state.spikesOwned && !bug.ironback) {
-          bug.hp -= 6 * dt;
+          bug.hp -= 6 * DEFENSE_POWER * dt;
           if (bug.hp <= 0) {
             killBug(state, bug);
             continue;
@@ -1034,7 +1059,7 @@ function moveBugs(state: GameState, dt: number): void {
         }
         damageFence(state, hit.row, dps * dt, bug.x);
         if (defenseActive(state, "snap") && !bug.ironback && state.snapReady <= 0 && laneDx(bug.x, spots.snap.x) < 40) {
-          bug.hp -= 45;
+          bug.hp -= 45 * DEFENSE_POWER;
           state.snapReady = 4;
           if (bug.hp <= 0) killBug(state, bug);
         }
@@ -1051,8 +1076,12 @@ function moveBugs(state: GameState, dt: number): void {
       continue;
     }
 
-    if (defenseActive(state, "nail") && state.nailHp > 0 && !def.flying && laneDist(bug.x, bug.y, spots.nail.x, spots.nail.y) < radiusOf(bug) / laneScale() + 16) {
-      state.nailHp = Math.max(0, state.nailHp - def.fenceDps * 0.4 * dt);
+    if (!def.flying) {
+      const post = nearestNailPost(state, bug.x, bug.y);
+      const at = post >= 0 ? nailPostSpots(state)[post] : null;
+      if (at && laneDist(bug.x, bug.y, at.x, at.y) < radiusOf(bug) / laneScale() + 16) {
+        state.nailHps[post] = Math.max(0, state.nailHps[post] - def.fenceDps * 0.4 * dt);
+      }
     }
 
     if (bug.kind === "pinch") {
@@ -1216,8 +1245,7 @@ function onGlue(state: GameState, bug: Bug): boolean {
 
 function onSprinkler(state: GameState, bug: Bug): boolean {
   if (!defenseActive(state, "sprinkler") || BUGS[bug.kind].flying) return false;
-  const spot = defenseSpots(state).sprinkler;
-  return laneDist(bug.x, bug.y, spot.x, spot.y) < sprinklerRange();
+  return sprinklerSpots(state).some((spot) => laneDist(bug.x, bug.y, spot.x, spot.y) < sprinklerRange());
 }
 
 function cloudAt(state: GameState, x: number, y: number): boolean {
@@ -1429,7 +1457,7 @@ function fireTurrets(state: GameState, dt: number): void {
           bug.y = spots.thumper.y - 10;
         }
         if (laneDist(bug.x, bug.y, spots.thumper.x, spots.thumper.y) < 70 && !BUGS[bug.kind].flying) {
-          bug.hp -= 8;
+          bug.hp -= 8 * DEFENSE_POWER;
           if (bug.hp <= 0) killBug(state, bug);
         }
       }
@@ -1442,7 +1470,7 @@ function fireTurrets(state: GameState, dt: number): void {
       for (const bug of state.bugs) {
         if (!bug.alive || bug.ironback) continue;
         if (laneDist(bug.x, bug.y, spots.popPots.x, spots.popPots.y) < 80) {
-          bug.hp -= 40;
+          bug.hp -= 40 * DEFENSE_POWER;
           if (bug.hp <= 0) killBug(state, bug);
         }
       }
@@ -1452,26 +1480,30 @@ function fireTurrets(state: GameState, dt: number): void {
     state.sprinklerCd -= dt;
     if (state.sprinklerCd <= 0) {
       state.sprinklerCd = 0.35;
+      const heads = sprinklerSpots(state);
       for (const bug of state.bugs) {
         if (!bug.alive || bug.ironback) continue;
-        if (laneDist(bug.x, bug.y, spots.sprinkler.x, spots.sprinkler.y) < sprinklerRange()) bug.hp -= 2.2;
+        // Overlapping sprays don't stack.
+        if (heads.some((head) => laneDist(bug.x, bug.y, head.x, head.y) < sprinklerRange())) bug.hp -= 2.2 * DEFENSE_POWER;
         if (bug.hp <= 0) killBug(state, bug);
       }
       // soaker washes stink clouds near sprinkler
-      state.clouds = state.clouds.filter((cloud) => laneDist(cloud.x, cloud.y, spots.sprinkler.x, spots.sprinkler.y) > 80);
+      state.clouds = state.clouds.filter((cloud) => heads.every((head) => laneDist(cloud.x, cloud.y, head.x, head.y) > 80));
     }
   }
-  if (defenseActive(state, "zapPole") && state.dustTimer <= 0) {
-    state.zapPoleCd -= dt;
-    if (state.zapPoleCd <= 0) {
-      const reach = zapPoleReachAt();
+  const poles = defenseActive(state, "zapPole") && state.dustTimer <= 0 ? copySpots(state, "zapPole", state.zapPoleCds.length) : [];
+  const reaches = zapPoleReaches(state, poles.length);
+  poles.forEach((pole, i) => {
+    state.zapPoleCds[i] -= dt;
+    if (state.zapPoleCds[i] <= 0) {
+      const reach = reaches[i];
       const target = nearestBugInRange(state, reach.x, reach.y, zapPoleRange(), true, true);
       if (target) {
-        state.zapPoleCd = 0.55;
-        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", spots.zapPole.x, spots.zapPole.y - 36 * defenseScale());
-        let fromId = 0;
-        let fromX = spots.zapPole.x;
-        let fromY = spots.zapPole.y - 36 * defenseScale();
+        state.zapPoleCds[i] = 0.55;
+        const hops = chainHit(state, target, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, "turret", pole.x, pole.y - 36 * defenseScale());
+        let fromId = -(i + 1);
+        let fromX = pole.x;
+        let fromY = pole.y - 36 * defenseScale();
         for (const hop of hops) {
           state.zapFlashes.push({
             x: fromX,
@@ -1486,9 +1518,9 @@ function fireTurrets(state: GameState, dt: number): void {
           fromX = hop.x;
           fromY = hop.y;
         }
-      } else state.zapPoleCd = 0.2;
+      } else state.zapPoleCds[i] = 0.2;
     }
-  }
+  });
   if (defenseActive(state, "lobPot")) {
     state.lobPotCd -= dt;
     if (state.lobPotCd <= 0) {
@@ -1520,7 +1552,7 @@ function fireTurrets(state: GameState, dt: number): void {
       const flyer = state.bugs.find((bug) => bug.alive && !bug.ironback && BUGS[bug.kind].flying);
       if (flyer) {
         state.beeBoxCd = 0.4;
-        flyer.hp -= 5;
+        flyer.hp -= 5 * DEFENSE_POWER;
         if (flyer.hp <= 0) killBug(state, flyer);
       } else state.beeBoxCd = 0.2;
     }
@@ -1561,7 +1593,7 @@ function fireTurrets(state: GameState, dt: number): void {
         if (!bug.alive || bug.ironback) continue;
         // Reaches below the vent so bugs chewing the outermost fence are still in the flame.
         if (laneDx(bug.x, spots.burnerVent.x) < 36 && bug.y > spots.burnerVent.y - 70 && bug.y < spots.burnerVent.y + 30) {
-          bug.hp -= 6;
+          bug.hp -= 6 * DEFENSE_POWER;
           bug.burnSlow = true;
           if (bug.hp <= 0) killBug(state, bug);
         }
@@ -1578,32 +1610,58 @@ function fireTurrets(state: GameState, dt: number): void {
       if (dist(trail.x, trail.y, state.aimX, state.aimY) < 40) trail.life -= dt * 3;
     }
   }
-  if (!defenseActive(state, "nail") || state.nailHp <= 0 || state.nailWebbed > 0 || state.dustTimer > 0) return;
-  state.nailCd -= dt;
-  if (state.nailCd > 0) return;
-  const target = nearestBug(state, spots.nail.x, spots.nail.y, true, true);
-  if (!target) return;
-  // yard lamp pulls moths/gnats toward lamp, so prefer others if lamp owned
-  state.nailCd = 0.5;
-  const dx = target.x - spots.nail.x;
-  const dy = target.y - spots.nail.y;
-  const len = Math.hypot(dx, dy) || 1;
-  state.shots.push({
-    look: "nailPost",
-    x: spots.nail.x,
-    y: spots.nail.y,
-    vx: (dx / len) * 380,
-    vy: (dy / len) * 380,
-    damage: 8,
-    from: "turret",
-    pierce: 1,
-    splash: 0,
-    chain: 0,
-    burn: 0,
-    slow: false,
-    seek: false,
-    life: 1,
+  if (!defenseActive(state, "nail") || state.nailWebbed > 0 || state.dustTimer > 0) return;
+  nailPostSpots(state).forEach((post, i) => {
+    if (state.nailHps[i] <= 0) return;
+    state.nailCds[i] = (state.nailCds[i] ?? 0) - dt;
+    if (state.nailCds[i] > 0) return;
+    const target = nearestBug(state, post.x, post.y, true, true);
+    if (!target) return;
+    state.nailCds[i] = 0.5;
+    const dx = target.x - post.x;
+    const dy = target.y - post.y;
+    const len = Math.hypot(dx, dy) || 1;
+    state.shots.push({
+      look: "nailPost",
+      x: post.x,
+      y: post.y,
+      vx: (dx / len) * 380,
+      vy: (dy / len) * 380,
+      damage: 8,
+      from: "turret",
+      pierce: 1,
+      splash: 0,
+      chain: 0,
+      burn: 0,
+      slow: false,
+      seek: false,
+      life: 1,
+    });
   });
+}
+
+/** Where each Nail Post bought stands. */
+export function nailPostSpots(state: GameState): { x: number; y: number }[] {
+  return copySpots(state, "nail", state.nailHps.length);
+}
+
+export function sprinklerSpots(state: GameState): { x: number; y: number }[] {
+  return copySpots(state, "sprinkler", state.sprinklers);
+}
+
+/** The placed Nail Post still standing that is closest to (x, y), or -1. */
+function nearestNailPost(state: GameState, x: number, y: number): number {
+  if (!defenseActive(state, "nail")) return -1;
+  let best = -1;
+  let bestD = Infinity;
+  nailPostSpots(state).forEach((post, i) => {
+    const d = laneDist(x, y, post.x, post.y);
+    if (state.nailHps[i] > 0 && d < bestD) {
+      best = i;
+      bestD = d;
+    }
+  });
+  return best;
 }
 
 function mendFences(state: GameState, dt: number): void {
@@ -1677,7 +1735,7 @@ function moveShots(state: GameState, dt: number): void {
           if (!other.alive || other.id === bug.id) continue;
           if (other.ironback && shot.from !== "gun") continue;
           if (laneDist(bug.x, bug.y, other.x, other.y) < shot.splash) {
-            other.hp -= shot.damage * 0.55;
+            other.hp -= shot.damage * 0.55 * (shot.from === "gun" ? 1 : DEFENSE_POWER);
             if (other.hp <= 0) killBug(state, other);
           }
         }
@@ -1791,16 +1849,18 @@ export function chainHit(
 function bumpZapFlashes(state: GameState, dt: number): void {
   for (const flash of state.zapFlashes) {
     flash.life -= dt;
-    if (flash.fromId) {
+    if (flash.fromId > 0) {
       const from = state.bugs.find((bug) => bug.id === flash.fromId && bug.alive);
       if (from) {
         flash.x = from.x;
         flash.y = from.y;
       }
     } else {
-      const pole = defenseSpots(state).zapPole;
+      // Arcs that leave a pole carry -(pole index + 1); 0 is the first pole in older saves.
+      const poles = copySpots(state, "zapPole", Math.max(1, state.zapPoleCds.length));
+      const pole = poles[Math.max(0, -flash.fromId - 1)] ?? poles[0];
       flash.x = pole.x;
-      flash.y = pole.y - 36;
+      flash.y = pole.y - 36 * defenseScale();
     }
     const to = state.bugs.find((bug) => bug.id === flash.toId && bug.alive);
     if (to) {
@@ -1812,7 +1872,7 @@ function bumpZapFlashes(state: GameState, dt: number): void {
 }
 
 function hitBug(state: GameState, bug: Bug, shot: Shot): boolean {
-  let damage = shot.damage * guideDamageBonus(state, bug.kind);
+  let damage = shot.damage * guideDamageBonus(state, bug.kind) * (shot.from === "gun" ? 1 : DEFENSE_POWER);
   if (bug.kind === "pinch" && bug.shielded) return false;
   if (bug.faded) return false;
   if (bug.pebble > 0) {
@@ -1927,9 +1987,9 @@ function killBug(state: GameState, bug: Bug): void {
     else state.pending[def.element] += 1;
     state.drops.push({ x: bug.x, y: bug.y, element: def.element, credits, age: 0 });
   }
-  if (state.bounty >= 50) {
-    state.bounty -= 50;
-    state.credits += 100 * (state.mode === "longNight" ? state.longNightWave : state.wave);
+  if (state.bounty >= ECONOMY.bountyEvery) {
+    state.bounty -= ECONOMY.bountyEvery;
+    state.credits += ECONOMY.bountyPerWave * (state.mode === "longNight" ? state.longNightWave : state.wave);
     state.message = "Bounty crate";
   }
   if (bug.kind === "queen" && !state.trophies.includes("queen")) state.trophies.push("queen");
@@ -2002,7 +2062,9 @@ function bossLogic(state: GameState, dt: number): void {
           rumble.rumblePhase = 0;
           // knock down nearby fortifications
           const spots = defenseSpots(state);
-          if (laneDist(mark.x, mark.y, spots.nail.x, spots.nail.y) < 70 && defenseActive(state, "nail")) state.nailHp = Math.max(0, state.nailHp - 25);
+          nailPostSpots(state).forEach((post, i) => {
+            if (laneDist(mark.x, mark.y, post.x, post.y) < 70 && defenseActive(state, "nail")) state.nailHps[i] = Math.max(0, state.nailHps[i] - 25);
+          });
           if (laneDist(mark.x, mark.y, spots.scarecrow.x, spots.scarecrow.y) < 70 && defenseActive(state, "scarecrow")) {
             state.scarecrowHp = Math.max(0, state.scarecrowHp - 30);
           }
@@ -2110,6 +2172,17 @@ function settle(state: GameState, lost: boolean): void {
     : `Wave ${state.wave} done. +${gained} Credits.${news}`;
 }
 
+export function copiesOwned(state: GameState, id: MultiPiece): number {
+  if (id === "nail") return state.nailHps.length;
+  if (id === "zapPole") return state.zapPoleCds.length;
+  return state.sprinklers;
+}
+
+/** Each extra copy costs more than the last. */
+export function copyPrice(id: MultiPiece, owned: number): number {
+  return Math.round((PRICES[id] * (1 + COPY_PRICE_STEP * owned)) / 50) * 50;
+}
+
 export function buy(state: GameState, item: string): string {
   if (item === "fence" && !state.fenceOwned) return pay(state, PRICES.fence, () => {
     state.fenceOwned = true;
@@ -2164,12 +2237,14 @@ export function buy(state: GameState, item: string): string {
     state.thumperOwned = true;
     placeLiveSlot(state, "thumper");
   });
-  if (item === "sprinkler" && !state.sprinklerOwned && state.houseTier >= 2) return pay(state, PRICES.sprinkler, () => {
+  if (item === "sprinkler" && copiesOwned(state, "sprinkler") < MAX_COPIES.sprinkler && state.houseTier >= 2) return pay(state, copyPrice("sprinkler", state.sprinklers), () => {
     state.sprinklerOwned = true;
+    state.sprinklers += 1;
     placeLiveSlot(state, "sprinkler");
   });
-  if (item === "zapPole" && !state.zapPoleOwned && state.houseTier >= 2) return pay(state, PRICES.zapPole, () => {
+  if (item === "zapPole" && copiesOwned(state, "zapPole") < MAX_COPIES.zapPole && state.houseTier >= 2) return pay(state, copyPrice("zapPole", state.zapPoleCds.length), () => {
     state.zapPoleOwned = true;
+    state.zapPoleCds.push(0);
     placeLiveSlot(state, "zapPole");
   });
   if (item === "lobPot" && !state.lobPotOwned && state.houseTier >= 3) return pay(state, PRICES.lobPot, () => {
@@ -2206,9 +2281,10 @@ export function buy(state: GameState, item: string): string {
     state.saltRingOwned = true;
     placeLiveSlot(state, "saltRing");
   });
-  if (item === "nail" && !state.nailOwned && state.houseTier >= 2) return pay(state, PRICES.nail, () => {
+  if (item === "nail" && copiesOwned(state, "nail") < MAX_COPIES.nail && state.houseTier >= 2) return pay(state, copyPrice("nail", state.nailHps.length), () => {
     state.nailOwned = true;
-    state.nailHp = state.nailMax;
+    state.nailHps.push(state.nailMax);
+    state.nailCds.push(0);
     placeLiveSlot(state, "nail");
   });
   if (item === "liveYard") {
@@ -2373,8 +2449,8 @@ export function repairCost(state: GameState): number {
   if (state.fence3Owned && state.fence3Hp < state.fence3Max - 0.5) {
     cost += Math.ceil(((state.fence3Max - state.fence3Hp) / state.fence3Max) * 10) * PRICES.fenceRepair;
   }
-  if (state.nailOwned && state.nailHp < state.nailMax - 0.5) {
-    cost += Math.ceil(((state.nailMax - state.nailHp) / state.nailMax) * 10) * PRICES.pieceRepair;
+  for (const hp of state.nailHps) {
+    if (hp < state.nailMax - 0.5) cost += Math.ceil(((state.nailMax - hp) / state.nailMax) * 10) * PRICES.pieceRepair;
   }
   if (state.scarecrowOwned && state.scarecrowHp < 90) {
     cost += Math.ceil(((90 - state.scarecrowHp) / 90) * 10) * PRICES.pieceRepair;

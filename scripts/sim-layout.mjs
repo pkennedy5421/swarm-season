@@ -1,8 +1,9 @@
-// Fails if any yard piece overlaps a fence row, the house, another piece or the HUD, on the phone and the wide desktop yard.
+// Fails if any yard piece, with every extra Nail Post, Zap Pole and Sprinkler bought, overlaps a fence row, the house,
+// another piece or the HUD, on the phone and the wide desktop yard.
 import { readFileSync } from "node:fs";
 import {
   FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_GROUND, PIECE_ART, SIDE_CLEAR,
-  defenseSpots, grownHouseWidth, pieceRect, roofGun2At, roofGunAt,
+  MAX_COPIES, copySpots, defenseSpots, grownHouseWidth, pieceRect, roofGun2At, roofGunAt,
 } from "../src/layout.ts";
 import { configureYard, defenseScale, laneCenterX, laneLeftX, laneRightX, laneWidth, pieceScale } from "../src/yard.ts";
 
@@ -46,7 +47,14 @@ function checkYard(view, hud) {
   ];
   for (const config of rows) {
     const spots = defenseSpots(config);
-    const pieces = Object.entries(spots).map(([id, at]) => [id, pieceRect(id, at.x, at.y, grow)]);
+    const pieces = Object.entries(spots)
+      .filter(([id]) => !(id in MAX_COPIES))
+      .map(([id, at]) => [id, pieceRect(id, at.x, at.y, grow)]);
+    for (const [id, count] of Object.entries(MAX_COPIES)) {
+      const copies = copySpots(config, id, count);
+      if (copies.length !== count) failures.push(`${id}: only ${copies.length} spots`);
+      copies.forEach((at, i) => pieces.push([`${id}#${i + 1}`, pieceRect(id, at.x, at.y, grow)]));
+    }
     const roofAt = { roofGun: roofGunAt(), roofGun2: roofGun2At() };
     const roof = Object.entries(roofAt).map(([id, at]) => [id, pieceRect(id, at.x, at.y, grow)]);
     // Lawn pieces keep their phone ground line so fence-side ranges match the phone. The taller desktop
@@ -95,4 +103,4 @@ if (failures.length) {
   console.error([...new Set(failures)].join("\n"));
   process.exit(1);
 }
-console.log(`layout ok: phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, no overlaps`);
+console.log(`layout ok: phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every copy bought, no overlaps`);

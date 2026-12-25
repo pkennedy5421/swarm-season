@@ -1,4 +1,4 @@
-// Prints a save with every gun, helper and yard defense bought and placed, for layout checks.
+// Prints a save with every gun, helper and yard defense bought and placed (every extra copy too), for layout checks.
 // npx tsx scripts/debug-everything-save.mjs [--live=off] [--material=picket] [--house=2] [--wave=50] [--guns=1..9]
 // Then in the browser console: localStorage.setItem("swarm-season-save", <output>); location.reload()
 import { buy, newGame, startWave } from "../src/game.ts";
@@ -26,6 +26,7 @@ for (const item of [
 ]) {
   buy(state, item);
 }
+for (let i = 0; i < 8; i++) for (const item of ["nail", "zapPole", "sprinkler"]) buy(state, item);
 while (state.gunLevel < 12) buy(state, "gun");
 
 state.ownedGuns = state.ownedGuns.slice(0, Number(args.guns ?? 9));

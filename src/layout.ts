@@ -135,7 +135,59 @@ function spotsFor(frontFence: number): Spots {
 const FRONT_FENCES = [FENCE_Y, FENCE2_Y, FENCE3_Y];
 const SPOTS = FRONT_FENCES.map(spotsFor);
 
+/** Pieces the Shed sells more than one of, and how many. */
+export type MultiPiece = "nail" | "zapPole" | "sprinkler";
+export const MAX_COPIES: Record<MultiPiece, number> = { nail: 8, zapPole: 2, sprinkler: 3 };
+
+/**
+ * Where the second and later copies stand. The home yard is full, so they go out on the lawn: a row of posts
+ * above the Glue Patch, then the gaps either side of it. Nothing here reaches more than 200 units above the
+ * front lawn row, or the desktop yard's spread would push it under the top boxes at 1024x659.
+ */
+function extrasFor(frontFence: number): Record<MultiPiece, { x: number; y: number }[]> {
+  const near = frontFence - FENCE_ART.above - 10;
+  const postRow = near - 160;
+  return {
+    nail: [
+      { x: 92, y: postRow },
+      { x: 298, y: postRow },
+      { x: 147, y: postRow },
+      { x: 243, y: postRow },
+      { x: 347, y: postRow },
+      { x: 86, y: near - 62 },
+      { x: 298, y: near - 86 },
+    ],
+    zapPole: [{ x: 195, y: near - 155 }],
+    sprinkler: [
+      { x: 38, y: near - 40 },
+      { x: 86, y: near - 110 },
+    ],
+  };
+}
+
+const EXTRAS = [extrasFor(FENCE_Y), extrasFor(FENCE2_Y), extrasFor(FENCE3_Y)];
+
+/** Every copy's gameplay point, first copy first, for `count` owned copies. */
+export function copySpots(fences: { fence2Owned: boolean; fence3Owned: boolean }, id: MultiPiece, count: number): { x: number; y: number }[] {
+  const row = fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0;
+  const first = defenseSpots(fences)[id];
+  const extras = EXTRAS[row][id].slice(0, Math.max(0, count - 1)).map((spot) => (phoneView() ? spot : toView(id, spot, row)));
+  return count > 0 ? [first, ...extras] : [];
+}
+
 let spotCache: { key: string; spots: Spots } | null = null;
+
+function phoneView(): boolean {
+  return laneLeftX() === 0 && laneWidth() === W && defenseScale() === 1 && pieceScale() === 1;
+}
+
+/** A phone-yard gameplay point for piece `id` moved onto the current lane, spread like the rest of the yard. */
+function toView(id: PieceId, spot: { x: number; y: number }, row: number): { x: number; y: number } {
+  const grow = defenseScale();
+  const foot = PIECE_ART[id].foot;
+  const ground = wideGround(spot.y + foot, FRONT_FENCES[row], grow, pieceScale());
+  return { x: mapLaneX(spot.x), y: ground - foot * grow };
+}
 
 export function defenseSpots(fences: { fence2Owned: boolean; fence3Owned: boolean }): Spots {
   const row = fences.fence3Owned ? 2 : fences.fence2Owned ? 1 : 0;
@@ -145,13 +197,9 @@ export function defenseSpots(fences: { fence2Owned: boolean; fence3Owned: boolea
   if (spotCache?.key === key) return spotCache.spots;
   const spots = SPOTS[row];
   let next = spots;
-  if (!(laneLeftX() === 0 && laneWidth() === W && grow === 1 && fenceGrow === 1)) {
+  if (!phoneView()) {
     const mapped = { ...spots };
-    for (const id of Object.keys(mapped) as (keyof Spots)[]) {
-      const foot = PIECE_ART[id].foot;
-      const ground = wideGround(spots[id].y + foot, FRONT_FENCES[row], grow, fenceGrow);
-      mapped[id] = { x: mapLaneX(spots[id].x), y: ground - foot * grow };
-    }
+    for (const id of Object.keys(mapped) as (keyof Spots)[]) mapped[id] = toView(id, spots[id], row);
     next = mapped;
   }
   spotCache = { key, spots: next };
@@ -174,4 +222,9 @@ export function roofGun2At(): { x: number; y: number } {
 
 export function zapPoleReachAt(): { x: number; y: number } {
   return { x: mapLaneX(ZAP_POLE_REACH.x), y: ZAP_POLE_REACH.y };
+}
+
+/** Where each Zap Pole measures range from: the first from its reach point, later ones from where they stand. */
+export function zapPoleReaches(fences: { fence2Owned: boolean; fence3Owned: boolean }, count: number): { x: number; y: number }[] {
+  return copySpots(fences, "zapPole", count).map((spot, i) => (i === 0 ? zapPoleReachAt() : spot));
 }

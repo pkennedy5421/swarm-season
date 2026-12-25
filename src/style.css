@@ -195,6 +195,12 @@ button.danger {
 .notice .panel-actions { gap: 12px; }
 .save-warn { color: #8f3220; font-weight: 600; }
 
+/* The phone keeps one column; the wide layout turns these into a header grid. */
+.shed-head,
+.shed-status {
+  display: contents;
+}
+
 .shop {
   overflow: auto;
   display: flex;
@@ -665,9 +671,51 @@ button.danger {
     font-size: 18px;
   }
 
+  /* Title and tabs on the left, status lines in the space to their right, so the cards get the height. */
+  .panel.shed .shed-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "title status"
+      "tabs status";
+    column-gap: 28px;
+    row-gap: 10px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .panel.shed .shed-head h1 {
+    grid-area: title;
+    line-height: 1.1;
+  }
+
+  .panel.shed .shed-tabs {
+    grid-area: tabs;
+    flex-wrap: nowrap;
+  }
+
+  .panel.shed .shed-tabs button {
+    padding: 10px 16px;
+  }
+
+  .panel.shed .shed-status {
+    grid-area: status;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    align-self: center;
+    padding-left: 22px;
+    border-left: 2px solid #b89a6a66;
+  }
+
+  .panel.shed .shed-status p {
+    line-height: 1.3;
+  }
+
+  /* Three columns down to a 1024 px window. */
   .panel.shed .shop {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(322px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(322px, calc((100% - 24px) / 3)), 1fr));
     align-content: start;
     gap: 12px;
     max-height: none;

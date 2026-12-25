@@ -1226,17 +1226,21 @@ function shedHtml(): string {
     .filter(Boolean)
     .join("");
   return `<div class="panel shed">
-    <h1>Dot's Shed</h1>
-    <p>${state.credits} Credits · House tier ${state.houseTier} · ${state.fenceMaterial} fence</p>
-    <p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
-    <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
-    ${state.message ? `<p class="muted">${state.message}</p>` : ""}
-    ${saveStatusHtml()}
-    <div class="row">
-      <button class="${tab === "offense" ? "" : "secondary"}" data-act="tab:offense">Offense</button>
-      <button class="${tab === "defense" ? "" : "secondary"}" data-act="tab:defense">Defense</button>
-      <button class="${tab === "repairs" ? "" : "secondary"}" data-act="tab:repairs">Repairs</button>
-      <button class="${tab === "helpers" ? "" : "secondary"}" data-act="tab:helpers">Helpers</button>
+    <div class="shed-head">
+      <h1>Dot's Shed</h1>
+      <div class="shed-status">
+        <p>${state.credits} Credits · House tier ${state.houseTier} · ${state.fenceMaterial} fence</p>
+        <p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
+        <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
+        ${state.message ? `<p class="muted">${state.message}</p>` : ""}
+        ${saveStatusHtml()}
+      </div>
+      <div class="row shed-tabs">
+        <button class="${tab === "offense" ? "" : "secondary"}" data-act="tab:offense">Offense</button>
+        <button class="${tab === "defense" ? "" : "secondary"}" data-act="tab:defense">Defense</button>
+        <button class="${tab === "repairs" ? "" : "secondary"}" data-act="tab:repairs">Repairs</button>
+        <button class="${tab === "helpers" ? "" : "secondary"}" data-act="tab:helpers">Helpers</button>
+      </div>
     </div>
     <div class="shop">
       ${tab === "offense" ? offenseItems(gunCost) : ""}

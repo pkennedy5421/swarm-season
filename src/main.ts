@@ -133,8 +133,8 @@ const ctx = canvas.getContext("2d")!;
 getPaintKit();
 void loadSprites();
 
-/** Keys 1-9 and 0 pick a gun. */
-const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"];
+/** Keys 1-9, 0 and - pick a gun. */
+const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail", "drone"];
 const GUN_SHORT: Record<GunId, string> = {
   pellet: "Pellet",
   salt: "Salt",
@@ -146,10 +146,11 @@ const GUN_SHORT: Record<GunId, string> = {
   firework: "Firework",
   lance: "Lance",
   hail: "Hail",
+  drone: "Drone",
 };
 
 /** What each season's last wave unlocks, for its "cleared" screen. */
-const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; button?: string }> = {
+const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; button?: string; title?: string }> = {
   50: {
     name: "Spring",
     boss: "The Lantern Moth",
@@ -165,7 +166,14 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
   150: {
     name: "Autumn",
     boss: "The Frost Widow",
-    next: "You reached <strong>Winter</strong>, which opens Tier IV. Its yards arrive in a coming update; until then, The Long Night and Spring Rematch are open.",
+    next: "You reached <strong>Winter</strong>: five new yards from the Snow Drift to the Hive Core, and a Winter Lodge and Drone Controller in Dot's Shed. Beat the Yeti Weevil at wave 160 for the blueprint that opens Tier IV.",
+    button: "Start Winter",
+  },
+  200: {
+    name: "Winter",
+    title: "The swarm season is over",
+    boss: "The Hive Mother",
+    next: "Every season is cleared and Dot's yard is safe. Spring Rematch and The Long Night stay open for as long as you want to hold the line.",
   },
 };
 
@@ -245,7 +253,7 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "p" || event.key === "P") useHelper("kit");
   if (event.key === "o" || event.key === "O") useHelper("decoy");
   if ((event.key === "i" || event.key === "I") && state.phase === "play") toggleHud();
-  const gunIndex = event.key === "0" ? 9 : Number(event.key) - 1;
+  const gunIndex = event.key === "0" ? 9 : event.key === "-" ? 10 : Number(event.key) - 1;
   if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
     switchGun(GUN_KEYS[gunIndex]);
   }
@@ -503,7 +511,7 @@ function toggleHud(): void {
   updateHud();
 }
 
-function ownedGunDetail(id: GunId, key: number): string {
+function ownedGunDetail(id: GunId, key: number | string): string {
   const level = `Level ${gunLevelOf(state, id)}`;
   if (!touchUi()) return `${level} · press ${key}`;
   return `${level} · tap ${GUN_SHORT[id]} in a wave`;
@@ -1580,7 +1588,7 @@ function guideHtml(): string {
 function wonHtml(): string {
   const rematchDone = state.mode === "rematch";
   const end = SEASON_ENDS[state.wave] ?? SEASON_ENDS[CAMPAIGN_LAST];
-  const title = rematchDone ? "Spring Rematch held" : `${end.name} is cleared`;
+  const title = rematchDone ? "Spring Rematch held" : end.title ?? `${end.name} is cleared`;
   const body = rematchDone
     ? `All ${REMATCH_MAX - CAMPAIGN_MAX} Rematch waves are clear. The house still stands under glow pressure.`
     : `${end.boss} is down and all five ${end.name} yards are clear through wave ${state.wave}.`;
@@ -1706,6 +1714,13 @@ function offenseItems(gunCost: number): string {
       state.ownedGuns.includes("hail") ? "Owned" : !state.trophies.includes("sandQueen") ? "Locked" : `${GUNS.hail.price}`,
       state.ownedGuns.includes("hail") || !state.trophies.includes("sandQueen"),
     ),
+    item(
+      "drone",
+      gunName(state, "drone"),
+      state.ownedGuns.includes("drone") ? ownedGunDetail("drone", "-") : seasonReached(state) < 4 ? "Opens in Winter" : "Homing drone darts",
+      state.ownedGuns.includes("drone") ? "Owned" : seasonReached(state) < 4 ? "Locked" : `${GUNS.drone.price}`,
+      state.ownedGuns.includes("drone") || seasonReached(state) < 4,
+    ),
     ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${gunName(state, gun as GunId)}`, `Level ${gunLevelOf(state, gun as GunId)} · ${state.gunId === gun ? "currently held" : "switch held gun"}`, state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
     ...state.ownedGuns.map((gun) => markItem(gun as GunId)),
   ].join("");
@@ -1791,6 +1806,7 @@ function defenseItems(): string {
     item("homestead", "Walled Homestead", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Needs Granny Longlegs Trophy" : "Watchtower and more health", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Locked" : `${PRICES.homestead}`, state.houseTier >= 6 || !state.trophies.includes("granny")),
     item("stronghold", "Stronghold", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Needs Rumblegut Trophy" : "Second roof mount", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Locked" : `${PRICES.stronghold}`, state.houseTier >= 7 || !state.trophies.includes("rumble")),
     item("fortress", "Fortress", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Needs Lantern Moth Trophy" : "Searchlights", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Locked" : `${PRICES.fortress}`, state.houseTier >= 8 || !state.trophies.includes("lantern")),
+    item("lodge", "Winter Lodge", state.houseTier >= 10 ? "Built" : seasonReached(state) < 4 ? "Opens in Winter" : "Warmest, toughest house", state.houseTier >= 10 ? "Built" : state.houseTier < 9 || seasonReached(state) < 4 ? "Locked" : `${PRICES.lodge}`, state.houseTier >= 10 || state.houseTier < 9 || seasonReached(state) < 4),
     item("villa", "Summer Villa", state.houseTier >= 9 ? "Built" : !state.trophies.includes("thunderCicada") ? "Needs Thunder Cicada Trophy (Summer)" : "Tallest house yet", state.houseTier >= 9 ? "Built" : state.houseTier < 8 || !state.trophies.includes("thunderCicada") ? "Locked" : `${PRICES.villa}`, state.houseTier >= 9 || state.houseTier < 8 || !state.trophies.includes("thunderCicada")),
   ].join("");
 }

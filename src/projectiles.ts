@@ -384,6 +384,7 @@ const SHADOWS: Partial<Record<ShotLook, { rx: number; ry: number; alpha: number 
   pellet: { rx: 6, ry: 3, alpha: 0.45 },
   salt: { rx: 9, ry: 5, alpha: 0.28 },
   hail: { rx: 9, ry: 5, alpha: 0.3 },
+  drone: { rx: 6, ry: 3, alpha: 0.35 },
   nailGun: { rx: 10, ry: 3, alpha: 0.42 },
   nailPost: { rx: 8, ry: 2.5, alpha: 0.4 },
   soaker: { rx: 6, ry: 3, alpha: 0.32 },
@@ -438,6 +439,7 @@ export function drawShots(ctx: CanvasRenderingContext2D, shots: Shot[], time: nu
         stamp(ctx, art.potato, x, y, age * 9 + seedOf(shot));
         break;
       case "zap":
+      case "drone":
         stamp(ctx, art.bolts[flicker], x, y, heading);
         break;
       case "torch":

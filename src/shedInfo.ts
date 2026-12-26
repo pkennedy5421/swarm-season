@@ -101,7 +101,7 @@ export const SHED_NUMBERS = {
   decoyLife: 8,
   lanceGrowPerSecond: 1.4,
   lanceGrowCap: 3.5,
-  houseHp: [100, 140, 180, 220, 280, 340, 400, 480, 560],
+  houseHp: [100, 140, 180, 220, 280, 340, 400, 480, 560, 660],
 };
 
 export type ShedInfo = {
@@ -256,6 +256,11 @@ const GUN_TEXT: Record<GunId, { what: string; good?: string; weak?: string; tip?
     good: "Summer's Dung Rollers and Dune Crabs, Water Strider stampedes, Locust swarms.",
     tip: /Hail Cannon/,
   },
+  drone: {
+    what: "Launches homing drone darts that find the nearest bug and punch through it into the next.",
+    good: "Winter's Hive Drones and Orchid Bees, Silverfish that fade from sight, anything the crosshair can't keep up with.",
+    tip: /Drone Controller/,
+  },
 };
 
 function gunInfo(state: GameState, gun: GunId): ShedInfo {
@@ -298,6 +303,8 @@ function gunInfo(state: GameState, gun: GunId): ShedInfo {
         ? `Clear wave ${g.unlockWave} and own the Rumblegut Trophy · ${g.price} Credits`
         : gun === "hail"
           ? `Needs the Sand Queen Trophy (Summer wave 60) · ${g.price} Credits`
+          : gun === "drone"
+            ? `Opens in Winter · ${g.price} Credits`
           : `Clear wave ${g.unlockWave} · ${g.price} Credits`;
   stats.push(lock);
   const weak = [text.weak, plainShot(gun) ? "Magnet Scarabs pull its shots; Rhino Plow mounds block them." : "", !g.pierce && gun !== "lance" && !text.weak?.includes("shell") ? `Only ${pct(N.shellShare)} damage into Shield Beetle shells.` : ""]
@@ -552,6 +559,8 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
         stats: [`House health ${N.houseHp[6]} → ${N.houseHp[7]}`, "Needs the Lantern Moth Trophy"],
         good: "Phase Moths, everywhere in the yard.",
       };
+    case "lodge":
+      return houseInfo(10, "Winter's house: thick log walls for the last season, on sale as soon as Winter is reached.", "Needs the Summer Villa and Winter reached");
     case "villa":
       return houseInfo(9, "Summer's house: the tallest walls in the yard, for a yard that has everything else.", "Needs the Fortress and the Thunder Cicada Trophy (Summer wave 70)");
     case "repair":

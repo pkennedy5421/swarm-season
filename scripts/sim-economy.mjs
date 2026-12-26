@@ -11,7 +11,7 @@ import { LINE_IDS, evolvePrice, gunMarkPrice } from "../src/tiers.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
 const AIMS = (args.aims ?? "active,casual").split(",");
-const LAST_WAVE = 150;
+const LAST_WAVE = 200;
 const SHED_SECONDS = 20;
 const MAX_ATTEMPTS = 400;
 /** After this many losses in a row on one wave, the player goes to earn in The Long Night. */
@@ -35,12 +35,14 @@ const SHOPPING = [
   ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
   // Summer's own buys, then Tier III and Mk III once the Gourd Golem's blueprint is in.
   "hail", "villa", ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
+  // Winter's own buys, on sale from wave 151, then Tier IV and Mk IV once the Yeti Weevil's blueprint is in.
+  "lodge", "drone", ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
 ];
 /** Tier II and Mk II buys, which open with the Lantern Moth Trophy. */
 const TIERED = (entry) => entry.startsWith("evolve:") || entry.startsWith("mark:");
 /** The Hail Cannon is bought, but the Glow Lance stays the held gun. */
 const BEST_GUN = ["lance", "firework", "zap", "torch", "spud", "nailGun", "soaker", "salt", "pellet"];
-const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "villa"];
+const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "villa", "lodge"];
 const ONE_OFFS = ["fence", "fence2", "fence3", "plank", "stone", "steel", "glowglass", "glue", "spikes", "snap", "popPots",
   "thumper", "lobPot", "yardLamp", "scarecrow", "beeBox", "saltRing"];
 
@@ -55,7 +57,8 @@ function shedCatalogue() {
   for (const [id, max] of Object.entries(MAX_COPIES)) for (let owned = 0; owned < max; owned++) items.push({ id: `${id} ${owned + 1}`, cost: copyPrice(id, owned) });
   for (const line of LINE_IDS) items.push({ id: `${line} Tier II`, cost: evolvePrice(line, 1, MAX_COPIES[line] ?? 1) });
   for (const line of LINE_IDS) items.push({ id: `${line} Tier III`, cost: evolvePrice(line, 2, MAX_COPIES[line] ?? 1) });
-  for (const gun of Object.keys(GUNS)) items.push({ id: `${gun} Mk II`, cost: gunMarkPrice(gun) }, { id: `${gun} Mk III`, cost: gunMarkPrice(gun, 3) });
+  for (const line of LINE_IDS) items.push({ id: `${line} Tier IV`, cost: evolvePrice(line, 3, MAX_COPIES[line] ?? 1) });
+  for (const gun of Object.keys(GUNS)) items.push({ id: `${gun} Mk II`, cost: gunMarkPrice(gun) }, { id: `${gun} Mk III`, cost: gunMarkPrice(gun, 3) }, { id: `${gun} Mk IV`, cost: gunMarkPrice(gun, 4) });
   return items;
 }
 
@@ -208,7 +211,7 @@ const band = (from, to) => Math.round(statics.slice(from - 1, to).reduce((sum, v
 console.log(`Shed: everything once ${shedTotal.toLocaleString("en-US")} Credits; dearest ${dearest.id} ${dearest.cost.toLocaleString("en-US")}`);
 console.log(`Static Credits per wave: 1-10 ${band(1, 10)} | 11-20 ${band(11, 20)} | 21-30 ${band(21, 30)} | 31-40 ${band(31, 40)} | 41-50 ${band(41, 50)} | 51-75 ${band(51, 75)} | 76-100 ${band(76, 100)}`);
 
-const MILESTONES = [10, 25, 41, 50, 100, 150];
+const MILESTONES = [10, 25, 41, 50, 100, 150, 155, 200];
 const runs = AIMS.map(playthrough);
 const at = (run, wave) => run.rows.filter((row) => row.wave <= wave).at(-1);
 for (const run of runs) {
@@ -229,13 +232,19 @@ for (const run of runs) {
   const spring = at(run, 50);
   const summer = at(run, 100);
   const autumn = at(run, 150);
-  if (spring && summer && autumn && run.finished) {
+  const winter = at(run, 200);
+  if (spring && summer && autumn && winter && run.finished) {
     run.summerMinutes = summer.minutes - spring.minutes;
     run.summerPerWave = Math.round((summer.earned - spring.earned) / 50);
     run.autumnMinutes = autumn.minutes - summer.minutes;
     run.autumnPerWave = Math.round((autumn.earned - summer.earned) / 50);
     console.log(`  Summer: ${run.summerMinutes.toFixed(1)} min, ${run.summerPerWave.toLocaleString("en-US")} Credits a wave on average, ${summer.onHand.toLocaleString("en-US")} on hand at wave 100`);
-    console.log(`  Autumn: ${run.autumnMinutes.toFixed(1)} min, ${run.autumnPerWave.toLocaleString("en-US")} Credits a wave on average`);
+    console.log(`  Autumn: ${run.autumnMinutes.toFixed(1)} min, ${run.autumnPerWave.toLocaleString("en-US")} Credits a wave on average, ${autumn.onHand.toLocaleString("en-US")} on hand at wave 150`);
+    run.winterMinutes = winter.minutes - autumn.minutes;
+    run.winterEarned = winter.earned - autumn.earned;
+    run.winterPerWave = Math.round(run.winterEarned / 50);
+    run.onHand155 = at(run, 155).onHand;
+    console.log(`  Winter: ${run.winterMinutes.toFixed(1)} min, ${run.winterPerWave.toLocaleString("en-US")} Credits a wave on average, ${run.onHand155.toLocaleString("en-US")} on hand at wave 155`);
   }
 }
 
@@ -275,6 +284,13 @@ const TARGETS = {
   /** Autumn is about a week and a half, and pays about 50,000 a wave. */
   autumnMinutesMin: 90,
   autumnPerWave: [30000, 80000],
+  /** Winter is about two weeks, and pays about 85,000 a wave. */
+  winterMinutesMin: 110,
+  winterPerWave: [50000, 130000],
+  /** The Winter Lodge and Drone Controller soak up what Autumn left over as soon as Winter opens. */
+  onHand155Max: 500000,
+  /** Tier IV and Mk IV keep Winter's own income from piling up: at most this share is left at wave 200. */
+  winterUnspentShareMax: 0.3,
 };
 
 if (!("report" in args)) {
@@ -292,6 +308,10 @@ if (!("report" in args)) {
     if (active.summerPerWave != null && (active.summerPerWave < TARGETS.summerPerWave[0] || active.summerPerWave > TARGETS.summerPerWave[1])) failures.push(`active: Summer paid ${active.summerPerWave} a wave`);
     if (active.autumnMinutes != null && active.autumnMinutes < TARGETS.autumnMinutesMin) failures.push(`active: Autumn took only ${active.autumnMinutes.toFixed(1)} min`);
     if (active.autumnPerWave != null && (active.autumnPerWave < TARGETS.autumnPerWave[0] || active.autumnPerWave > TARGETS.autumnPerWave[1])) failures.push(`active: Autumn paid ${active.autumnPerWave} a wave`);
+    if (active.winterMinutes != null && active.winterMinutes < TARGETS.winterMinutesMin) failures.push(`active: Winter took only ${active.winterMinutes.toFixed(1)} min`);
+    if (active.winterPerWave != null && (active.winterPerWave < TARGETS.winterPerWave[0] || active.winterPerWave > TARGETS.winterPerWave[1])) failures.push(`active: Winter paid ${active.winterPerWave} a wave`);
+    if (active.onHand155 != null && active.onHand155 > TARGETS.onHand155Max) failures.push(`active: ${active.onHand155} on hand at wave 155`);
+    if (active.winterEarned && active.unspent > active.winterEarned * TARGETS.winterUnspentShareMax) failures.push(`active: ${active.unspent} unspent at wave 200, over ${Math.round(TARGETS.winterUnspentShareMax * 100)}% of Winter's income`);
     const lance = at(active, 41);
     if (lance && lance.minutes < TARGETS.minutesToWave41Min) failures.push(`active: wave 41 after ${lance.minutes.toFixed(1)} min`);
   }

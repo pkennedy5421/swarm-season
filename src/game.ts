@@ -230,7 +230,7 @@ export interface GameState {
   gunMarks: Partial<Record<GunId, number>>;
   /** Tier of each yard line that has evolved past Tier I; every copy of the line shares it. */
   tiers: Partial<Record<LineId, number>>;
-  houseTier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  houseTier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   houseHp: number;
   houseMax: number;
   fenceOwned: boolean;
@@ -903,6 +903,10 @@ function spawnDue(state: GameState): void {
     const bug = addBug(state, spawn.kind, mapLaneX(spawn.x), spawn.kind === "cicada" ? 420 : 36);
     bug.bonus = spawn.bonus;
     bug.ironback = spawn.ironback;
+    if (spawn.hpScale) {
+      bug.hp = Math.round(bug.hp * spawn.hpScale);
+      bug.maxHp = bug.hp;
+    }
     if (spawn.ironback) {
       const toughness = LATE.ironbackHp + Math.min(LATE.ironbackHpCap, lateDepth(state) * LATE.ironbackHpPerWave);
       bug.hp *= toughness + lanceDepth(state) * LATE.lanceIronbackHpPerWave;
@@ -2547,7 +2551,7 @@ function buyItem(state: GameState, item: string): string {
     if (!state.liveYard) syncLiveSlotsFromOwned(state);
     return state.liveYard ? "Live Yard on" : "Live Yard off";
   }
-  for (const gun of ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"] as GunId[]) {
+  for (const gun of ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail", "drone"] as GunId[]) {
     if (item === gun && !state.ownedGuns.includes(gun)) {
       const need =
         gun === "salt"
@@ -2566,6 +2570,8 @@ function buyItem(state: GameState, item: string): string {
                       ? (state.stars[32] ?? 0) > 0
                       : gun === "hail"
                         ? state.trophies.includes("sandQueen")
+                        : gun === "drone"
+                          ? seasonReached(state) >= 4
                         : (state.stars[40] ?? 0) > 0 && state.trophies.includes("rumble");
       if (!need) return "Locked";
       return pay(state, GUNS[gun].price, () => {
@@ -2631,6 +2637,12 @@ function buyItem(state: GameState, item: string): string {
   if (item === "villa" && state.houseTier === 8 && state.trophies.includes("thunderCicada")) return pay(state, PRICES.villa, () => {
     state.houseTier = 9;
     state.houseMax = 560;
+    state.houseHp = state.houseMax;
+  });
+  // Winter's house, on sale the moment Winter is reached so Autumn's savings have somewhere to go.
+  if (item === "lodge" && state.houseTier === 9 && seasonReached(state) >= 4) return pay(state, PRICES.lodge, () => {
+    state.houseTier = 10;
+    state.houseMax = 660;
     state.houseHp = state.houseMax;
   });
   if (item === "bugBomb") return pay(state, PRICES.bugBomb, () => {

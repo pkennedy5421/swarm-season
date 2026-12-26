@@ -12,13 +12,14 @@ import {
 } from "./data";
 import { SUMMER_LAST, summerPlan, summerYard } from "./summer";
 import { AUTUMN_LAST, autumnPlan, autumnYard } from "./autumn";
+import { WINTER_LAST, winterPlan, winterYard } from "./winter";
 
 export type PlayMode = "campaign" | "rematch" | "longNight";
 
 /** Spring's last wave. Spring Rematch runs its plans as waves CAMPAIGN_MAX + 1 to REMATCH_MAX. */
 export const CAMPAIGN_MAX = 50;
-/** The campaign's last playable wave: Autumn's last. */
-export const CAMPAIGN_LAST = AUTUMN_LAST;
+/** The campaign's last wave: Winter's finale. */
+export const CAMPAIGN_LAST = WINTER_LAST;
 export const REMATCH_MAX = 100;
 export const LONG_NIGHT_UNLOCK_WAVE = 20;
 
@@ -93,7 +94,7 @@ export function chapterWave(wave: number, mode: PlayMode): number {
 export function modeLabel(mode: PlayMode, wave = 1): string {
   if (mode === "rematch") return "Spring Rematch";
   if (mode === "longNight") return "The Long Night";
-  return wave > SUMMER_LAST ? "Autumn" : wave > CAMPAIGN_MAX ? "Summer" : "Spring";
+  return wave > AUTUMN_LAST ? "Winter" : wave > SUMMER_LAST ? "Autumn" : wave > CAMPAIGN_MAX ? "Summer" : "Spring";
 }
 
 export function chapterTitle(wave: number, mode: PlayMode): string {
@@ -102,6 +103,7 @@ export function chapterTitle(wave: number, mode: PlayMode): string {
     n <= 10 ? "The Lawn" : n <= 20 ? "The Creek" : n <= 30 ? "The Orchard" : n <= 40 ? "Quarry Road" : "The Crater";
   if (mode === "longNight") return `Long Night · ${chapter}`;
   if (mode === "rematch") return `Spring Rematch · ${chapter}`;
+  if (wave > AUTUMN_LAST) return `Winter · ${winterYard(wave).name}`;
   if (wave > SUMMER_LAST) return `Autumn · ${autumnYard(wave).name}`;
   if (wave > CAMPAIGN_MAX) return `Summer · ${summerYard(wave).name}`;
   return `Spring · ${chapter}`;
@@ -116,7 +118,7 @@ export function displayWave(state: { mode: PlayMode; wave: number; longNightWave
 export function waveCapLabel(state: { mode: PlayMode; wave: number; longNightWave: number; longNightBest: number }): string {
   if (state.mode === "longNight") return `Night ${state.longNightWave} · best ${state.longNightBest}`;
   if (state.mode === "rematch") return `${state.wave - CAMPAIGN_MAX}/${REMATCH_MAX - CAMPAIGN_MAX}`;
-  return `${state.wave}/${state.wave > SUMMER_LAST ? AUTUMN_LAST : state.wave > CAMPAIGN_MAX ? SUMMER_LAST : CAMPAIGN_MAX}`;
+  return `${state.wave}/${state.wave > AUTUMN_LAST ? WINTER_LAST : state.wave > SUMMER_LAST ? AUTUMN_LAST : state.wave > CAMPAIGN_MAX ? SUMMER_LAST : CAMPAIGN_MAX}`;
 }
 
 /** Hp multiplier. Campaign stays 1 through the teach waves, then ramps. */
@@ -128,6 +130,7 @@ export function threatScale(state: { mode: PlayMode; wave: number; longNightWave
     const yearIndex = state.wave - CAMPAIGN_MAX; // 1..50 for waves 51..100
     return REMATCH.hp + yearIndex * REMATCH.hpPerWave;
   }
+  if (state.wave > AUTUMN_LAST) return WINTER.hp + (state.wave - AUTUMN_LAST) * WINTER.hpPerWave + (state.wave % 5 && state.wave > WINTER.markFrom ? WINTER.markHp + (state.wave - WINTER.markFrom) * WINTER.markHpPerWave : 0);
   if (state.wave > SUMMER_LAST) return AUTUMN.hp + (state.wave - SUMMER_LAST) * AUTUMN.hpPerWave + (state.wave % 5 && state.wave > AUTUMN.markFrom ? AUTUMN.markHp + (state.wave - AUTUMN.markFrom) * AUTUMN.markHpPerWave : 0);
   if (state.wave > CAMPAIGN_MAX) return SUMMER.hp + (state.wave - CAMPAIGN_MAX) * SUMMER.hpPerWave;
   if (state.wave <= 4) return 1;
@@ -141,6 +144,8 @@ export const SUMMER = { hp: 3.3, hpPerWave: 0.03, lanceDepth: 9 };
 /** Autumn opens a little past Summer's close (Tier III is coming) and climbs, faster once Mk III guns open after
  * wave 110. Elite and boss waves (every fifth) keep the plain climb: their bosses are tuned on it. */
 export const AUTUMN = { hp: 5, hpPerWave: 0.045, markFrom: 110, markHp: 0.8, markHpPerWave: 0.05, lanceDepth: 9 };
+/** Winter opens a little past Autumn's close and climbs the same way, faster once Tier IV and Mk IV open after wave 160. */
+export const WINTER = { hp: 8, hpPerWave: 0.06, markFrom: 160, markHp: 1.2, markHpPerWave: 0.07, lanceDepth: 9 };
 /** Waves 5 and up get tougher skins before the late ramp joins in. */
 export const EARLY = { hpPerWave: 0.07, hpCap: 0.5, speedPerWave: 0.012, speedCap: 0.12, chewPerWave: 0.06, chewCap: 0.6 };
 
@@ -175,6 +180,7 @@ export function getWavePlan(state: {
 }): Spawn[] {
   if (state.mode === "longNight") return longNightPlan(state.longNightWave, state.rng);
   if (state.mode === "rematch") return rematchPlan(Math.max(CAMPAIGN_MAX + 1, state.wave));
+  if (state.wave > AUTUMN_LAST) return winterPlan(state.wave);
   if (state.wave > SUMMER_LAST) return autumnPlan(state.wave);
   if (state.wave > CAMPAIGN_MAX) return summerPlan(state.wave);
   return (state.mode === "campaign" ? CAMPAIGN_WAVES : WAVES)[state.wave - 1] ?? [];

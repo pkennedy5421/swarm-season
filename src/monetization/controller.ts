@@ -1,6 +1,8 @@
 import { MONETIZATION, allProductIds, creditPack, formatUsd, usdOf } from "./config";
 import {
+  dropLatestQuote,
   grantRewarded,
+  quoteList,
   quotePack,
   starterOffered,
   interstitialDue,
@@ -59,10 +61,16 @@ export interface AdsBackend {
   showInterstitial(): Promise<void>;
 }
 
+export type StoreSaveResult = "saved" | "blocked" | "failed";
+
 export interface GameHost {
   state(): LedgerHolder & WaveInfo & StarterWindow & { phase: string; wave: number };
   /** Save and redraw after the ledger or Credits changed. */
   changed(): void;
+  /** Current save status, checked before checkout and read after `changed()`. */
+  saveStatus?(): StoreSaveResult;
+  /** Redraw without saving, after a store status changes. */
+  redraw?(): void;
   now?(): number;
 }
 
@@ -87,8 +95,11 @@ export class Monetization {
   priceMismatches: string[] = [];
   /** True while an interstitial plays before the next wave; the game ignores input meanwhile. */
   adBeforeWave = false;
+  /** Shown while a delivered purchase hasn't been saved on this device. */
+  saveRecovery = "";
   private consentTask: Promise<AdConsent> | null = null;
   private storeTask: Promise<void> | null = null;
+  private checkout: { productId: string; consumed: boolean; deferred: CustomerInfoLike[] } | null = null;
 
   constructor(
     private readonly host: GameHost,
@@ -196,6 +207,13 @@ export class Monetization {
     const pack = creditPack(productId);
     const starter = productId === MONETIZATION.products.starterBundle.productId;
     if (starter && holder.store.starterBought) return;
+    const status = this.host.saveStatus?.() ?? "saved";
+    if (status !== "saved") {
+      this.confirming = "";
+      this.note = unavailableSaveNote(status);
+      this.host.changed();
+      return;
+    }
     const usd = usdOf(productId) ?? 0;
     // Big packs take a second tap, so a stray tap can't open a $19.99-$99.99 purchase sheet.
     if (pack && usd >= MONETIZATION.products.confirmFromUsd && this.confirming !== productId) {
@@ -209,12 +227,37 @@ export class Monetization {
     this.note = "";
     quotePack(holder, productId);
     this.host.changed();
+    const saved = this.host.saveStatus?.() ?? "saved";
+    if (saved !== "saved") {
+      if (pack) dropLatestQuote(holder, productId);
+      this.busy = "";
+      this.note = unavailableSaveNote(saved);
+      this.host.changed();
+      return;
+    }
     // The update listener may grant this purchase before the purchase call returns, so count both.
     const boughtBefore = holder.store.boughtCredits;
+    const checkout = { productId, consumed: false, deferred: [] as CustomerInfoLike[] };
+    this.checkout = checkout;
+    let delivered = false;
     try {
       const result = await this.store.purchase(productId);
-      reconcile(holder, result.customerInfo);
-      const added = holder.store.boughtCredits - boughtBefore;
+      delivered = true;
+      const current = this.host.state();
+      const info = mergeDeferred(result.customerInfo, checkout.deferred);
+      reconcile(
+        current,
+        info,
+        pack && !checkout.consumed
+          ? {
+              productId,
+              onGranted: () => {
+                checkout.consumed = true;
+              },
+            }
+          : undefined,
+      );
+      const added = current.store.boughtCredits - boughtBefore;
       if (pack) {
         this.note = added > 0 ? `+${added.toLocaleString("en-US")} Credits added. Thank you!` : "That purchase was already credited.";
       } else if (starter) {
@@ -224,10 +267,19 @@ export class Monetization {
             ? `Starter Bundle added: +${bundle.credits.toLocaleString("en-US")} Credits, ${bundle.bugBombs} Bug Bombs, ${bundle.patchKits} Patch Kits and Dot's garden gnome. Thank you!`
             : "That purchase was already credited.";
       } else {
-        this.note = holder.store.adsRemoved ? "Ads removed. Thank you for supporting Swarm Season!" : "Purchase went through, but Remove ads isn't active yet. Try Restore purchases.";
+        this.note = current.store.adsRemoved ? "Ads removed. Thank you for supporting Swarm Season!" : "Purchase went through, but Remove ads isn't active yet. Try Restore purchases.";
       }
     } catch (error) {
       const kind = error instanceof StoreError ? error.kind : "error";
+      // These end the checkout without a charge. Pending, network and unknown errors may still clear later.
+      if (pack && !checkout.consumed && (kind === "cancelled" || kind === "notAllowed" || kind === "unavailable" || kind === "owned")) {
+        dropLatestQuote(this.host.state(), productId);
+      }
+      this.checkout = null;
+      for (const info of checkout.deferred) {
+        const result = reconcile(this.host.state(), info);
+        if (result.granted > 0) delivered = true;
+      }
       if (kind === "owned") {
         this.busy = "";
         await this.restore();
@@ -235,9 +287,39 @@ export class Monetization {
       }
       this.note = failureNote(kind, error, Boolean(pack) || starter);
     } finally {
+      this.checkout = null;
       if (this.busy === productId) this.busy = "";
-      this.host.changed();
+      this.saveChanges(delivered);
     }
+  }
+
+  /** Saves the game; after a purchase, retries a failed write and reports anything still unsaved. */
+  private saveChanges(purchase: boolean): void {
+    this.host.changed();
+    let result = this.host.saveStatus?.() ?? "saved";
+    if ((purchase || this.saveRecovery) && result === "failed") {
+      this.host.changed();
+      result = this.host.saveStatus?.() ?? "saved";
+    }
+    const before = this.saveRecovery;
+    if (purchase && result !== "saved") {
+      this.saveRecovery =
+        result === "blocked"
+          ? "Your purchase arrived, but saving is off in this tab. Open the tab that saves your game and use Restore purchases."
+          : "Your purchase arrived, but this device couldn't save it. Keep the game open; saving will be retried automatically.";
+    } else if (result === "saved") {
+      this.saveRecovery = "";
+    }
+    if (before !== this.saveRecovery) this.host.redraw?.();
+  }
+
+  /** Called after every save, including autosaves, so a recovered purchase clears its warning. */
+  noteSave(result: StoreSaveResult): boolean {
+    if (result === "saved" && this.saveRecovery) {
+      this.saveRecovery = "";
+      return true;
+    }
+    return false;
   }
 
   /** Drops a half-finished confirm when the player does something else. */
@@ -253,9 +335,11 @@ export class Monetization {
     this.busy = "restore";
     this.note = "";
     this.host.changed();
+    let delivered = false;
     try {
       const info = await this.store.restore();
       const result = reconcile(this.host.state(), info);
+      delivered = result.granted > 0 || result.adsChanged;
       const parts: string[] = [];
       if (result.adsRemoved) parts.push("Remove ads is active");
       if (this.host.state().store.cosmetics.includes(MONETIZATION.products.starterBundle.cosmetic)) parts.push("Dot's garden gnome");
@@ -267,7 +351,7 @@ export class Monetization {
       if (kind !== "network") console.warn("Restore failed:", describe(error));
     } finally {
       this.busy = "";
-      this.host.changed();
+      this.saveChanges(delivered);
     }
   }
 
@@ -370,14 +454,60 @@ export class Monetization {
 
   private applyInfo(info: CustomerInfoLike | null): void {
     if (!info) return;
-    const result = reconcile(this.host.state(), info);
+    const current = this.host.state();
+    const checkout = this.checkout;
+    if (checkout && creditPack(checkout.productId)) {
+      const incoming = (info.nonSubscriptionTransactions ?? []).some(
+        (tx) => tx.productIdentifier === checkout.productId && !current.store.grantedTx.includes(tx.transactionIdentifier),
+      );
+      // With an earlier unresolved purchase, wait for this checkout's result to tell which quote each transaction uses.
+      if ((incoming && !checkout.consumed && quoteList(current.store, checkout.productId).length > 1) || checkout.deferred.length > 0) {
+        checkout.deferred.push(info);
+        return;
+      }
+    }
+    const before = new Set(current.store.grantedTx);
+    const result = reconcile(current, info);
+    if (checkout && creditPack(checkout.productId)) {
+      const grantedNow = (info.nonSubscriptionTransactions ?? []).some(
+        (tx) => tx.productIdentifier === checkout.productId && !before.has(tx.transactionIdentifier) && current.store.grantedTx.includes(tx.transactionIdentifier),
+      );
+      if (grantedNow) checkout.consumed = true;
+    }
     if (result.granted > 0) this.note = `+${result.granted.toLocaleString("en-US")} Credits from a purchase that just cleared.`;
-    if (result.granted > 0 || result.adsChanged) this.host.changed();
+    if (result.granted > 0 || result.adsChanged) this.saveChanges(true);
   }
 
   private now(): number {
     return this.host.now?.() ?? Date.now();
   }
+}
+
+export function unavailableSaveNote(status: StoreSaveResult): string {
+  return status === "blocked"
+    ? "Purchases are unavailable because saving is off in this tab. Restore purchases is still available."
+    : "Purchases are unavailable because the game couldn't save. Free up storage or try again once saving works. Restore purchases is still available.";
+}
+
+/** Combines the purchase response with listener updates held during checkout. */
+function mergeDeferred(info: CustomerInfoLike, deferred: CustomerInfoLike[]): CustomerInfoLike {
+  if (deferred.length === 0) return info;
+  const transactions = [...(info?.nonSubscriptionTransactions ?? [])];
+  const ids = new Set(transactions.map((tx) => tx.transactionIdentifier));
+  for (const update of deferred) {
+    for (const tx of update.nonSubscriptionTransactions ?? []) {
+      if (!ids.has(tx.transactionIdentifier)) {
+        ids.add(tx.transactionIdentifier);
+        transactions.push(tx);
+      }
+    }
+  }
+  const base = info ?? deferred[deferred.length - 1];
+  const owned = deferred.some((update) => update.entitlements?.active?.[MONETIZATION.revenueCat.noAdsEntitlement]);
+  const entitlements = owned
+    ? { active: { ...base.entitlements?.active, [MONETIZATION.revenueCat.noAdsEntitlement]: {} } }
+    : base.entitlements;
+  return { ...base, entitlements, nonSubscriptionTransactions: transactions };
 }
 
 function failureNote(kind: StoreFailure, error: unknown, pack: boolean): string {

@@ -27,6 +27,8 @@ export interface StoreLedger {
    * grants what the card said, even if the season moved on meanwhile.
    */
   quotes: Record<string, number>;
+  /** Further unresolved quotes for the same pack, oldest first, after the one in `quotes`. */
+  queuedQuotes?: Record<string, number[]>;
   /** When the Starter Bundle was first offered (0 = not yet); the offer lasts a few days from then. */
   starterOfferedAt: number;
   /** The Starter Bundle was bought (on this store account); it isn't offered again. */
@@ -81,7 +83,7 @@ export function emptyLedger(now = Date.now()): StoreLedger {
 export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.now()): StoreLedger {
   const base = emptyLedger(now);
   if (!raw || typeof raw !== "object") return base;
-  return {
+  const ledger: StoreLedger = {
     ...base,
     ...raw,
     grantedTx: Array.isArray(raw.grantedTx) ? raw.grantedTx.filter((id) => typeof id === "string") : [],
@@ -90,19 +92,56 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     quotes: raw.quotes && typeof raw.quotes === "object" ? { ...raw.quotes } : {},
     cosmetics: Array.isArray(raw.cosmetics) ? raw.cosmetics.filter((id) => typeof id === "string") : [],
   };
+  if (raw.queuedQuotes !== undefined) {
+    delete ledger.queuedQuotes;
+    if (raw.queuedQuotes && typeof raw.queuedQuotes === "object") {
+      for (const [id, list] of Object.entries(raw.queuedQuotes)) {
+        if (!Array.isArray(list)) continue;
+        const valid = list.filter((credits) => typeof credits === "number" && Number.isFinite(credits) && credits >= 0);
+        if (valid.length) setQuotes(ledger, id, [...quoteList(ledger, id), ...valid]);
+      }
+    }
+  }
+  return ledger;
+}
+
+/** Every unresolved quote for a pack, oldest first. */
+export function quoteList(ledger: StoreLedger, productId: string): number[] {
+  const first = ledger.quotes[productId];
+  const rest = ledger.queuedQuotes?.[productId] ?? [];
+  return first === undefined ? [...rest] : [first, ...rest];
+}
+
+function setQuotes(ledger: StoreLedger, productId: string, list: number[]): void {
+  if (list.length) ledger.quotes[productId] = list[0];
+  else delete ledger.quotes[productId];
+  if (list.length > 1) {
+    ledger.queuedQuotes ??= {};
+    ledger.queuedQuotes[productId] = list.slice(1);
+  } else if (ledger.queuedQuotes) {
+    delete ledger.queuedQuotes[productId];
+    if (Object.keys(ledger.queuedQuotes).length === 0) delete ledger.queuedQuotes;
+  }
 }
 
 /** Credits a pack grants right now for this player: the quote from when its purchase started, else the season amount. */
 export function packAmount(holder: LedgerHolder, productId: string): number {
   const pack = creditPack(productId);
   if (!pack) return 0;
-  return holder.store.quotes[productId] ?? packCredits(pack, seasonOf(holder));
+  return quoteList(holder.store, productId)[0] ?? packCredits(pack, seasonOf(holder));
 }
 
-/** Remembers what the card showed before the purchase sheet opens. */
+/** Remembers what the card showed before the purchase sheet opens, keeping earlier unresolved quotes. */
 export function quotePack(holder: LedgerHolder, productId: string): void {
   const pack = creditPack(productId);
-  if (pack) holder.store.quotes[productId] = packCredits(pack, seasonOf(holder));
+  if (pack) setQuotes(holder.store, productId, [...quoteList(holder.store, productId), packCredits(pack, seasonOf(holder))]);
+}
+
+/** Removes the newest quote: only one checkout is open at a time, and it appended the last one. */
+export function dropLatestQuote(holder: LedgerHolder, productId: string): void {
+  const list = quoteList(holder.store, productId);
+  list.pop();
+  setQuotes(holder.store, productId, list);
 }
 
 /**
@@ -111,7 +150,7 @@ export function quotePack(holder: LedgerHolder, productId: string): void {
  * (CustomerInfo), never a purchase result's store ID: the same purchase has a different ID there and would
  * be granted twice.
  */
-export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undefined): number {
+export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undefined, latestQuote = false): number {
   if (!tx?.transactionIdentifier) return 0;
   const starter = MONETIZATION.products.starterBundle;
   const pack = creditPack(tx.productIdentifier);
@@ -128,8 +167,10 @@ export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undef
     unlockStarter(holder.store);
     return starter.credits;
   }
-  const credits = packAmount(holder, tx.productIdentifier);
-  delete holder.store.quotes[tx.productIdentifier];
+  const list = quoteList(holder.store, tx.productIdentifier);
+  const quoted = latestQuote ? list.pop() : list.shift();
+  const credits = quoted ?? packCredits(pack, seasonOf(holder));
+  setQuotes(holder.store, tx.productIdentifier, list);
   holder.credits += credits;
   holder.store.boughtCredits += credits;
   return credits;
@@ -152,7 +193,13 @@ export interface ReconcileResult {
  * that isn't granted yet. This is the only path that grants packs: new purchases, an app closed
  * mid-purchase, and pending purchases that clear later all arrive here.
  */
-export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | undefined): ReconcileResult {
+/** The checkout that just succeeded: its newest transaction takes the quote that checkout saved. */
+export interface CompletedCheckout {
+  productId: string;
+  onGranted(): void;
+}
+
+export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | undefined, completed?: CompletedCheckout): ReconcileResult {
   if (!info) return { granted: 0, adsRemoved: holder.store.adsRemoved, adsChanged: false };
   const firstSeen = info.firstSeen ? Date.parse(info.firstSeen) : NaN;
   if (Number.isFinite(firstSeen) && !holder.store.sinceFromServer) {
@@ -164,13 +211,30 @@ export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | 
   holder.store.adsRemoved = owned;
   const cutoff = holder.store.since - MONETIZATION.reconcileSlackMs;
   let granted = 0;
-  for (const tx of info.nonSubscriptionTransactions ?? []) {
+  let current: TxLike | undefined;
+  if (completed && creditPack(completed.productId)) {
+    let latest = -Infinity;
+    for (const tx of info.nonSubscriptionTransactions ?? []) {
+      const at = tx.purchaseDate ? Date.parse(tx.purchaseDate) : NaN;
+      if (tx.productIdentifier !== completed.productId || !tx.transactionIdentifier || holder.store.grantedTx.includes(tx.transactionIdentifier)) continue;
+      if (!Number.isFinite(at) || at < cutoff) continue;
+      if (at >= latest) {
+        latest = at;
+        current = tx;
+      }
+    }
+  }
+  // Grant earlier transactions first so they take the earlier quotes.
+  const transactions = info.nonSubscriptionTransactions ?? [];
+  const ordered = current ? [...transactions.filter((tx) => tx !== current), current] : transactions;
+  for (const tx of ordered) {
     // The Starter Bundle is non-consumable: its cosmetic and "already bought" follow the store account on
     // any install, while its Credits and helpers come only with a purchase made on this install.
     if (tx.productIdentifier === MONETIZATION.products.starterBundle.productId) unlockStarter(holder.store);
     const at = tx.purchaseDate ? Date.parse(tx.purchaseDate) : NaN;
     if (!Number.isFinite(at) || at < cutoff) continue;
-    granted += grantTransaction(holder, tx);
+    granted += grantTransaction(holder, tx, tx === current);
+    if (tx === current) completed?.onGranted();
   }
   return { granted, adsRemoved: owned, adsChanged };
 }

@@ -2,6 +2,7 @@
 // AdMob plugins replaced by in-memory fakes. Run: npx tsx scripts/sim-monetization.mjs
 import { execFileSync } from "node:child_process";
 import { SAVE_VERSION } from "../src/data.ts";
+import { allowSaves, blockSaves, loadSave, savesBlocked, writeSave } from "../src/save.ts";
 import { buy, migrateSave, newGame } from "../src/game.ts";
 import { sellItem, sellQuote, undoPurchase } from "../src/sell.ts";
 import {
@@ -770,6 +771,253 @@ try {
   } catch (error) {
     check(false, "ALLOW_TEST_MONETIZATION lets a test build through", String(error.stderr));
   }
+}
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    failWrites: false,
+    get length() { return map.size; },
+    key(i) { return [...map.keys()][i] ?? null; },
+    getItem(key) { return map.has(key) ? map.get(key) : null; },
+    setItem(key, value) {
+      if (this.failWrites) throw new DOMException("quota", "QuotaExceededError");
+      map.set(key, String(value));
+    },
+    removeItem(key) { map.delete(key); },
+  };
+}
+
+// Checkout finishes after the game was replaced: the receipt and Credits go to the active game, in either callback order.
+for (const order of ["response-first", "listener-first"]) {
+  const clock = { now: Date.UTC(2026, 11, 25, 12) };
+  const storage = memoryStorage();
+  globalThis.localStorage = storage;
+  allowSaves();
+  let active = newGame();
+  active.phase = "shed";
+  active.season = 3;
+  active.credits = 100000;
+  active.store.since = clock.now;
+  const original = active;
+  const store = new FakeStore(clock);
+  const host = {
+    state: () => active,
+    changed: () => writeSave(active),
+    saveStatus: () => (savesBlocked() ? "blocked" : "saved"),
+    now: () => clock.now,
+  };
+  const shop = new Monetization(host, store, null);
+  await shop.start();
+  let release;
+  const purchase = store.purchase.bind(store);
+  store.purchase = async (id) => {
+    await new Promise((resolve) => (release = resolve));
+    const result = await purchase(id);
+    if (order === "listener-first") store.listener(store.info());
+    return result;
+  };
+  const pending = shop.buy(SMALL.productId);
+  active = newGame();
+  active.phase = "shed";
+  active.store = original.store;
+  release();
+  await pending;
+  if (order === "response-first") store.listener(store.info());
+  check(original.credits === 100000, `${order}: discarded game gets no Credits`, original.credits);
+  check(active.credits === 6000 && active.store.grantedTx.length === 1, `${order}: active game gets one grant`, active.credits);
+  const loaded = loadSave();
+  check(loaded.status === "ok" && loaded.state.credits === 6000, `${order}: saved game has the Credits`, loaded);
+  if (loaded.status === "ok") {
+    active = loaded.state;
+    await shop.restore();
+    store.listener(store.info());
+    check(active.credits === 6000 && active.store.grantedTx.length === 1, `${order}: reload and replay grant once`, active.credits);
+  }
+}
+
+// Blocked or failing saves prevent checkout; Restore remains available.
+for (const failure of ["blocked", "failed", "quote-write"]) {
+  const clock = { now: Date.UTC(2026, 11, 25, 12) };
+  const storage = memoryStorage();
+  globalThis.localStorage = storage;
+  allowSaves();
+  const state = newGame();
+  state.phase = "shed";
+  state.campaignWave = 5;
+  state.store.since = clock.now;
+  let last = "saved";
+  let failNext = false;
+  const host = {
+    state: () => state,
+    changed: () => {
+      if (failNext) {
+        failNext = false;
+        storage.failWrites = true;
+        last = writeSave(state);
+        storage.failWrites = false;
+        return last;
+      }
+      last = writeSave(state);
+      return last;
+    },
+    saveStatus: () => (savesBlocked() ? "blocked" : last),
+    now: () => clock.now,
+  };
+  const store = new FakeStore(clock);
+  const shop = new Monetization(host, store, null);
+  await shop.start();
+  if (failure === "blocked") blockSaves();
+  if (failure === "failed") {
+    storage.failWrites = true;
+    host.changed();
+  }
+  for (const id of [SMALL.productId, MONETIZATION.products.starterBundle.productId]) {
+    if (failure === "quote-write") failNext = true;
+    await shop.buy(id);
+    check(store.calls === 0, `${failure}: ${id} doesn't open checkout`, store.calls);
+    check(/couldn't save|saving is off/.test(shop.note), `${failure}: explains why checkout is unavailable`, shop.note);
+    check(state.store.quotes[id] === undefined && shop.busy === "", `${failure}: no quote left behind`, state.store.quotes);
+  }
+  let restored = 0;
+  const restore = store.restore.bind(store);
+  store.restore = async () => {
+    restored += 1;
+    return restore();
+  };
+  await shop.restore();
+  check(restored === 1, `${failure}: Restore still works`);
+  allowSaves();
+  storage.failWrites = false;
+  host.changed();
+  await shop.buy(SMALL.productId);
+  check(store.calls === 1 && state.credits === SMALL.baseCredits, `${failure}: buying works once saving recovers`, state.credits);
+}
+
+// A failed write after payment is retried; persistent failure shows a recovery status until saving works.
+for (const mode of ["transient", "persistent", "listener"]) {
+  const clock = { now: Date.UTC(2026, 11, 25, 12) };
+  const storage = memoryStorage();
+  globalThis.localStorage = storage;
+  allowSaves();
+  const state = newGame();
+  state.phase = "shed";
+  state.store.since = clock.now;
+  let failuresLeft = 0;
+  let attempts = 0;
+  let last = "saved";
+  const host = {
+    state: () => state,
+    changed: () => {
+      attempts += 1;
+      storage.failWrites = failuresLeft > 0;
+      if (failuresLeft > 0) failuresLeft -= 1;
+      const result = writeSave(state);
+      storage.failWrites = false;
+      shop.noteSave(result);
+      last = result;
+      return result;
+    },
+    saveStatus: () => last,
+    now: () => clock.now,
+  };
+  const store = new FakeStore(clock);
+  const shop = new Monetization(host, store, null);
+  await shop.start();
+  const purchase = store.purchase.bind(store);
+  store.purchase = async (id) => {
+    const result = await purchase(id);
+    failuresLeft = mode === "transient" ? 1 : 100;
+    if (mode === "listener") store.listener(store.info());
+    return result;
+  };
+  const before = attempts;
+  await shop.buy(SMALL.productId);
+  check(state.credits === SMALL.baseCredits, `${mode}: purchase granted in memory`);
+  if (mode === "transient") {
+    const loaded = loadSave();
+    check(loaded.status === "ok" && loaded.state.credits === SMALL.baseCredits, "transient: retry saves the purchase", loaded);
+    check(shop.saveRecovery === "", "transient: no warning after successful retry", shop.saveRecovery);
+    check(attempts - before >= 3, "transient: write retried", attempts - before);
+  } else {
+    check(/couldn't save/.test(shop.saveRecovery), `${mode}: recovery status shown`, shop.saveRecovery);
+    const loaded = loadSave();
+    check(loaded.status === "ok" && loaded.state.credits === 0, `${mode}: failed writes left the old save`, loaded);
+    failuresLeft = 0;
+    host.changed();
+    const recovered = loadSave();
+    check(recovered.status === "ok" && recovered.state.credits === SMALL.baseCredits && recovered.state.store.grantedTx.length === 1, `${mode}: later save keeps one grant`);
+    check(shop.saveRecovery === "", `${mode}: recovery clears the warning`, shop.saveRecovery);
+    reconcile(recovered.state, store.info());
+    check(recovered.state.credits === SMALL.baseCredits, `${mode}: replay doesn't grant twice`);
+  }
+}
+
+// A later cancelled checkout doesn't change an earlier pending purchase's quote, across reloads.
+for (const order of ["listener", "restore"]) {
+  const { state, store, shop } = setup();
+  state.season = 2;
+  await shop.start();
+  store.next = "pending";
+  await shop.buy(SMALL.productId);
+  state.season = 3;
+  store.next = "cancelled";
+  await shop.buy(SMALL.productId);
+  check(state.store.quotes[SMALL.productId] === 3000, "cancelled checkout keeps the earlier quote", state.store);
+  const loaded = migrateSave(JSON.parse(JSON.stringify(state)));
+  Object.assign(state, loaded);
+  // The host still points at `state`; Object.assign copied the reloaded fields into it.
+  if (order === "listener") {
+    store.record(SMALL.productId);
+    store.listener(store.info());
+  } else {
+    store.record(SMALL.productId);
+    await shop.restore();
+  }
+  check(state.credits === 3000, `${order}: pending purchase pays its original quote`, state.credits);
+  check(state.store.quotes[SMALL.productId] === undefined, `${order}: quote cleared`);
+}
+
+// Two unresolved purchases of one pack each keep their own quote.
+for (const order of ["response", "listener", "both"]) {
+  const { state, store, shop } = setup();
+  state.season = 2;
+  await shop.start();
+  store.next = "pending";
+  await shop.buy(SMALL.productId);
+  state.season = 3;
+  const purchase = store.purchase.bind(store);
+  store.purchase = async (id) => {
+    store.serverNow += 1000;
+    if (order === "both") store.record(id, store.serverNow - 500);
+    const result = await purchase(id);
+    if (order === "listener" || order === "both") store.listener(store.info());
+    return result;
+  };
+  await shop.buy(SMALL.productId);
+  if (order === "both") {
+    check(state.credits === 9000, "both purchases pay their own quotes", state.credits);
+  } else {
+    check(state.credits === 6000, `${order}: new purchase pays the current quote`, state.credits);
+    const loaded = migrateSave(JSON.parse(JSON.stringify(state)));
+    check(loaded.store.quotes[SMALL.productId] === 3000, `${order}: earlier quote survives reload`, loaded.store);
+    Object.assign(state, loaded);
+    store.record(SMALL.productId);
+    store.listener(store.info());
+    check(state.credits === 9000, `${order}: earlier purchase pays its original quote`, state.credits);
+  }
+}
+
+// Cancelling a checkout leaves no quote, so a later purchase in another season pays what its card shows.
+{
+  const { state, store, shop } = setup();
+  await shop.start();
+  store.next = "cancelled";
+  await shop.buy(SMALL.productId);
+  check(state.store.quotes[SMALL.productId] === undefined, "cancelled checkout removes its quote");
+  state.season = 2;
+  await shop.buy(SMALL.productId);
+  check(state.credits === 3000, "purchase after cancellation pays the current amount", state.credits);
 }
 
 if (failures) {

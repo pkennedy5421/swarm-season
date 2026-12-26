@@ -1,4 +1,6 @@
-import { migrateSave, newGame, phaseAfterLoad, startWave, tick } from "../src/game.ts";
+import { buy, migrateSave, newGame, phaseAfterLoad, startWave, tick } from "../src/game.ts";
+import { getWavePlan } from "../src/modes.ts";
+import { claimOvernight } from "../src/guide.ts";
 
 const HOUR = 3_600_000;
 const now = Date.now();
@@ -51,6 +53,44 @@ check("Shed save still returns to the Shed", shedCatch.uiReturn === "shed" && sh
   first: shedCatch.uiReturn,
   second: shedAgain.uiReturn,
 });
+
+// After an earlier mid-wave catch, a purchase in the next Shed visit survives a reload.
+{
+  const resumed = reload(first, now);
+  claimOvernight(resumed);
+  resumed.phase = "play";
+  // Saves from before the fix kept this stale return target after resuming.
+  resumed.uiReturn = "resume";
+  resumed.spawned = getWavePlan(resumed).length;
+  resumed.bugs = [];
+  resumed.drops = [];
+  tick(resumed, 1 / 60, false);
+  check("resumed wave finishes", resumed.phase === "result", { phase: resumed.phase });
+  resumed.phase = "shed";
+  resumed.credits += 10000;
+  const bought = buy(resumed, "bugBomb");
+  check("Bug Bomb bought after the wave", bought === "Bought" && resumed.undo.length === 1, { bought, undo: resumed.undo.length });
+  resumed.lastActiveAt = now;
+  const after = reload(resumed, now);
+  check("Undo survives reload despite a stale mid-wave return", after.undo.length === 1 && after.bugBombs === resumed.bugBombs, {
+    undo: after.undo.length,
+    bombs: after.bugBombs,
+  });
+
+  for (const phase of ["catch", "guide", "daily", "seasons"]) {
+    const suspended = { ...clone(after), phase, uiReturn: "resume" };
+    const loaded = migrateSave(suspended);
+    check(`Undo is cleared while ${phase} suspends a wave`, loaded.undo.length === 0, { undo: loaded.undo.length });
+  }
+  for (const phase of ["play", "resume"]) {
+    const loaded = migrateSave({ ...clone(after), phase, uiReturn: "shed" });
+    check(`Undo is cleared during ${phase}`, loaded.undo.length === 0, { undo: loaded.undo.length });
+  }
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
 
 if (failed) {
   console.error("Overnight Catch reload lost the return screen");

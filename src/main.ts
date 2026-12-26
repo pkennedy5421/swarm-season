@@ -92,6 +92,8 @@ import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
+import { Monetization, createMonetization } from "./monetization";
+import { MONETIZATION } from "./monetization/config";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -140,6 +142,23 @@ let touchPlay = window.matchMedia("(hover: none) and (pointer: coarse)").matches
 let toast = "";
 let toastLife = 0;
 let hudSig = "";
+const shopHost = {
+  state: () => state,
+  changed: () => {
+    persist();
+    if (state.phase === "shed" && !notice) renderUi();
+  },
+};
+// Disabled until the platform check finishes; stays disabled on the web.
+let shop = new Monetization(shopHost, null, null);
+void createMonetization(shopHost).then((ready) => {
+  shop = ready;
+  if (!shop.enabled) return;
+  void shop.start();
+  if (state.phase === "shed") renderUi();
+});
+/** Buttons that start the next wave; an interstitial may play before them. */
+const WAVE_STARTS = new Set(["next", "retry", "back"]);
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
 /** A press on the yard in Arrange yard: where it started and the copy under it, if any. */
 let arrangePress: { id: number; x: number; y: number; key: string | null; moved: boolean } | null = null;
@@ -236,6 +255,7 @@ function frame(now: number): void {
       acc -= STEP;
     }
     if (state.phase !== "play") {
+      if (state.phase === "result" || state.phase === "won") shop.waveFinished();
       persist();
       renderUi();
     }
@@ -1317,7 +1337,7 @@ function renderUi(): void {
     overlay.innerHTML = dailyHtml();
   }
   overlay.querySelectorAll("button").forEach((button) => {
-    button.addEventListener("click", () => onAction(button.getAttribute("data-act") || ""));
+    button.addEventListener("click", () => runAction(button.getAttribute("data-act") || ""));
   });
   // Destructive buttons arm after a beat so a double tap on the button underneath can't hit them.
   overlay.querySelectorAll<HTMLButtonElement>("button[data-arm]").forEach((button) => {
@@ -1336,6 +1356,7 @@ function noticeHtml(kind: Notice): string {
       <h1>Start over?</h1>
       <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${state.wave}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
       ${keep}
+      ${state.store.boughtCredits > 0 || state.store.adsRemoved ? `<p class="muted">Credits from packs go with the yard.${state.store.adsRemoved ? " Remove ads stays." : ""}</p>` : ""}
       <div class="panel-actions">
         <button class="danger" data-act="reset-confirm" data-arm disabled>Delete and start over</button>
         <button data-act="notice-close">Keep my yard</button>
@@ -1391,7 +1412,8 @@ function noticeHtml(kind: Notice): string {
 }
 
 function shedHtml(): string {
-  const tab = state.shedTab;
+  // The store backend loads asynchronously and never on the web, so a saved Store tab shows Offense until then.
+  const tab = state.shedTab === "store" && !shop.enabled ? "offense" : state.shedTab;
   const gunCost = state.gunLevel < 12 ? PRICES.gunLevel(state.gunLevel + 1) : 0;
   const repair = repairCost(state);
   const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
@@ -1434,6 +1456,7 @@ function shedHtml(): string {
         <button class="${tab === "defense" ? "" : "secondary"}" data-act="tab:defense">Defense</button>
         <button class="${tab === "repairs" ? "" : "secondary"}" data-act="tab:repairs">Repairs</button>
         <button class="${tab === "helpers" ? "" : "secondary"}" data-act="tab:helpers">Helpers</button>
+        ${shop.enabled ? `<button class="${tab === "store" ? "" : "secondary"}" data-act="tab:store">Store</button>` : ""}
       </div>
     </div>
     <div class="shop">
@@ -1441,6 +1464,7 @@ function shedHtml(): string {
       ${tab === "defense" ? defenseItems() : ""}
       ${tab === "repairs" ? repairItems(repair) : ""}
       ${tab === "helpers" ? helperItems() : ""}
+      ${tab === "store" ? storeItems() : ""}
     </div>
     <div class="row panel-actions">
       <button data-act="back">${backLabel}</button>
@@ -1630,6 +1654,59 @@ function helperItems(): string {
   ].join("");
 }
 
+function storeItems(): string {
+  const { creditPacks, removeAds } = MONETIZATION.products;
+  const busy = Boolean(shop.busy);
+  const ready = shop.storeState === "ready";
+  const owned = state.store.adsRemoved;
+  const price = (id: string) => shop.prices[id] ?? (shop.storeState === "loading" ? "…" : "Unavailable");
+  const label = (act: string, idle: string) => (shop.busy && act.endsWith(shop.busy) ? "…" : idle);
+  const rows: string[] = [];
+  if (shop.note) rows.push(`<p class="store-note">${escapeHtml(shop.note)}</p>`);
+  for (const pack of creditPacks) {
+    const act = `iap:${pack.productId}`;
+    rows.push(storeRow(act, pack.title, `+${pack.credits.toLocaleString("en-US")} Credits`, label(act, price(pack.productId)), !ready || !shop.prices[pack.productId] || busy));
+  }
+  const adsAct = `iap:${removeAds.productId}`;
+  rows.push(
+    storeRow(
+      adsAct,
+      owned ? "Ad-free yard" : removeAds.title,
+      owned ? "No ads between waves. Thanks for the support!" : "No ads between waves, ever. Ad rewards stay optional.",
+      owned ? "Owned" : label(adsAct, price(removeAds.productId)),
+      owned || !ready || !shop.prices[removeAds.productId] || busy,
+      owned ? "owned" : "",
+    ),
+  );
+  if (shop.hasAds) {
+    const left = shop.rewardedLeft();
+    const per = MONETIZATION.rewarded.perDay;
+    rows.push(
+      storeRow(
+        "ad-reward",
+        "Watch an ad",
+        left > 0 ? `+${MONETIZATION.rewarded.credits} Credits · ${left} of ${per} left today` : "All watched for today. More tomorrow.",
+        shop.busy === "ad" ? "…" : left > 0 ? "Watch" : "Done",
+        left <= 0 || busy,
+      ),
+    );
+  }
+  rows.push(storeRow("iap-restore", "Restore purchases", "Reinstalled or on a new device? Get Remove ads back.", shop.busy === "restore" ? "…" : "Restore", busy, "", "secondary"));
+  if (shop.consent?.privacyOptionsRequired) {
+    rows.push(storeRow("ad-privacy", "Privacy choices", "Change how ads may use your data", "Open", busy, "", "secondary"));
+  }
+  return rows.join("");
+}
+
+function storeRow(act: string, title: string, detail: string, label: string, disabled: boolean, extra = "", buttonClass = ""): string {
+  return `<div class="item store-item ${extra}"><div><strong>${title}</strong><small>${detail}</small></div>
+    <button ${buttonClass ? `class="${buttonClass}" ` : ""}data-act="${act}" ${disabled ? "disabled" : ""}>${label}</button></div>`;
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+}
+
 function cabinLock(): string | null {
   return state.houseTier < 2 ? "Needs the cabin" : null;
 }
@@ -1649,7 +1726,34 @@ function item(id: string, title: string, detail: string, label: string, disabled
     <button data-act="buy:${id}" ${disabled ? "disabled" : ""}>${label}</button></div>`;
 }
 
+function runAction(act: string): void {
+  if (WAVE_STARTS.has(act) && shop.interstitialDue()) {
+    overlay.querySelectorAll("button").forEach((button) => {
+      button.disabled = true;
+    });
+    void shop.beforeWave().finally(() => onAction(act));
+    return;
+  }
+  onAction(act);
+}
+
 function onAction(act: string): void {
+  if (act.startsWith("iap:")) {
+    void shop.buy(act.slice(4));
+    return;
+  }
+  if (act === "iap-restore") {
+    void shop.restore();
+    return;
+  }
+  if (act === "ad-reward") {
+    void shop.watchRewarded();
+    return;
+  }
+  if (act === "ad-privacy") {
+    void shop.privacyChoices();
+    return;
+  }
   if (act === "arrange" || act.startsWith("arrange-")) {
     onArrangeAction(act);
     return;
@@ -1845,9 +1949,10 @@ function onAction(act: string): void {
   }
   if (act === "reset-confirm") {
     if (!savesBlocked()) clearSave();
-    const hudOpen = state.hudOpen;
+    const { hudOpen, store } = state;
     state = newGame();
     state.hudOpen = hudOpen;
+    state.store = store;
     notice = null;
     persist();
     renderUi();

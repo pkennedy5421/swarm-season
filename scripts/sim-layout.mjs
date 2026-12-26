@@ -121,8 +121,7 @@ for (const [view, setView, hud] of VIEWS) {
 }
 configureYard(390, false);
 
-// Everything bought, in Shed order. The two later Burner Vents share room with Sprinkler 2 and Nail Post 7,
-// so exactly two copies wait in the shed.
+// Everything bought, in Shed order. The retired Lookout Bell and Repair Bench left their spots free, so every copy stands.
 const full = newGame();
 full.credits = 1e9;
 full.stars = Array(50).fill(3);
@@ -131,7 +130,7 @@ for (const item of ["cabin", "cottage", "farmhouse", "brick", "homestead", "stro
 for (const item of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "scarecrow", "yardLamp", "beeBox"]) buy(full, item);
 for (let i = 0; i < 8; i++) for (const item of ["nail", "sprinkler", "zapPole", "burnerVent"]) buy(full, item);
 checkYard("full yard", full);
-if (storedCopies(full).length !== 2) failures.push(`full yard: expected 2 copies in the shed, got ${JSON.stringify(storedCopies(full))}`);
+if (storedCopies(full).length !== 0) failures.push(`full yard: expected every copy standing, got ${JSON.stringify(storedCopies(full))} in the shed`);
 
 // Random rearranging: every move Arrange yard allows on the phone yard stays clear on every view.
 let seed = 7;

@@ -58,7 +58,7 @@ import {
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
-import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, decoyPosition, fenceRow, roofGun2At, roofGunAt, type PieceId } from "./layout";
 import { SEASONS, seasonAfterClearing, seasonReached } from "./seasons";
 import {
   GUN_MARK_NAMES,
@@ -946,7 +946,13 @@ export function tick(state: GameState, dt: number, fireHeldGun = true): void {
   bumpClouds(state, dt);
   bumpSlime(state, dt);
   bumpSpores(state, dt);
-  if (state.decoyLife > 0) state.decoyLife -= dt;
+  if (state.decoyLife > 0) {
+    // Saved or resized decoys also stay clear of the house.
+    const decoy = decoyPosition(state.houseTier, fenceRow(state), state.decoyX, state.decoyY);
+    state.decoyX = decoy.x;
+    state.decoyY = decoy.y;
+    state.decoyLife -= dt;
+  }
   mendFences(state, dt);
   bossLogic(state, dt);
   checkEnd(state);
@@ -2798,8 +2804,9 @@ export function usePicnicDecoy(state: GameState): string {
   if (state.phase !== "play") return "Only during a wave";
   if (state.picnicDecoys <= 0) return "No Picnic Decoys";
   state.picnicDecoys -= 1;
-  state.decoyX = state.aimX;
-  state.decoyY = state.aimY;
+  const decoy = decoyPosition(state.houseTier, fenceRow(state), state.aimX, state.aimY);
+  state.decoyX = decoy.x;
+  state.decoyY = decoy.y;
   state.decoyLife = 8;
   return "Picnic set";
 }

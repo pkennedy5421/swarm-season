@@ -5,8 +5,8 @@
 import { BUGS, H, W, type BugKind } from "./data";
 import { bugHeading, groundShadow } from "./depth";
 import { drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
-import { HOUSE_GROUND, houseMaxWidth } from "./layout";
-import { laneCenterX, pieceScale } from "./yard";
+import { HOUSE_GROUND, armedHouseTop, houseMaxWidth, roofStripBottom } from "./layout";
+import { isWideYard, laneCenterX, pieceScale } from "./yard";
 
 export interface PaintKit {
   grass: HTMLCanvasElement;
@@ -658,7 +658,10 @@ export function drawPaintedHouse(
 
   // Fallback art is authored around x=195. Shift it onto the current lane center and fit it between the home columns.
   ctx.save();
-  const fit = Math.min(1, houseMaxWidth() / 194);
+  const fallbackTop = tier >= 8 ? 610 : tier >= 7 ? 618 : tier >= 6 ? 628 : tier >= 5 ? 638 : tier >= 4 ? 648 : tier >= 3 ? 658 : tier >= 2 ? 668 : 682;
+  const fallbackRoof = tier >= 6 ? 56 : tier >= 5 ? 52 : tier >= 4 ? 48 : tier >= 3 ? 42 : 34;
+  const heightFit = tier >= 4 ? (HOUSE_GROUND - armedHouseTop()) / (HOUSE_GROUND - (fallbackTop - fallbackRoof)) : 1;
+  const fit = Math.min(1, houseMaxWidth() / 194, heightFit);
   ctx.translate(laneCenterX(), HOUSE_GROUND);
   ctx.scale(fit, fit);
   ctx.translate(-195, -HOUSE_GROUND);
@@ -788,7 +791,9 @@ export function drawPaintedHouse(
   ctx.ellipse(265, top + bodyH - 20, 7, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  barFn(110, top - 12, 170, houseHp / houseMax, "#d4654a");
+  const fallbackBar = HOUSE_GROUND + (top - 12 - HOUSE_GROUND) * fit;
+  const barY = tier >= 4 && !isWideYard() && fallbackBar < roofStripBottom() + 2 ? top + 4 : top - 12;
+  barFn(110, barY, 170, houseHp / houseMax, "#d4654a");
   ctx.restore();
 }
 

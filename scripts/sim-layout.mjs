@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import {
   ARRANGE_PIECES, FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, FLAT_PIECES, HOUSE_GROUND, PIECE_ART, SIDE_CLEAR, SLOT_IDS,
-  HOME_WALL_BELOW, grownHouseWidth, homeCellRect, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, roofScale, slotAllows, slotPlacement,
+  HOME_WALL_BELOW, decoyPosition, grownHouseWidth, homeCellRect, houseHealthY, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, slotAllows, slotPlacement,
 } from "../src/layout.ts";
 import { configureYard, defenseScale, laneCenterX, laneLeftX, laneRightX, laneWidth, pieceScale } from "../src/yard.ts";
 import { ownedCopies, parseCopyKey, placeCopy, placeKind, putBack, slotOf, storeCopy, storedCopies } from "../src/arrange.ts";
@@ -96,8 +96,7 @@ function checkCells(view, hud) {
       if (tier < 4) continue;
       for (const [id, at] of [["roofGun", roofGunAt(tier)], ["roofGun2", roofGun2At(tier)]]) {
         if (id === "roofGun2" && tier < 7) continue;
-        const foot = at.y + PIECE_ART[id].foot * defenseScale() * roofScale(tier);
-        if (at.x < house[0] || at.x > house[2] || foot < house[1]) failures.push(`${where}: ${id} floats off house tier ${tier}`);
+        if (overlaps(roofGunRect(at), house)) failures.push(`${where}: ${id} overlaps house tier ${tier}`);
       }
     }
   });
@@ -247,10 +246,70 @@ for (const [view, setView] of HOME_VIEWS) {
     }
   }
 }
+// Fixed defenses outside the grid: both house guns, Fortress searchlights, and the Picnic Decoy.
+let fixedCases = 0;
+for (const [view, setView] of HOME_VIEWS) {
+  setView();
+  const wall = [laneLeftX(), FENCE_Y - FENCE_ART.above, laneRightX(), FENCE_Y + HOME_WALL_BELOW * pieceScale()];
+  for (let tier = 1; tier <= 9; tier++) {
+    const house = houseRect(Math.min(8, tier));
+    const fixed = [];
+    if (tier >= 4) fixed.push(["roof gun", roofGunRect(roofGunAt(tier))]);
+    if (tier >= 7) fixed.push(["second roof gun", roofGunRect(roofGun2At(tier))]);
+    if (tier >= 8) {
+      for (const side of [-1, 1]) {
+        const light = searchlightAt(side);
+        fixed.push([`searchlight ${side}`, [light.x - 6, light.y - 5.5, light.x + 6, light.y + 8]]);
+      }
+    }
+    const barY = houseHealthY(tier, house[1]);
+    const health = [house[0] + 12, barY, house[2] - 12, barY + 5];
+    fixed.forEach(([id, box], i) => {
+      const where = `${view}, house tier ${tier}: ${id}`;
+      fixedCases++;
+      if (box[0] < laneLeftX() || box[2] > laneRightX() || box[3] > 780) failures.push(`${where} reaches the edge of the yard`);
+      const blockers = [["house", house], ["wall", wall], ["house health bar", health], ...fixed.slice(i + 1)];
+      if (view === "phone") blockers.push(...Object.entries(PHONE_HUD));
+      for (const [other, b] of blockers) if (!separated(box, b)) failures.push(`${where} is too close to or overlaps ${other}`);
+      for (let row = 0; row < ROWS.length; row++) {
+        for (const slot of SLOT_IDS) {
+          for (const piece of ARRANGE_PIECES) {
+            if (!slotAllows(slot, piece)) continue;
+            const at = slotPlacement(row, slot, piece);
+            const b = at.clip ?? placementRect(piece, at);
+            if (overlaps(box, b)) failures.push(`${where} overlaps ${piece} in ${slot}`);
+          }
+        }
+      }
+    });
+
+    // A decoy aimed anywhere below the wall must end up clear of the house and the fixed defenses.
+    for (let row = 0; row < ROWS.length; row++) {
+      for (let x = laneLeftX(); x <= laneRightX(); x += 20) {
+        for (let y = FENCE_Y; y <= 780; y += 20) {
+          const at = decoyPosition(tier, row, x, y);
+          const grow = defenseScale();
+          const art = PIECE_ART.decoy;
+          const ground = at.y + art.foot * grow;
+          const box = [at.x - (art.hw + 4) * grow, ground - (art.h + 4) * grow, at.x + (art.hw + 20) * grow, ground + 12 * grow];
+          fixedCases++;
+          const where = `${view}, house tier ${tier}: decoy aimed at ${x.toFixed(0)},${y}`;
+          if (overlaps(box, house)) failures.push(`${where} overlaps the house`);
+          for (const [id, b] of fixed) if (overlaps(box, b)) failures.push(`${where} overlaps ${id}`);
+          if (at.x !== x || at.y !== y) {
+            if (overlaps(box, wall)) failures.push(`${where} moved onto the wall`);
+            const again = decoyPosition(tier, row, at.x, at.y);
+            if (again.x !== at.x || again.y !== at.y) failures.push(`${where} keeps moving`);
+          }
+        }
+      }
+    }
+  }
+}
 configureYard(390, false);
 
 if (failures.length) {
   console.error([...new Set(failures)].slice(0, 60).join("\n"));
   process.exit(1);
 }
-console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps`);
+console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${fixedCases} fixed defense and decoy cases stay off the house`);

@@ -1,7 +1,7 @@
 /** Where the fences, house and every yard piece sit, in 390x780 world units. No DOM, so sims can check it. */
 
 import { W } from "./data";
-import { defenseScale, laneCenterX, laneLeftX, laneScale, laneWidth, mapLaneX, pieceScale } from "./yard";
+import { defenseScale, isWideYard, laneCenterX, laneLeftX, laneScale, laneWidth, mapLaneX, pieceScale } from "./yard";
 
 export const FENCE_Y = 548;
 export const FENCE2_Y = 500;
@@ -38,7 +38,8 @@ function originalHouseWidth(tier: number, aspect: number): number {
 
 /** House art width for a tier; `aspect` is the sprite's height / width. */
 export function houseWidth(tier: number, aspect: number): number {
-  return Math.min(originalHouseWidth(tier, aspect), W - 2 * (HOME_INNER + HOME_HOUSE_GAP));
+  const width = Math.min(originalHouseWidth(tier, aspect), W - 2 * (HOME_INNER + HOME_HOUSE_GAP));
+  return tier < 4 ? width : Math.min(width, (HOUSE_GROUND - armedHouseTop()) / aspect);
 }
 
 /** Tallest desktop house: its roof may tuck under the grown fence foot, but stops short of the fence line. */
@@ -50,18 +51,49 @@ function originalGrownHouseWidth(tier: number, aspect: number, grow: number): nu
   return Math.max(base, Math.min(base * grow, GROWN_HOUSE_MAX_H / aspect));
 }
 
-/** Desktop house width: grows with the pieces, but tall houses already fill the room under the main fence. */
-export function grownHouseWidth(tier: number, aspect: number, grow: number): number {
-  return Math.min(originalGrownHouseWidth(tier, aspect, grow), houseMaxWidth());
+/** Fixed house guns and searchlights stand between the main wall and the house on phone, and in the outer margins on desktop. */
+export const ROOF_ART = { hw: 20, above: 30, below: 7 };
+
+/** Size of the fixed house guns, as a multiple of the yard's defense scale. */
+export function roofScale(_tier?: number): number {
+  return (isWideYard() ? 1 : 0.8) / defenseScale();
 }
 
-/** Height / width of public/sprites/house1.png … house8.png, so roof mounts follow the house without the DOM. */
+function roofStripTop(): number {
+  return FENCE_Y + HOME_WALL_BELOW * pieceScale() + 2;
+}
+
+export function roofStripBottom(): number {
+  return roofStripTop() + (ROOF_ART.above + ROOF_ART.below) * roofScale() * defenseScale();
+}
+
+/** Highest point of a house that owns fixed guns, leaving room for those guns below the wall on phone. */
+export function armedHouseTop(): number {
+  return isWideYard() ? -Infinity : roofStripBottom() + 4;
+}
+
+/** Desktop house width: grows with the pieces, but tall houses already fill the room under the main fence. */
+export function grownHouseWidth(tier: number, aspect: number, grow: number): number {
+  const width = Math.min(originalGrownHouseWidth(tier, aspect, grow), houseMaxWidth());
+  if (tier < 4) return width;
+  return Math.min(width, (HOUSE_GROUND - armedHouseTop()) / aspect);
+}
+
+/** Height / width of public/sprites/house1.png … house8.png, so house bounds are known without the DOM. */
 const HOUSE_ASPECTS = [251 / 300, 269 / 341, 254 / 356, 255 / 319, 233 / 304, 415 / 386, 401 / 379, 459 / 460];
 
-/** How much the house and its roof mounts shrink to make room for the third column. */
-export function roofScale(tier: number): number {
+/** The house's bounds on the current view, [left, top, right, bottom]. */
+export function houseBounds(tier: number): [number, number, number, number] {
   const aspect = HOUSE_ASPECTS[Math.max(0, Math.min(7, tier - 1))];
-  return grownHouseWidth(tier, aspect, pieceScale()) / originalGrownHouseWidth(tier, aspect, pieceScale());
+  const w = Math.min(laneWidth() - 36, grownHouseWidth(tier, aspect, pieceScale()));
+  return [laneCenterX() - w / 2, HOUSE_GROUND - w * aspect, laneCenterX() + w / 2, HOUSE_GROUND];
+}
+
+/** House health bar: above the house when there is room, otherwise on the house below the fixed guns. */
+export function houseHealthY(tier: number, houseTop: number): number {
+  const above = Math.max(586, houseTop - 10);
+  if (tier >= 4 && !isWideYard() && above < roofStripBottom() + 2) return houseTop + 4;
+  return above;
 }
 
 export type PieceId =
@@ -131,9 +163,9 @@ export function pieceRect(id: keyof typeof PIECE_ART, x: number, y: number, grow
   return [x - art.hw * grow, ground - art.h * grow, x + art.hw * grow, ground + (art.bar ? 10 : 4) * grow];
 }
 
-/** Roof mounts (Farmhouse, Stronghold): art and shot origin, on the house. */
-export const ROOF_GUN = { x: 195, y: 632 };
-export const ROOF_GUN2 = { x: 252, y: 632 };
+/** Fixed house guns (Farmhouse, Stronghold): horizontal offsets from the lane center, in phone units. */
+export const ROOF_GUN = { x: 163 };
+export const ROOF_GUN2 = { x: 227 };
 
 function lawnLine(frontFence: number): number {
   return frontFence - FENCE_ART.above;
@@ -159,24 +191,74 @@ function phoneView(): boolean {
   return laneLeftX() === 0 && laneWidth() === W && defenseScale() === 1 && pieceScale() === 1;
 }
 
-/** Roof mounts follow the house, which stays centered on the current lane and grows up from its ground line. */
-function roofMountAt(at: { x: number; y: number }, tier: number): { x: number; y: number } {
+/** Desktop has no button stacks over the yard, so its outer margins below the wall hold the fixed house defenses. */
+function outerMarginX(side: -1 | 1): number {
+  return mapLaneX(side < 0 ? HOME_SPAN.left[0] / 2 : W - HOME_SPAN.left[0] / 2);
+}
+
+/** Fixed house guns stand on the ground below the main wall. */
+function roofMountAt(at: { x: number }): { x: number; y: number } {
+  const s = roofScale() * defenseScale();
+  const x = isWideYard() ? outerMarginX(at.x < 195 ? -1 : 1) : mapLaneX(at.x);
+  const top = roofStripTop() + (isWideYard() ? 24 : 0);
+  return { x, y: top + (ROOF_ART.above - PIECE_ART.roofGun.foot) * s };
+}
+
+export function roofGunAt(_tier?: number): { x: number; y: number } {
+  return roofMountAt(ROOF_GUN);
+}
+
+export function roofGun2At(_tier?: number): { x: number; y: number } {
+  return roofMountAt(ROOF_GUN2);
+}
+
+/** Full painted bounds of a fixed house gun, including its outline and shadow. */
+export function roofGunRect(at: { x: number; y: number }): [number, number, number, number] {
+  const s = roofScale() * defenseScale();
+  const ground = at.y + PIECE_ART.roofGun.foot * s;
+  return [at.x - ROOF_ART.hw * s, ground - ROOF_ART.above * s, at.x + ROOF_ART.hw * s, ground + ROOF_ART.below * s];
+}
+
+/** Fortress searchlight sources, outside the two fixed guns on phone and below them on desktop. */
+export function searchlightAt(side: -1 | 1): { x: number; y: number } {
+  if (isWideYard()) {
+    const gun = roofGunRect(side < 0 ? roofGunAt() : roofGun2At());
+    return { x: outerMarginX(side), y: gun[3] + 18 };
+  }
+  return { x: mapLaneX(195 + side * 57), y: (roofStripTop() + roofStripBottom()) / 2 };
+}
+
+/** A Picnic Decoy aimed at the house or the fixed guns goes to the lawn above the front wall. */
+export function decoyPosition(tier: number, fenceRowIndex: number, x: number, y: number): { x: number; y: number } {
   const grow = defenseScale();
-  const ratio = roofScale(tier);
-  const x = laneCenterX() + (at.x - 195) * grow;
-  const y = HOUSE_GROUND - (HOUSE_GROUND - at.y) * grow;
-  if (ratio >= 1) return { x, y };
-  const foot = PIECE_ART.roofGun.foot * grow;
-  const ground = HOUSE_GROUND - (HOUSE_GROUND - (y + foot)) * ratio;
-  return { x: laneCenterX() + (x - laneCenterX()) * ratio, y: ground - foot * ratio };
-}
-
-export function roofGunAt(tier: number): { x: number; y: number } {
-  return roofMountAt(ROOF_GUN, tier);
-}
-
-export function roofGun2At(tier: number): { x: number; y: number } {
-  return roofMountAt(ROOF_GUN2, tier);
+  const art = PIECE_ART.decoy;
+  const ground = y + art.foot * grow;
+  // Include the baked outline and shadow.
+  const box: [number, number, number, number] = [x - (art.hw + 4) * grow, ground - (art.h + 4) * grow, x + (art.hw + 20) * grow, ground + 12 * grow];
+  const hit = (b: [number, number, number, number]) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3];
+  const blockers = [houseBounds(tier)];
+  if (tier >= 4) {
+    if (isWideYard()) {
+      blockers.push(roofGunRect(roofGunAt(tier)));
+      if (tier >= 7) blockers.push(roofGunRect(roofGun2At(tier)));
+      if (tier >= 8) {
+        for (const side of [-1, 1] as const) {
+          const light = searchlightAt(side);
+          blockers.push([light.x - 6, light.y - 5.5, light.x + 6, light.y + 8]);
+        }
+      }
+    } else {
+      blockers.push([mapLaneX(HOME_INNER), roofStripTop(), mapLaneX(W - HOME_INNER), roofStripBottom()]);
+    }
+  }
+  if (!blockers.some(hit)) return { x, y };
+  const front = FRONT_FENCES[Math.max(0, Math.min(FRONT_FENCES.length - 1, fenceRowIndex))];
+  const left = laneLeftX() + (art.hw + 4) * grow;
+  const right = laneLeftX() + laneWidth() - (art.hw + 20) * grow;
+  return {
+    x: Math.max(left, Math.min(right, x)),
+    y: lawnLine(front) - (art.foot + 12) * grow - 2,
+  };
 }
 
 export function fenceRow(fences: { fence2Owned: boolean; fence3Owned: boolean }): number {

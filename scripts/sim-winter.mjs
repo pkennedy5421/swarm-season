@@ -33,7 +33,7 @@ check(chapterTitle(177, "campaign") === "Winter · Greenhouse" && modeLabel("cam
 check(waveCapLabel({ mode: "campaign", wave: 177, longNightWave: 1, longNightBest: 0 }) === "177/200", "Winter counts to 200");
 check(SEASONS.every((season) => season.playable), "every season is playable");
 const skins = (wave) => threatScale({ mode: "campaign", wave, longNightWave: 1 });
-check(skins(151) > skins(150) && skins(199) > skins(151), "Winter skins start past Autumn's and climb", [skins(150), skins(151), skins(199)]);
+check(skins(151) > skins(101) && skins(199) > skins(151) && skins(199) > skins(149), "Winter skins open above Autumn's opening and climb past its close", [skins(101), skins(149), skins(151), skins(199)]);
 
 // The finale: Winter's four bosses at reduced health, then The Hive Mother.
 {

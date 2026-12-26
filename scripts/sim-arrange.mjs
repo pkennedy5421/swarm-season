@@ -18,7 +18,7 @@ function stocked({ nails = 8, sprinklers = 3, burners = 1 } = {}) {
   for (const item of ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "fence", "fence2", "fence3"]) buy(state, item);
   for (const item of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "lookoutBell", "repairBench", "scarecrow", "yardLamp", "beeBox"]) buy(state, item);
   for (let i = 0; i < nails; i++) buy(state, "nail");
-  for (let i = 0; i < 2; i++) buy(state, "zapPole");
+  for (let i = 0; i < MAX_COPIES.zapPole; i++) buy(state, "zapPole");
   for (let i = 0; i < sprinklers; i++) buy(state, "sprinkler");
   for (let i = 0; i < burners; i++) buy(state, "burnerVent");
   return state;
@@ -49,6 +49,8 @@ function holdBugsAt(state, spots, seconds = 1) {
   return bugs;
 }
 
+const roundTrip = (game) => migrateSave(JSON.parse(JSON.stringify(game)));
+
 // --- Out of the box every copy stands where it always has. ---
 const state = stocked();
 const spots = defenseSpots(state);
@@ -62,7 +64,7 @@ for (const id of ["nail", "zapPole", "sprinkler"]) {
 // --- Spot rules. ---
 for (const slot of SLOT_IDS) {
   const zone = slotZone(slot);
-  if (zone !== "front") check(!slotAllows(slot, "snap"), `Snap Trap stays on the fence line, not slot ${slot}`);
+  if (zone !== "front" && zone !== "fenceLawn") check(!slotAllows(slot, "snap"), `Snap Trap stays on the fence line, not slot ${slot}`);
   if (zone === "home") for (const id of ["snap", "popPots", "thumper", "sprinkler", "burnerVent", "saltRing", "glue"]) check(!slotAllows(slot, id), `${id} never goes behind the fences (slot ${slot})`);
   if (slot !== "saltRing") check(!slotAllows(slot, "saltRing"), `Salt Ring keeps its fence slot, not ${slot}`);
   if (slot !== "glue") check(!slotAllows(slot, "glue"), `Glue Patch keeps its slot, not ${slot}`);
@@ -108,6 +110,17 @@ check(slotOf(state, "nail:1") === b && slotOf(state, "nail:2") === a, "swapped N
 check(putBack(state, "snap:0") !== null && spotOf(state, "snap") !== null, "Snap Trap put back");
 check(putBack(state, "nail:0") === "nail", "Nail Post 1 goes back to its own spot");
 
+// --- Zap Poles: the third stands in its own slot, arcs from there, and can be stored and put back. ---
+const poles = stocked();
+check(MAX_COPIES.zapPole === 3 && slotOf(poles, "zapPole:2") === "zapPole3", "Zap Pole 3 stands in its own slot", slotOf(poles, "zapPole:2"));
+const thirdPole = placedSpots(poles, "zapPole")[2];
+const [zapped] = holdBugsAt(poles, [{ x: thirdPole.x, y: thirdPole.y - 30 }]);
+check(zapped.hp < 900 && poles.zapPoleCds[2] > 0, "Zap Pole 3 arcs at a bug beside it", { hp: zapped.hp, cds: poles.zapPoleCds });
+check(poles.zapFlashes.some((flash) => flash.fromId === -3 && Math.abs(flash.x - thirdPole.x) < 1e-9), "Zap Pole 3's arc leaves from its own pole");
+check(storeCopy(poles, "zapPole:2") && placedSpots(poles, "zapPole")[2] === null, "Zap Pole 3 stored");
+check(putBack(poles, "zapPole:2") === "zapPole3", "Zap Pole 3 goes back to its own spot");
+check(placeKind(poles, "zapPole:2", "zapPole2") === "swap", "Zap Poles 2 and 3 can swap");
+
 // --- Burner Vents: the lawn is full, so the later ones wait until room is made. ---
 const full = stocked({ burners: 3 });
 check(storedCopies(full).length === 2, "fully bought yard: two copies wait in the shed", storedCopies(full));
@@ -124,6 +137,30 @@ check(burnerSpots(full).length === 3, "three Burner Vents stand in the yard", bu
 const flames = holdBugsAt(full, burnerSpots(full).map((vent) => ({ x: vent.x, y: vent.y - 20 })));
 flames.forEach((bug, i) => check(bug.hp < 900, `Burner Vent ${i + 1} burns a bug in its flame`, bug.hp));
 
+// --- Open spots: free ground over the Glue Patch, Salt Ring and fence-line slots, usable once those are clear. ---
+const open = stocked();
+check(placeKind(open, "nail:0", "open2") === null, "the Glue Patch's band is taken while the patch stands there");
+storeCopy(open, "glue:0");
+check(placeKind(open, "nail:0", "open2") === "move" && placeCopy(open, "nail:0", "open2"), "a Nail Post moves onto the open lawn once the Glue Patch is stored");
+check(putBack(open, "glue:0") === null, "the Glue Patch can't go back over the Nail Post");
+check(placeKind(open, "snap:0", "open5") === null, "the Salt Ring's band is taken while the ring stands there");
+storeCopy(open, "saltRing:0");
+check(placeCopy(open, "snap:0", "open5"), "the Snap Trap moves to the open fence-line spot");
+check(placeKind(open, "nail:1", "open8") === null, "the raised spot is taken while a Sprinkler stands below it");
+storeCopy(open, "sprinkler:0");
+check(placeCopy(open, "nail:1", "open8"), "a Nail Post stands over the empty Sprinkler slot");
+check(!slotAllows("open8", "sprinkler") && slotAllows("open5", "sprinkler"), "raised spots leave fence-line pieces to the slots below them");
+check(placeCopy(open, "zapPole:1", "open3"), "a Zap Pole moves onto the open lawn");
+const openPosts = nailPostSpots(open);
+const [postBug] = holdBugsAt(open, [{ x: openPosts[1].x, y: openPosts[1].y - 60 }], 3);
+check(postBug.hp < 900, "the Nail Post on the raised spot shoots", postBug.hp);
+const pole = placedSpots(open, "zapPole")[1];
+const [poleBug] = holdBugsAt(open, [{ x: pole.x + 40, y: pole.y - 60 }], 2);
+check(poleBug.hp < 900 && open.zapPoleCds[1] > 0, "the Zap Pole on the open lawn arcs from where it stands", { hp: poleBug.hp, cds: open.zapPoleCds });
+const snapAt = spotOf(open, "snap");
+check(Math.abs(snapAt.y - spotOf(stocked(), "snap").y) <= 6, "the open fence-line spot keeps the Snap Trap at the fence", snapAt);
+check(JSON.stringify(roundTrip(open).yardLayout) === JSON.stringify(open.yardLayout), "open spots survive a save and load");
+
 // --- A new fence row keeps every piece in its slot, and lawn pieces follow the outer fence. ---
 const rows = stocked();
 storeCopy(rows, "snap:0");
@@ -136,7 +173,6 @@ check(spotOf(rows, "thumper").y === yBefore + 48, "lawn pieces move down with th
 rows.fence3Owned = true;
 
 // --- Save round trip, from the phone and from a desktop lane. ---
-const roundTrip = (game) => migrateSave(JSON.parse(JSON.stringify(game)));
 const loaded = roundTrip(state);
 check(JSON.stringify(loaded.yardLayout) === JSON.stringify(state.yardLayout), "layout survives a save and load");
 check(JSON.stringify(placedSpots(loaded, "nail")) === JSON.stringify(placedSpots(state, "nail")), "Nail Posts load where they were");
@@ -170,4 +206,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log("arrange ok: spot rules, remove and put back, move and swap, gameplay at new spots, three Burner Vents, fence rows, save round trip (phone and desktop), v12 migration");
+console.log("arrange ok: spot rules, remove and put back, move and swap, gameplay at new spots, open spots, three Zap Poles, three Burner Vents, fence rows, save round trip (phone and desktop), v12 migration");

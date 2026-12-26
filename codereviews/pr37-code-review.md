@@ -118,4 +118,5 @@ Addressed on the branch after this review (commits `2243884` and the merge of `m
 - **Skipped:**
   - Dialog semantics and Esc for the other notices (reset, unreadable save, other tab). That's a separate follow-up; only the sell confirm got them here.
   - Clearing only the sold item's undo entries. A sale still clears every undo entry, as the confirm says.
-- **Checks:** `tsc --noEmit`, `npm run build`, and every sim except `sim-difficulty` pass on the merged tree, including `sim-monetization`. `sim-difficulty` was skipped, as asked. The Playwright flows were rerun on phone 390×844 touch and desktop 1440×900.
+- **Later merge of `main` (PR #38, Shed item descriptions):** the (i) button and descriptions work alongside Undo/Sell on phone and desktop. `sim-shed-info` used to read the fence bases out of `game.ts` with a regex; it now compares them to the exported `FENCE_BASE`.
+- **Checks:** `tsc --noEmit`, `npm run build`, and every sim except `sim-difficulty` pass on the merged tree, including `sim-monetization` and `sim-shed-info`. `sim-difficulty` was skipped, as asked. The Playwright flows were rerun on phone 390×844 touch and desktop 1440×900.

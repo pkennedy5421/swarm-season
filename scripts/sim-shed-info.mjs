@@ -1,7 +1,7 @@
 // Every Shed card has a description, and the numbers the descriptions quote still match game.ts.
 import { readFileSync } from "node:fs";
 import { GUNS } from "../src/data.ts";
-import { newGame } from "../src/game.ts";
+import { FENCE_BASE, newGame } from "../src/game.ts";
 import { SHED_NUMBERS as N, shedInfo } from "../src/shedInfo.ts";
 
 let failed = false;
@@ -37,9 +37,9 @@ function source(label, pattern, expected) {
   check(`game.ts ${label}`, value === expected, { expected, found: found ? value : "pattern not found" });
 }
 
-source("fence row 1 base", /fenceMax = fenceMaxFor\(state\.fenceMaterial, (\d+)\)/, N.fenceBase[0]);
-source("fence row 2 base", /fence2Max = fenceMaxFor\(state\.fenceMaterial, (\d+)\)/, N.fenceBase[1]);
-source("fence row 3 base", /fence3Max = fenceMaxFor\(state\.fenceMaterial, (\d+)\)/, N.fenceBase[2]);
+["fence", "fence2", "fence3"].forEach((row, i) => {
+  check(`game.ts fence row ${i + 1} base`, FENCE_BASE[row] === N.fenceBase[i], { expected: N.fenceBase[i], found: FENCE_BASE[row] });
+});
 source("termite on plank", /def\.wood && \(state\.fenceMaterial === "picket" \|\| state\.fenceMaterial === "plank"\)\) dps \*= ([\d.]+)/, N.termiteChew.plank);
 source("termite on stone", /def\.wood && state\.fenceMaterial === "stone"\) dps \*= ([\d.]+)/, N.termiteChew.stone);
 source("termite on steel", /def\.wood && state\.fenceMaterial === "steel"\) dps \*= ([\d.]+)/, N.termiteChew.steel);

@@ -1,0 +1,68 @@
+.shed-advice { display: contents; }
+
+.suggestion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "text price"
+    "reason button";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  flex: 0 0 auto;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid #6d8048;
+  border-radius: 8px;
+  background: #eef0d8;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.2;
+}
+.suggestion-text { display: contents; }
+.suggestion-title { grid-area: text; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.suggestion > button { grid-area: button; justify-self: end; }
+.suggestion-label {
+  color: #3d5a26;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.suggestion-price { grid-area: price; justify-self: end; font-weight: 700; color: var(--wood-deep); white-space: nowrap; }
+.panel .suggestion p { grid-area: reason; font-size: 13px; line-height: 1.25; margin-top: 0; color: #51432e; }
+.panel .suggestion .suggestion-missing { color: #8f3220; font-weight: 600; }
+.panel .suggestion button { flex: 0 0 auto; min-height: 44px; padding: 6px 10px; font-size: 14px; }
+
+.panel.shed .shop .item.suggested-item {
+  outline: 3px solid #4f702b;
+  outline-offset: -3px;
+}
+
+@media (min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5) {
+  .suggestion {
+    padding: 6px 8px 6px 14px;
+    font-size: 17px;
+    gap: 2px 14px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "text reason price button";
+  }
+  .suggestion-label { font-size: 12px; }
+  .panel .suggestion p { font-size: 16px; }
+  .panel .suggestion button { padding: 6px 14px; font-size: 16px; }
+
+  /* Keep the Shed's card list tall on short laptop windows. */
+  .shed-advice {
+    display: flex;
+    gap: 12px;
+    flex: 0 0 auto;
+  }
+  .shed-advice > .suggestion { flex: 3 1 0; min-width: 0; }
+  .shed-advice > .undo-bar { flex: 2 1 0; min-width: 0; padding: 4px 8px 4px 14px; }
+  .shed-advice:has(> .undo-bar) > .suggestion {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "text price button"
+      "reason price button";
+  }
+}
+

@@ -38,7 +38,7 @@ check(state.phase === "won" && state.season === 2, "clearing wave 50 reaches Sum
 check(evolveLock(state, "nail") === null, "Summer opens Tier II", evolveLock(state, "nail"));
 check(markLock(state, "nailGun") === "Needs level 12", "Summer opens Mk II (once the gun is level 12)", markLock(state, "nailGun"));
 check(rematchUnlocked(state), "Spring Rematch opens with wave 50");
-check(seasonStatus(state, SEASONS[0]) === "Cleared" && /coming update/.test(seasonStatus(state, SEASONS[1])) && /Clear Summer/.test(seasonStatus(state, SEASONS[2])), "season cards read right", SEASONS.map((season) => seasonStatus(state, season)));
+check(seasonStatus(state, SEASONS[0]) === "Cleared" && /^0\/50 waves cleared$/.test(seasonStatus(state, SEASONS[1])) && /Clear Summer/.test(seasonStatus(state, SEASONS[2])), "season cards read right", SEASONS.map((season) => seasonStatus(state, season)));
 
 // Spring Rematch: its own wave count and stars; the campaign's stars stay at 50.
 enterRematch(state);

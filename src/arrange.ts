@@ -142,22 +142,40 @@ export function storeCopy(state: GameState, key: string): boolean {
 }
 
 /**
- * Slots to try for a copy that needs one: its own default, then slots no unbought copy will want, then the
- * defaults of unbought copies, the ones bought last (high copies) first.
+ * Slots to try for a copy that needs one: its own default, then slots that keep clear of every unbought
+ * copy's default, then the rest, those in the way of copies bought last (high copies) first. It never takes
+ * the only slot an unbought piece could use (the Glue Patch's, the Salt Ring's): it waits in the shed instead.
  */
 function slotPreference(state: GameState, piece: PieceId, copy: number): SlotId[] {
   const own = defaultSlot(piece, copy);
-  const waiting = new Map<SlotId, number>();
+  const row = fenceRow(state);
+  const waiting: { slot: SlotId; piece: PieceId; copy: number }[] = [];
   for (const each of ARRANGE_PIECES) {
     const max = isMulti(each) ? MAX_COPIES[each] : 1;
     for (let n = pieceCount(state, each); n < max; n++) {
       const slot = defaultSlot(each, n);
-      if (slot && slot !== own) waiting.set(slot, n);
+      if (slot && slot !== own) waiting.push({ slot, piece: each, copy: n });
     }
   }
-  const rest = SLOT_IDS.filter((slot) => slot !== own);
-  const open = rest.filter((slot) => !waiting.has(slot));
-  const later = rest.filter((slot) => waiting.has(slot)).sort((a, b) => waiting.get(b)! - waiting.get(a)!);
+  const choices = (each: PieceId) => SLOT_IDS.filter((slot) => slotAllows(slot, each)).length;
+  /** The unbought copies whose default `slot` would block: the fewest slots any of them has, and the highest copy. */
+  const blocks = (slot: SlotId): { fewest: number; worst: number } | null => {
+    const box = slotAllows(slot, piece) ? slotRect(row, slot, piece) : null;
+    let fewest = Infinity;
+    let worst = -1;
+    for (const wait of waiting) {
+      if (wait.slot !== slot && !(box && overlaps(box, slotRect(row, wait.slot, wait.piece)))) continue;
+      fewest = Math.min(fewest, choices(wait.piece));
+      worst = Math.max(worst, wait.copy);
+    }
+    return worst < 0 ? null : { fewest, worst };
+  };
+  const rest = SLOT_IDS.filter((slot) => slot !== own).map((slot) => ({ slot, hit: blocks(slot) }));
+  const open = rest.filter((each) => !each.hit).map((each) => each.slot);
+  const later = rest
+    .filter((each) => each.hit && each.hit.fewest > 1)
+    .sort((a, b) => b.hit!.worst - a.hit!.worst)
+    .map((each) => each.slot);
   return [...(own ? [own] : []), ...open, ...later];
 }
 

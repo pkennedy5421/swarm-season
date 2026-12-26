@@ -2,7 +2,7 @@
 
 import { BUGS, H, type BugKind } from "./data";
 import { bugHeading, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette } from "./depth";
-import { HOUSE_GROUND, grownHouseWidth } from "./layout";
+import { HOUSE_GROUND, grownHouseWidth, houseHealthY } from "./layout";
 import { laneCenterX, laneWidth, pieceScale } from "./yard";
 
 function softShadow(
@@ -498,6 +498,6 @@ export function drawSpriteHouse(
   softShadow(ctx, laneCenterX(), ground - 6, destW * 0.48, 16, 0.34);
   ctx.drawImage(shadedHouse(key, img), x, y, destW, destH);
   // Tall houses carry the bar on the roof so it stays clear of the main fence's HP bar.
-  barFn(x + 12, Math.max(586, y - 10), destW - 24, houseHp / houseMax, "#d4654a");
+  barFn(x + 12, houseHealthY(tier, y), destW - 24, houseHp / houseMax, "#d4654a");
   return true;
 }

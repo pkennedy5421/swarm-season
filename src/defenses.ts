@@ -5,10 +5,9 @@
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
 import { SCARECROW_HP, ZAP_FLASH_LIFE, defenseActive, scarecrowMax, sprinklerRange, zapPoleRange, type GameState } from "./game";
 import type { LiveSlotKey } from "./modes";
-import { PIECE_ART, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { HOME_ART, PIECE_ART, decoyPosition, fenceRow, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, type PieceId } from "./layout";
 import { pieceCount, placedSpots } from "./arrange";
 import { defenseScale, laneScale } from "./yard";
-import { houseArtRect } from "./sprites";
 import { LINE_IDS, lineTier, tierNumeral, type LineId } from "./tiers";
 
 type G = CanvasRenderingContext2D;
@@ -17,6 +16,8 @@ type Sprite = { canvas: HTMLCanvasElement; left: number; top: number; w: number;
 
 const INK = "#1a120a";
 const OUTLINE = 1.2;
+/** True while painting a piece in the smaller cells beside the house. */
+let homeDrawing = false;
 
 /* ---------- sprite cache ---------- */
 
@@ -118,7 +119,7 @@ function drawTierMark(ctx: G, id: PieceId, x: number, ground: number, tier: numb
   ctx.globalAlpha = 0.55;
   ctx.fillStyle = "rgba(255,206,92,0.5)";
   ctx.beginPath();
-  ctx.ellipse(x, ground - 2, Math.min(art.hw, 30) + 4, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, ground - 2, homeDrawing ? (HOME_ART[id]?.hw ?? art.hw) : Math.min(art.hw, 30) + 4, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
   const top = ground - Math.min(art.h, 60) - 6;
@@ -357,38 +358,44 @@ function paintRoofHead(g: G, twin: boolean): void {
 }
 
 export function drawRoofMounts(ctx: G, state: GameState): void {
-  const scale = drawScale(ctx);
+  const fit = roofScale(state.houseTier);
+  const scale = drawScale(ctx) * fit;
   const mounts = [
-    state.houseTier >= 4 ? { at: roofGunAt(), twin: false } : null,
-    state.roof2Owned ? { at: roofGun2At(), twin: true } : null,
+    state.houseTier >= 4 ? { at: roofGunAt(state.houseTier), twin: false } : null,
+    state.roof2Owned ? { at: roofGun2At(state.houseTier), twin: true } : null,
   ];
   for (const mount of mounts) {
     if (!mount) continue;
     const { x, y } = mount.at;
-    const ground = groundOf("roofGun", y);
+    const ground = y + PIECE_ART.roofGun.foot * defenseScale() * fit;
     const pivot = ground - PIECE_ART.roofGun.foot;
+    const [left, top, right, bottom] = roofGunRect(mount.at);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, bottom - top);
+    ctx.clip();
     grown(ctx, x, ground, () => {
       put(ctx, bake("roofMount", 12, 10, scale, paintRoofMount), x, ground);
       const head = bake(mount.twin ? "roofTwin" : "roofHead", 9, 16, scale, (g) => paintRoofHead(g, mount.twin), false, 7);
       rotated(ctx, x, pivot, aim(state, x, y, 1.0), () => put(ctx, head, 0, 0));
-    });
+    }, fit);
+    ctx.restore();
   }
 }
 
-/* ---------- Fortress searchlights, mounted on the painted house lamps ---------- */
+/* ---------- Fortress searchlights, beside the fixed house guns ---------- */
 
 export function drawSearchlights(ctx: G, state: GameState): void {
-  const house = houseArtRect(state.houseTier);
-  if (!house) return;
-  for (const [u, lean] of [[0.175, -1], [0.82, 1]] as const) {
-    const x = house.x + house.w * u;
-    const y = house.y + house.h * 0.075;
+  for (const lean of [-1, 1] as const) {
+    const { x, y } = searchlightAt(lean);
     const tip = x + lean * 55 + Math.sin(state.time * 0.5 + lean) * 26;
     const beam = ctx.createLinearGradient(0, y, 0, 130);
     beam.addColorStop(0, "rgba(255,244,190,0.42)");
     beam.addColorStop(1, "rgba(255,244,190,0.04)");
     poly(ctx, beam, x - 6, y, tip - 34, 130, tip + 34, 130, x + 6, y);
-    oval(ctx, x, y, 7, 5.5, "rgba(255,248,205,0.75)");
+    box(ctx, x - 1.5, y, 3, 8, "#3a3e42", 1);
+    oval(ctx, x, y, 5, 5.5, INK);
+    oval(ctx, x, y, 4, 4.5, "rgba(255,248,205,0.95)");
   }
 }
 
@@ -441,11 +448,12 @@ function paintLamp(g: G): void {
 
 function drawLamp(ctx: G, state: GameState, x: number, y: number, scale: number): void {
   const pulse = 0.85 + Math.sin(state.time * 3) * 0.15;
-  const glow = ctx.createRadialGradient(x, y - 36, 2, x, y - 36, 24);
+  const radius = homeDrawing ? 12 : 24;
+  const glow = ctx.createRadialGradient(x, y - 36, 2, x, y - 36, radius);
   glow.addColorStop(0, "rgba(255,226,120,0.6)");
   glow.addColorStop(1, "rgba(255,226,120,0)");
   ctx.globalAlpha = pulse;
-  oval(ctx, x, y - 36, 24, 24, glow);
+  oval(ctx, x, y - 36, radius, radius, glow);
   ctx.globalAlpha = 1;
   put(ctx, bake("lamp", 11, 47, scale, paintLamp), x, y);
 }
@@ -848,11 +856,29 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false
       const tier = tierOf(state, id);
       pieces.push({
         base,
-        draw: () =>
-          grown(ctx, spot.x, base, () => {
-            draw(spot.x, base, copy);
-            drawTierMark(ctx, id, spot.x, base, tier);
-          }, spot.scale),
+        draw: () => {
+          const paint = () =>
+            grown(ctx, spot.x, base, () => {
+              draw(spot.x, base, copy);
+              drawTierMark(ctx, id, spot.x, base, tier);
+            }, spot.scale);
+          if (!spot.clip) {
+            paint();
+            return;
+          }
+          const [left, top, right, bottom] = spot.clip;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(left, top, right - left, bottom - top);
+          ctx.clip();
+          homeDrawing = true;
+          try {
+            paint();
+          } finally {
+            homeDrawing = false;
+            ctx.restore();
+          }
+        },
       });
     });
   };
@@ -879,13 +905,14 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false
   add("beeBox", shows(state, "beeBox", arranging), (x, y) => drawBeeBox(ctx, state, x, y, scale));
 
   if (state.decoyLife > 0) {
-    const base = groundOf("decoy", state.decoyY);
+    const decoy = decoyPosition(state.houseTier, fenceRow(state), state.decoyX, state.decoyY);
+    const base = groundOf("decoy", decoy.y);
     pieces.push({
       base,
       draw: () => {
         ctx.save();
         ctx.globalAlpha = Math.min(1, state.decoyLife / 2);
-        grown(ctx, state.decoyX, base, () => put(ctx, bake("decoy", PIECE_ART.decoy.hw, PIECE_ART.decoy.h, scale, paintDecoy), state.decoyX, base));
+        grown(ctx, decoy.x, base, () => put(ctx, bake("decoy", PIECE_ART.decoy.hw, PIECE_ART.decoy.h, scale, paintDecoy), decoy.x, base));
         ctx.restore();
       },
     });

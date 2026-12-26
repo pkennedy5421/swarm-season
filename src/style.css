@@ -257,6 +257,39 @@ button.danger {
   box-shadow: inset 0 1px 0 #fff8;
 }
 .item small { display: block; color: #6a5840; font-weight: 500; }
+/* Shed cards open their description underneath, so the buy button stays put on the first line. */
+.item.has-info { flex-wrap: wrap; }
+.item-text { flex: 1 1 0; min-width: 0; cursor: pointer; }
+.panel .info-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0;
+  border-radius: 50%;
+  font: italic 700 13px/1 Georgia, serif;
+  vertical-align: 1px;
+}
+.item.open .info-btn {
+  background: linear-gradient(180deg, #e8bc58 0%, var(--gold) 55%, var(--gold-deep) 100%);
+  color: var(--ink);
+}
+.item-info {
+  display: none;
+  flex: 1 0 100%;
+  border-top: 1px dashed #b89a6a;
+  padding-top: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.item.open .item-info { display: block; }
+.item-info p { margin: 0 0 4px; }
+.item-info ul { margin: 0 0 4px; padding-left: 18px; }
+.item-info .info-what { font-weight: 600; }
+.item-info .info-good { color: #3d6a2a; }
+.item-info .info-weak { color: #8f3220; }
+.item-info .info-tip { color: #6a5840; font-style: italic; }
 .store-item.owned {
   border-color: var(--gold-deep);
   box-shadow: inset 0 1px 0 #fff8, 0 0 0 1px var(--gold-deep);
@@ -823,6 +856,30 @@ button.danger {
   }
 
   .panel.shed .item small {
+    font-size: 16px;
+  }
+
+  /* The (i) sits in the card's corner: beside the name it would wrap titles and cost the 1024x659 grid its fourth row. */
+  .panel.shed .item.has-info {
+    position: relative;
+  }
+
+  /* Small enough to clear the buy button's rounded corner without narrowing the card's text. */
+  .panel.shed .info-btn {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    font-size: 11px;
+  }
+
+  .panel.shed .item.beside-open {
+    align-self: start;
+  }
+
+  .panel.shed .item-info {
     font-size: 16px;
   }
 

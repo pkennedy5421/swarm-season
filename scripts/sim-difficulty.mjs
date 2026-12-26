@@ -19,9 +19,10 @@ const BANDS = {
   late: { label: "Campaign 31-50", mode: "campaign", waves: range(31, 50) },
   wall: { label: "Campaign 35-39", mode: "campaign", waves: range(35, 39), derived: "late" },
   rematch: { label: "Spring Rematch 51-100", mode: "rematch", waves: range(51, 100) },
+  summer: { label: "Summer 51-100", mode: "campaign", waves: range(51, 100) },
   night: { label: "Long Night 1-30", mode: "longNight", waves: range(2, 30, 2) },
 };
-const BAND_LIST = (args.bands ?? "early,mid,late,rematch,night").split(",");
+const BAND_LIST = (args.bands ?? "early,mid,late,rematch,summer,night").split(",");
 // --waves=34,35 keeps only those waves, for quick tuning runs.
 const ONLY = args.waves ? new Set(args.waves.split(",").map(Number)) : null;
 
@@ -38,6 +39,8 @@ const SHOPPING = [
   "brick", "fence3", "lance", "gun:12", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
   "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
   "popPots", "yardLamp", "scarecrow", "saltRing",
+  // Tier II and Mk II open in Summer.
+  ...["nail", "zapPole", "sprinkler", "burnerVent", "lobPot", "snap", "glue", "beeBox", "yardLamp", "scarecrow", "thumper"].map((line) => `evolve:${line}`), "mark:lance",
 ];
 
 const planCache = new Map();
@@ -79,14 +82,16 @@ function gearUp(state, mode, wave) {
   state.trophies = [["queen", 10], ["pinch", 20], ["granny", 30], ["rumble", 40], ["lantern", 50]]
     .filter(([, at]) => cleared >= at)
     .map(([name]) => name);
+  // Clearing Spring reaches Summer, which opens Tier II and Mk II. The Rematch band stays at Tier I, as before.
+  state.season = mode === "campaign" && cleared >= 50 ? 2 : 1;
   state.credits = earnedBefore(mode, wave);
   for (const item of SHOPPING) {
-    const [name, level] = item.split(":");
+    const level = item.startsWith("gun:") ? Number(item.slice(4)) : 0;
     if (!level) {
-      buy(state, name);
+      buy(state, item);
       continue;
     }
-    while (gunLevelOf(state) < Number(level)) {
+    while (gunLevelOf(state) < level) {
       const reached = gunLevelOf(state);
       buy(state, "gun");
       if (gunLevelOf(state) === reached) break;
@@ -208,13 +213,15 @@ if (!("report" in args)) {
   if (s.early && s.early.idle > 0.6) failures.push(`waves 1-15: idle players win ${pct(s.early.idle)}`);
   if (s.mid && s.mid.idle > 0.1) failures.push(`waves 16-30: idle players win ${pct(s.mid.idle)}`);
   if (s.early && s.early.active < 0.9) failures.push(`waves 1-15: active players only win ${pct(s.early.active)}`);
-  for (const band of ["mid", "late", "rematch"]) {
+  for (const band of ["mid", "late", "rematch", "summer"]) {
     if (s[band] && s[band].active < 0.8) failures.push(`${band}: active players only win ${pct(s[band].active)}`);
   }
   // Casual aim should be losing more as the campaign goes on.
   if (s.mid && s.mid.casual > 0.92) failures.push(`waves 16-30: too easy, casual wins ${pct(s.mid.casual)}`);
   if (s.late && s.late.casual > 0.6) failures.push(`waves 31-50: too easy, casual wins ${pct(s.late.casual)}`);
   if (s.rematch && s.rematch.idle > 0.1) failures.push(`Spring Rematch: idle players win ${pct(s.rematch.idle)}`);
+  if (s.summer && s.summer.idle > 0.1) failures.push(`Summer: idle players win ${pct(s.summer.idle)}`);
+  if (s.late && s.summer && s.summer.casual > s.late.casual + 0.05) failures.push(`Summer is easier than late Spring: casual ${pct(s.summer.casual)} vs ${pct(s.late.casual)}`);
   if (s.night && s.night.idle > 0.25) failures.push(`Long Night: idle players win ${pct(s.night.idle)}`);
   if (s.wall && average(results.wall, "casual") === 0) failures.push("waves 35-39: casual players never win");
   if (s.wall && s.wall.active < 0.8) failures.push(`waves 35-39: active players only win ${pct(s.wall.active)}`);

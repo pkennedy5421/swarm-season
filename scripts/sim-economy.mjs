@@ -1,4 +1,4 @@
-// Plays waves 1-100 in order like a player would: shop, fight, repair after a loss, retry, and earn in The Long Night
+// Plays the campaign, Spring (waves 1-50) then Summer (51-100), in order like a player would: shop, fight, repair after a loss, retry, and earn in The Long Night
 // after a few losses in a row. Reports Credits and time per wave against the pacing targets in the progression plan.
 // npx tsx scripts/sim-economy.mjs [--aims=active,casual] [--json=out.json] [--report]
 // --report prints the numbers without failing on the targets. Time is sim seconds plus SHED_SECONDS per attempt, so a
@@ -57,7 +57,7 @@ function shedCatalogue() {
 
 /** Credits for clearing a wave once with every paying bug killed. */
 function staticIncome(wave) {
-  const paying = getWavePlan({ mode: wave > 50 ? "rematch" : "campaign", wave, longNightWave: wave, rng: 1 }).filter((spawn) => !spawn.bonus);
+  const paying = getWavePlan({ mode: "campaign", wave, longNightWave: wave, rng: 1 }).filter((spawn) => !spawn.bonus);
   let drops = 0;
   for (const { kind } of paying) drops += BUGS[kind].element === "queenstone" ? BUGS[kind].queenCredits ?? 1500 : ELEMENTS[BUGS[kind].element].credits;
   return Math.round(drops + ECONOMY.clearBase + ECONOMY.clearPerWave * wave + (paying.length / ECONOMY.bountyEvery) * ECONOMY.bountyPerWave * wave);
@@ -176,10 +176,6 @@ function playthrough(aimName) {
       }
       leaveLongNight(state);
     }
-    if (wave > 50) {
-      state.mode = "rematch";
-      state.liveYard = true;
-    }
     state.wave = wave;
     state.campaignWave = wave;
     mend();
@@ -226,6 +222,13 @@ for (const run of runs) {
   }
   console.log(`  whole Shed bought before wave ${run.allBought ?? "never"} (campaign items by ${run.campaignBought ?? "never"}) · unspent at the end ${run.unspent.toLocaleString("en-US")}`);
   if (losses.length) console.log(`  a lost wave paid at most ${Math.round(run.lossShare * 100)}% of a clean clear`);
+  const spring = at(run, 50);
+  const summer = at(run, 100);
+  if (spring && summer && run.finished) {
+    run.summerMinutes = summer.minutes - spring.minutes;
+    run.summerPerWave = Math.round((summer.earned - spring.earned) / 50);
+    console.log(`  Summer: ${run.summerMinutes.toFixed(1)} min, ${run.summerPerWave.toLocaleString("en-US")} Credits a wave on average`);
+  }
 }
 
 /** A lost wave keeps its drops and bounty crates but gets no clear bonus. */
@@ -257,6 +260,10 @@ const TARGETS = {
   activeLossesMax: 20,
   /** Nor make it trivial: the bot still needs about an hour of sim time to reach the Lance. */
   minutesToWave41Min: 45,
+  /** Summer is about a week for a player at 30-45 minutes a day, 2-3 times the bot's pace. */
+  summerMinutesMin: 60,
+  /** Summer pays about 25,000 Credits a wave (the ×2.5 Credit pack season). */
+  summerPerWave: [15000, 40000],
 };
 
 if (!("report" in args)) {
@@ -270,6 +277,8 @@ if (!("report" in args)) {
   if (active) {
     if (active.losses > TARGETS.activeLossesMax) failures.push(`active: ${active.losses} losses`);
     if (active.allBought != null && active.allBought < TARGETS.allBoughtFrom) failures.push(`active: whole Shed bought before wave ${active.allBought}`);
+    if (active.summerMinutes != null && active.summerMinutes < TARGETS.summerMinutesMin) failures.push(`active: Summer took only ${active.summerMinutes.toFixed(1)} min`);
+    if (active.summerPerWave != null && (active.summerPerWave < TARGETS.summerPerWave[0] || active.summerPerWave > TARGETS.summerPerWave[1])) failures.push(`active: Summer paid ${active.summerPerWave} a wave`);
     const lance = at(active, 41);
     if (lance && lance.minutes < TARGETS.minutesToWave41Min) failures.push(`active: wave 41 after ${lance.minutes.toFixed(1)} min`);
   }

@@ -67,6 +67,8 @@ export const BUG_FAMILIES: { id: string; name: string; members: BugKind[] }[] = 
   { id: "orchard", name: "Orchard swarm", members: ["jumper", "termite", "moth", "netter", "boots", "chirp", "cicada", "roach", "egg", "airlift", "granny"] },
   { id: "quarry", name: "Quarry road", members: ["rhino", "slime", "nurse", "shard", "hive", "worm", "phase", "crystal", "pouncer", "rumble"] },
   { id: "crater", name: "Crater glow", members: ["magnet", "spore", "prism", "lantern", "glowDart", "glowHornet", "glowShield", "glowRammer"] },
+  { id: "summerShore", name: "Summer shore", members: ["sandFlea", "strider", "dung", "duneCrab", "sandQueen", "mosquito", "earwig", "horsefly", "floatBeetle", "matriarch"] },
+  { id: "summerFields", name: "Summer fields", members: ["cornBorer", "cricket", "katydid", "husk", "thunderCicada", "firefly", "sunBeetle", "carousel", "ringmaster", "locust", "stormMantis", "locustKing"] },
 ];
 
 export const GUIDE_TIPS: Record<BugKind, string> = {
@@ -119,6 +121,28 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   glowHornet: "Tougher dive. Firework Rack and Zap Pole.",
   glowShield: "Shell plus crystal. Pierce and strip the crystal.",
   glowRammer: "Harder charge. Slow during the wind-up.",
+  sandFlea: "Hops the fence and burrows. Plank netting and a stone footing stop both.",
+  strider: "Skates in very fast, then dashes. Glue and the Sprinkler slow it.",
+  dung: "Shelled and charging. Nail Driver, Snap Trap, or slow the wind-up.",
+  cornBorer: "Chews wood fast and tunnels. Stone fences and the Thumper.",
+  cricket: "Its fiddle speeds up everything nearby. Shoot it first.",
+  katydid: "Leaps the fence. Pop Pots where it lands.",
+  mosquito: "Sips your posts and heals the swarm. Zap Pole and Bee Box.",
+  earwig: "Pounces on posts. Keep a Scarecrow up front.",
+  horsefly: "A fast, tough flier. Firework Rack and Zap Pole.",
+  firefly: "Bursts when it dies, even over the yard. Pop it far out.",
+  sunBeetle: "A crystal shell that glows. Strip the crystal, then pierce.",
+  locust: "Splits in two when it falls, twice. Splash and chains.",
+  duneCrab: "Elite: shelled and charging. Pierce it and brace the fence.",
+  husk: "Elite: splits into a smaller Husk. Save a burst for the second half.",
+  floatBeetle: "Elite: a flying hive that drops hornets. Aim up.",
+  carousel: "Elite: crystal armor that bends light. Strip it with fire.",
+  stormMantis: "Elite: dashes behind its crystal. Slow it, then burn it.",
+  sandQueen: "Boss: calls Sand Fleas, faster at two-thirds and one-third health.",
+  thunderCicada: "Boss: calls Katydids in waves. Pop Pots and the Thumper help.",
+  matriarch: "Boss: flies in high and heals with her Mosquitoes. Zap everything.",
+  ringmaster: "Boss: lays eggs and calls Crickets. Kill the Crickets fast.",
+  locustKing: "Boss: the Summer finale. Locusts split; keep splash on them.",
 };
 
 export function emptyGuide(): Record<BugKind, GuideEntry> {

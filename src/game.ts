@@ -27,6 +27,7 @@ import {
 import { emptyLedger, migrateLedger, type StoreLedger } from "./monetization/ledger";
 import { emptyWear, fenceStages, segmentAt, segmentCenter, FENCE_SEGMENTS, type FenceRowId } from "./fenceWear";
 import {
+  CAMPAIGN_LAST,
   CAMPAIGN_MAX,
   LONG_NIGHT_UNLOCK_WAVE,
   REMATCH_MAX,
@@ -118,6 +119,9 @@ export interface Bug {
   rumblePhase: number;
   lanternStage: number;
   wingHp: number;
+  /** Summer bosses: 0 at full health, 1 below two-thirds, 2 below one-third. */
+  bossPhase?: number;
+  escortCd?: number;
   bonus?: boolean;
   ironback?: boolean;
 }
@@ -344,6 +348,8 @@ export interface GameState {
   yardLayout: YardLayout;
   /** Campaign / Spring Rematch wave to restore when leaving The Long Night. */
   campaignWave: number;
+  /** The mode The Long Night hands back to: the campaign and Spring Rematch both number waves past 50. */
+  longNightReturn: PlayMode;
   campaignPhase: Phase;
   longNightWave: number;
   longNightBest: number;
@@ -501,6 +507,7 @@ export function newGame(): GameState {
     yardLayout: {},
     campaignWave: 1,
     campaignPhase: "shed",
+    longNightReturn: "campaign",
     longNightWave: 1,
     longNightBest: 0,
     hudOpen: false,
@@ -596,6 +603,10 @@ export function migrateSave(raw: GameState): GameState {
     merged.season = (merged.stars[CAMPAIGN_MAX - 1] ?? 0) > 0 ? 2 : 1;
   }
   if (!Array.isArray(merged.rematchStars)) merged.rematchStars = [];
+  // Before v19 a campaign never passed wave 50, so a stored wave past it meant Spring Rematch.
+  if (raw.longNightReturn !== "campaign" && raw.longNightReturn !== "rematch") {
+    merged.longNightReturn = (raw.version ?? 0) < 19 && (merged.campaignWave ?? 0) > CAMPAIGN_MAX ? "rematch" : "campaign";
+  }
   merged.season = seasonReached(merged);
   if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "rematch" : "campaign";
   if (merged.liveYard == null) merged.liveYard = false;
@@ -743,15 +754,30 @@ function setWaveStar(state: GameState, stars: number): void {
   }
 }
 
+/** Back to the campaign at its first uncleared wave (Summer, once Spring is done). */
+export function resumeCampaign(state: GameState): void {
+  state.mode = "campaign";
+  state.wave = 1 + firstUncleared(state.stars, CAMPAIGN_LAST);
+  state.campaignWave = state.wave;
+  syncLiveSlotsFromOwned(state);
+  startWave(state);
+}
+
 export function rematchUnlocked(state: GameState): boolean {
   return (state.stars[CAMPAIGN_MAX - 1] ?? 0) > 0 || state.mode === "rematch" || seasonReached(state) > 1;
 }
 
+/** First wave in `stars` (from `first`) not yet cleared, else the last one. */
+function firstUncleared(stars: number[], count: number): number {
+  for (let i = 0; i < count; i++) if (!(stars[i] > 0)) return i;
+  return count - 1;
+}
+
+/** Spring Rematch picks up at its first uncleared wave, wherever the campaign is. */
 export function enterRematch(state: GameState): void {
   state.mode = "rematch";
   state.liveYard = true;
-  state.wave = Math.max(CAMPAIGN_MAX + 1, state.wave);
-  if (state.wave > REMATCH_MAX) state.wave = CAMPAIGN_MAX + 1;
+  state.wave = CAMPAIGN_MAX + 1 + firstUncleared(state.rematchStars, REMATCH_MAX - CAMPAIGN_MAX);
   state.campaignWave = state.wave;
   syncLiveSlotsFromOwned(state);
   startWave(state);
@@ -760,6 +786,7 @@ export function enterRematch(state: GameState): void {
 export function enterLongNight(state: GameState): void {
   if (state.mode !== "longNight") {
     state.campaignWave = state.wave;
+    state.longNightReturn = state.mode;
     state.campaignPhase = state.phase === "play" ? "shed" : state.phase;
   }
   state.mode = "longNight";
@@ -770,7 +797,7 @@ export function enterLongNight(state: GameState): void {
 }
 
 export function leaveLongNight(state: GameState): void {
-  state.mode = state.campaignWave > CAMPAIGN_MAX ? "rematch" : "campaign";
+  state.mode = state.longNightReturn === "rematch" ? "rematch" : "campaign";
   state.wave = Math.max(1, state.campaignWave || 1);
   if (state.mode === "rematch") state.liveYard = true;
   state.phase = "shed";
@@ -908,13 +935,13 @@ function addBug(state: GameState, kind: BugKind, x: number, y: number): Bug {
     shieldTimer: kind === "pinch" ? 2.4 : 0,
     leapPhase: 0,
     buryTimer: kind === "cicada" ? 3 : 0,
-    eggCd: kind === "hive" ? 1.2 : 2.5,
+    eggCd: def.hive ? 1.2 : 2.5,
     passenger: kind === "airlift",
     splitOnce: false,
     burnSlow: false,
     fadeTimer: 0,
     faded: false,
-    crystalHp: kind === "prism" ? 80 : kind === "glowShield" ? 24 : kind === "crystal" ? 40 : 0,
+    crystalHp: def.prism ? 80 : kind === "glowShield" ? 24 : def.crystal ? 40 : 0,
     splitGen: 0,
     dashTimer: 0,
     healCd: 1.5,
@@ -922,12 +949,14 @@ function addBug(state: GameState, kind: BugKind, x: number, y: number): Bug {
     rumblePhase: 0,
     lanternStage: kind === "lantern" ? 1 : 0,
     wingHp: kind === "lantern" ? 120 : 0,
+    bossPhase: def.escort ? 0 : undefined,
+    escortCd: def.escort ? 4 : undefined,
   });
   return state.bugs[state.bugs.length - 1];
 }
 
 function moveBugs(state: GameState, dt: number): void {
-  const chirpBoost = state.bugs.some((bug) => bug.alive && bug.kind === "chirp") ? 1.35 : 1;
+  const chirpBoost = state.bugs.some((bug) => bug.alive && BUGS[bug.kind].aura && !BUGS[bug.kind].boss) ? 1.35 : 1;
   const salt = spotOf(state, "saltRing");
   const snap = spotOf(state, "snap");
   const scarecrow = spotOf(state, "scarecrow");
@@ -1006,7 +1035,7 @@ function moveBugs(state: GameState, dt: number): void {
       (bug.burnSlow ? 0.7 : 1) *
       saltSlow *
       (onSlime && !def.slime ? 1.45 : 1);
-    let speed = def.speed * slowed * (def.aura ? 1 : chirpBoost) * (def.boss ? 1 : paceScale(state));
+    let speed = def.speed * slowed * (def.aura ? 1 : chirpBoost) * (def.boss ? 1 + 0.25 * (bug.bossPhase ?? 0) : paceScale(state));
 
     if (bug.kind === "pill" && bug.curled) speed = onGlue(state, bug) ? 8 : 92;
     if (def.hops) {
@@ -2084,7 +2113,7 @@ function killBug(state: GameState, bug: Bug): void {
   }
   if (def.segment && !bug.splitOnce && bug.maxHp > 80) {
     bug.splitOnce = true;
-    addBug(state, "boots", bug.x - 20, bug.y);
+    addBug(state, bug.kind, bug.x - 20, bug.y);
     const child = state.bugs[state.bugs.length - 1];
     child.hp = Math.round(bug.maxHp * 0.4);
     child.maxHp = child.hp;
@@ -2092,7 +2121,7 @@ function killBug(state: GameState, bug: Bug): void {
   }
   if (def.split && bug.splitGen < 2) {
     for (const side of [-1, 1]) {
-      addBug(state, "worm", bug.x + side * 16, bug.y + 6);
+      addBug(state, bug.kind, bug.x + side * 16, bug.y + 6);
       const child = state.bugs[state.bugs.length - 1];
       child.splitGen = bug.splitGen + 1;
       child.hp = Math.round(bug.maxHp * 0.45);
@@ -2131,7 +2160,35 @@ function bumpClouds(state: GameState, dt: number): void {
   state.clouds = state.clouds.filter((cloud) => cloud.life > 0);
 }
 
+/** Escorts drop no loot, so a long boss fight can't be farmed, and don't split, so Locusts can't snowball. */
+function callEscort(state: GameState, kind: BugKind, x: number, y: number): void {
+  const bug = addBug(state, kind, x, y);
+  bug.bonus = true;
+  bug.splitGen = 2;
+}
+
+/** Summer bosses call their escort every few seconds; at two-thirds and one-third health they speed up and call a burst. */
+function escortBosses(state: GameState, dt: number): void {
+  for (const boss of state.bugs) {
+    const escort = BUGS[boss.kind].escort;
+    if (!boss.alive || !escort) continue;
+    const phase = boss.hp < boss.maxHp / 3 ? 2 : boss.hp < (boss.maxHp * 2) / 3 ? 1 : 0;
+    if (phase > (boss.bossPhase ?? 0)) {
+      boss.bossPhase = phase;
+      for (let i = 0; i < 2 + phase * 2; i++) callEscort(state, escort, boss.x + (i - phase - 0.5) * 22, boss.y + 24);
+      state.message = `${BUGS[boss.kind].name} rages`;
+    }
+    boss.escortCd = (boss.escortCd ?? 4) - dt;
+    if (boss.escortCd <= 0) {
+      boss.escortCd = 5 - phase;
+      callEscort(state, escort, boss.x - 24, boss.y + 20);
+      callEscort(state, escort, boss.x + 24, boss.y + 20);
+    }
+  }
+}
+
 function bossLogic(state: GameState, dt: number): void {
+  escortBosses(state, dt);
   const queen = state.bugs.find((bug) => bug.alive && bug.kind === "queen");
   if (queen) {
     state.bossCd -= dt;
@@ -2277,7 +2334,8 @@ function settle(state: GameState, lost: boolean): void {
       : `Night ${state.longNightWave} held. +${gained} Credits. Best ${Math.max(state.longNightBest, state.longNightWave)}.${news}`;
     return;
   }
-  if (!lost && state.mode === "campaign" && state.wave >= MAX_WAVE) {
+  // Each season's last wave ends on its own screen; the campaign goes on into the next season from there.
+  if (!lost && state.mode === "campaign" && (state.wave === MAX_WAVE || state.wave >= CAMPAIGN_LAST)) {
     state.phase = "won";
     state.message = `Wave ${state.wave} done. +${gained} Credits.${news}`;
     return;

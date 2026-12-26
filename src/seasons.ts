@@ -18,7 +18,7 @@ export interface Season {
 
 export const SEASONS: Season[] = [
   { id: 1, name: "Spring", first: 1, last: 50, yards: ["The Lawn", "The Creek", "The Orchard", "Quarry Road", "The Crater"], playable: true },
-  { id: 2, name: "Summer", first: 51, last: 100, yards: ["Beach Dunes", "Cornfield", "Pool Deck", "Fairground", "Storm Front"], playable: false },
+  { id: 2, name: "Summer", first: 51, last: 100, yards: ["Beach Dunes", "Cornfield", "Pool Deck", "Fairground", "Storm Front"], playable: true },
   { id: 3, name: "Autumn", first: 101, last: 150, yards: ["Pumpkin Patch", "Leaf Pile", "Cider Mill", "Haunted Barn", "First Frost"], playable: false },
   { id: 4, name: "Winter", first: 151, last: 200, yards: ["Snow Drift", "Frozen Pond", "Greenhouse", "Attic", "Hive Core"], playable: false },
 ];

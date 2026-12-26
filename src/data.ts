@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 
@@ -56,7 +56,30 @@ export type BugKind =
   | "glowDart"
   | "glowHornet"
   | "glowShield"
-  | "glowRammer";
+  | "glowRammer"
+  // Summer
+  | "sandFlea"
+  | "strider"
+  | "dung"
+  | "cornBorer"
+  | "cricket"
+  | "katydid"
+  | "mosquito"
+  | "earwig"
+  | "horsefly"
+  | "firefly"
+  | "sunBeetle"
+  | "locust"
+  | "duneCrab"
+  | "husk"
+  | "floatBeetle"
+  | "carousel"
+  | "stormMantis"
+  | "sandQueen"
+  | "thunderCicada"
+  | "matriarch"
+  | "ringmaster"
+  | "locustKing";
 
 export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance";
 export type FenceMaterial = "picket" | "plank" | "stone" | "steel" | "glowglass";
@@ -114,6 +137,8 @@ export interface BugDef {
   glow?: boolean;
   trail?: boolean;
   boss?: boolean;
+  /** Summer bosses: the bug they call in every few seconds and in a burst at 66% and 33% health. */
+  escort?: BugKind;
   color: string;
   accent: string;
 }
@@ -168,6 +193,29 @@ export const BUGS: Record<BugKind, BugDef> = {
   glowHornet: { name: "Glow Dive Hornet", element: "chitinium", hp: 46, speed: 42, radius: 13, houseDps: 10, fenceDps: 0, flying: true, glow: true, color: "#e0c040", accent: "#6fe0d6" },
   glowShield: { name: "Glow Shield Beetle", element: "carapacine", hp: 78, speed: 24, radius: 16, houseDps: 10, fenceDps: 9, shell: true, glow: true, crystal: true, color: "#457a4a", accent: "#6fe0d6" },
   glowRammer: { name: "Glow Stag Rammer", element: "carapacine", hp: 120, speed: 22, radius: 18, houseDps: 12, fenceDps: 16, charge: true, glow: true, color: "#5a4a30", accent: "#6fe0d6" },
+  // Summer: each reuses Spring mechanics in a new mix.
+  sandFlea: { name: "Sand Flea", element: "waxolith", hp: 26, speed: 42, radius: 10, houseDps: 6, fenceDps: 4, hops: true, dig: true, color: "#d9b872", accent: "#7a6030" },
+  strider: { name: "Water Strider", element: "swarmium", hp: 34, speed: 68, radius: 12, houseDps: 6, fenceDps: 5, dash: true, color: "#4a6a8a", accent: "#1a2a3a" },
+  dung: { name: "Dung Roller", element: "carapacine", hp: 140, speed: 20, radius: 19, houseDps: 12, fenceDps: 16, charge: true, shell: true, color: "#6a4a2a", accent: "#2a1a0a" },
+  cornBorer: { name: "Corn Borer", element: "chitinium", hp: 70, speed: 26, radius: 15, houseDps: 8, fenceDps: 20, dig: true, wood: true, color: "#c8b060", accent: "#5a4a20" },
+  cricket: { name: "Cricket Fiddler", element: "chitinium", hp: 80, speed: 18, radius: 15, houseDps: 5, fenceDps: 3, aura: true, color: "#5a7a2a", accent: "#2a3a10" },
+  katydid: { name: "Katydid", element: "chitinium", hp: 85, speed: 22, radius: 17, houseDps: 9, fenceDps: 5, leap: true, color: "#4a9a4a", accent: "#1a4a1a" },
+  mosquito: { name: "Mosquito Drifter", element: "swarmium", hp: 40, speed: 38, radius: 12, houseDps: 5, fenceDps: 0, flying: true, sip: true, heal: true, color: "#8a6a5a", accent: "#3a2018" },
+  earwig: { name: "Earwig", element: "carapacine", hp: 100, speed: 24, radius: 16, houseDps: 10, fenceDps: 12, pounce: true, color: "#7a3a2a", accent: "#2a1008" },
+  horsefly: { name: "Horsefly", element: "chitinium", hp: 60, speed: 46, radius: 13, houseDps: 10, fenceDps: 0, flying: true, color: "#3a3a4a", accent: "#8a9aa8" },
+  firefly: { name: "Firefly Bomber", element: "chitinium", hp: 45, speed: 32, radius: 13, houseDps: 8, fenceDps: 0, flying: true, pop: true, glow: true, color: "#d8d040", accent: "#6a6010" },
+  sunBeetle: { name: "Sun Beetle", element: "carapacine", hp: 130, speed: 18, radius: 19, houseDps: 11, fenceDps: 10, crystal: true, glow: true, color: "#e0a030", accent: "#6a4010" },
+  locust: { name: "Locust", element: "chitinium", hp: 70, speed: 34, radius: 14, houseDps: 7, fenceDps: 0, flying: true, split: true, color: "#8a9a3a", accent: "#3a4010" },
+  duneCrab: { name: "Dune Crab", element: "queenstone", queenCredits: 2500, hp: 620, speed: 18, radius: 30, houseDps: 16, fenceDps: 18, shell: true, charge: true, color: "#c89a60", accent: "#5a3a18" },
+  husk: { name: "Husk Colossus", element: "queenstone", queenCredits: 2500, hp: 720, speed: 16, radius: 32, houseDps: 16, fenceDps: 14, segment: true, color: "#b8a050", accent: "#4a3a10" },
+  floatBeetle: { name: "Float Beetle", element: "queenstone", queenCredits: 2500, hp: 680, speed: 12, radius: 30, houseDps: 8, fenceDps: 0, flying: true, hive: true, color: "#e87a9a", accent: "#6a2a3a" },
+  carousel: { name: "Carousel Beetle", element: "queenstone", queenCredits: 2500, hp: 780, speed: 14, radius: 32, houseDps: 14, fenceDps: 12, crystal: true, prism: true, color: "#e0b0e8", accent: "#6a3a78" },
+  stormMantis: { name: "Storm Mantis", element: "queenstone", queenCredits: 2500, hp: 820, speed: 22, radius: 30, houseDps: 16, fenceDps: 12, dash: true, crystal: true, color: "#6a7aa8", accent: "#d0e0ff" },
+  sandQueen: { name: "Sand Queen", element: "queenstone", queenCredits: 8000, hp: 1500, speed: 9, radius: 38, houseDps: 18, fenceDps: 14, boss: true, escort: "sandFlea", color: "#c8a060", accent: "#5a4020" },
+  thunderCicada: { name: "Thunder Cicada", element: "queenstone", queenCredits: 8000, hp: 1700, speed: 10, radius: 38, houseDps: 20, fenceDps: 14, boss: true, escort: "katydid", color: "#4a6a3a", accent: "#e0d040" },
+  matriarch: { name: "Mosquito Matriarch", element: "queenstone", queenCredits: 8000, hp: 1500, speed: 9, radius: 40, houseDps: 16, fenceDps: 0, flying: true, heal: true, boss: true, escort: "mosquito", color: "#8a5a6a", accent: "#2a1018" },
+  ringmaster: { name: "Ringmaster Roach", element: "queenstone", queenCredits: 8000, hp: 1900, speed: 10, radius: 40, houseDps: 20, fenceDps: 16, eggs: true, boss: true, escort: "firefly", color: "#a03a3a", accent: "#e8c040" },
+  locustKing: { name: "Locust King", element: "queenstone", queenCredits: 8000, hp: 2300, speed: 9, radius: 42, houseDps: 22, fenceDps: 0, flying: true, boss: true, escort: "locust", color: "#6a7a20", accent: "#e8d060" },
 };
 
 /** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. `swarm` bugs are the closing rush. */
@@ -716,8 +764,36 @@ function wave(rows: [number, BugKind, number][]): Spawn[] {
   return rows.map(([at, kind, x]) => ({ at, kind, x }));
 }
 
-function merge(...parts: Spawn[][]): Spawn[] {
+export function merge(...parts: Spawn[][]): Spawn[] {
   return parts.flat().sort((a, b) => a.at - b.at || a.x - b.x);
+}
+
+/* ---------- swarm patterns (Summer) ---------- */
+
+/** Two columns up the far edges at once, so a yard built down the middle leaks at both sides. */
+export function pincer(at: number, kind: BugKind, count = 6): Spawn[] {
+  return Array.from({ length: count }, (_, i) => ({ at: Number((at + Math.floor(i / 2) * 0.35).toFixed(2)), kind, x: i % 2 === 0 ? 48 : 342 }));
+}
+
+/** An armored lead with soft bugs in single file behind it: piercing shots clear the line. */
+export function shieldColumn(at: number, x: number, lead: BugKind, follower: BugKind, count = 8): Spawn[] {
+  return [{ at, kind: lead, x }, ...Array.from({ length: count }, (_, i) => ({ at: Number((at + 0.6 + i * 0.32).toFixed(2)), kind: follower, x }))];
+}
+
+/** Pulses of bugs across the whole lane a few seconds apart, so splash and burst weapons get their turn. */
+export function tide(at: number, kinds: BugKind[], pulses = 3, size = 8, gap = 6): Spawn[] {
+  const spawns: Spawn[] = [];
+  for (let p = 0; p < pulses; p++) {
+    for (let i = 0; i < size; i++) {
+      spawns.push({ at: Number((at + p * gap + i * 0.08).toFixed(2)), kind: kinds[(i + p) % kinds.length], x: 60 + Math.round((i / Math.max(1, size - 1)) * 270) });
+    }
+  }
+  return spawns;
+}
+
+/** A tight run of fast bugs down one lane, testing one fence stretch. */
+export function stampede(at: number, x: number, kind: BugKind, count = 14): Spawn[] {
+  return Array.from({ length: count }, (_, i) => ({ at: Number((at + i * 0.14).toFixed(2)), kind, x: x + ((i % 3) - 1) * 10 }));
 }
 
 function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spawn[] {
@@ -729,7 +805,7 @@ function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spa
 }
 
 /** Squeezes the plan and adds a loot-free swarm plus Ironbacks. Spring Rematch passes its own depth. */
-export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumber - LATE_AFTER): Spawn[] {
+export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumber - LATE_AFTER, easeOverride?: number): Spawn[] {
   if (depth <= 0) return plan;
 
   const squeeze = Math.max(LATE.squeezeFloor, LATE.squeeze - depth * LATE.squeezePerWave);
@@ -739,7 +815,7 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
 
   // Breathers and boss waves get a thinner swarm; Ironbacks keep coming.
   const light = lightWave(waveNumber);
-  const ease = (waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] : REMATCH_EASE[((waveNumber - 1) % MAX_WAVE) + 1]) ?? 1;
+  const ease = easeOverride ?? (waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] : REMATCH_EASE[((waveNumber - 1) % MAX_WAVE) + 1]) ?? 1;
   const swarmSize = Math.round((LATE.swarm + depth * LATE.swarmPerWave) * (light ? 0.6 : 1) * ease);
   const pool = plan.filter((spawn) => !BUGS[spawn.kind].boss && !BUGS[spawn.kind].queenCredits);
   const packs = Math.ceil(swarmSize / 5);

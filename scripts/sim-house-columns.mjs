@@ -68,7 +68,7 @@ for (const side of ["HL", "HR"]) {
     const raw = clone(old);
     raw.phase = phase;
     const loaded = migrateSave(raw);
-    assert.equal(loaded.version, 22);
+    assert.equal(loaded.version, SAVE_VERSION);
     assert.deepEqual(loaded.yardLayout, old.yardLayout, `v22 ${phase}: every copy keeps its cell`);
   }
   const loaded = migrateSave(clone(old));

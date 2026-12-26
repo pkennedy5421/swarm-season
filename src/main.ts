@@ -1695,14 +1695,14 @@ function seasonsHtml(): string {
           ? `<button data-act="rematch">Spring Rematch</button>`
           : `<button disabled>Playing</button>`;
     }
-    const tier = season.id > 1 ? ` · Opens Tier ${["", "I", "II", "III", "IV"][season.id]}${season.id === 2 ? " and Mk II guns" : ""}` : "";
+    const tier = season.id > 1 ? ` · Opens Tier ${["", "I", "II", "III", "IV"][season.id]} and Mk ${["", "I", "II", "III", "IV"][season.id]} guns` : "";
     return `<div class="item season-card ${open ? "" : "locked"}"><div><strong>${season.name} · waves ${season.first}–${season.last}</strong>
       <small>${season.yards.join(" · ")}</small><small>${seasonStatus(state, season)}${tier}</small></div>${button}</div>`;
   }).join("");
   const night = `<div class="item season-card ${longNightUnlocked(state) ? "" : "locked"}"><div><strong>The Long Night</strong>
       <small>Endless nights from every yard you've met</small><small>${longNightUnlocked(state) ? `Best night ${state.longNightBest}` : `Clear wave ${LONG_NIGHT_UNLOCK_WAVE} to open it`}</small></div>
       ${longNightUnlocked(state) ? `<button data-act="long-night">Play</button>` : `<button disabled>Locked</button>`}</div>`;
-  return `<div class="panel">
+  return `<div class="panel seasons">
     <h1>Seasons</h1>
     <p class="muted">Season reached: ${seasonName(reached)} · ${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}</p>
     <div class="shop">${cards}${night}</div>

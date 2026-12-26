@@ -92,6 +92,7 @@ import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
+import { decorateShed } from "./shedInfoView";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -1325,6 +1326,7 @@ function renderUi(): void {
       button.disabled = false;
     }, 700);
   });
+  if (!notice && state.phase === "shed") decorateShed(overlay, state);
 }
 
 function noticeHtml(kind: Notice): string {

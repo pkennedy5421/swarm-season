@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 /** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
 export const MAX_WAVE = 50;
 
@@ -173,7 +173,7 @@ export const BUGS: Record<BugKind, BugDef> = {
 /** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. `swarm` bugs are the closing rush. */
 export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean; swarm?: boolean };
 
-/** Wave clear pay is `clearBase + clearPerWave * wave`; a bounty crate pays `bountyPerWave * wave` every `bountyEvery` paying kills. Both are paid only when the wave is held: a lost wave keeps its drops. */
+/** Wave clear pay is `clearBase + clearPerWave * wave`, paid only when the wave is held; a lost wave keeps its drops. A bounty crate pays `bountyPerWave * wave` every `bountyEvery` paying kills. */
 export const ECONOMY = {
   clearBase: 220,
   clearPerWave: 45,

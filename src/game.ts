@@ -191,8 +191,6 @@ export interface GameState {
   pending: Record<ElementId, number>;
   kills: number;
   bounty: number;
-  /** Bounty crates opened this wave; paid with the clear bonus, so a lost wave keeps only its drops. */
-  bountyPay: number;
   gunId: GunId;
   ownedGuns: GunId[];
   /** Level of each owned gun. */
@@ -356,7 +354,6 @@ export function newGame(): GameState {
     pending: emptyPending(),
     kills: 0,
     bounty: 0,
-    bountyPay: 0,
     gunId: "pellet",
     ownedGuns: ["pellet"],
     gunLevels: { pellet: 1 },
@@ -494,7 +491,7 @@ export function migrateSave(raw: GameState): GameState {
   const merged = { ...base, ...raw, version: SAVE_VERSION };
   if (!merged.ownedGuns?.length) merged.ownedGuns = ["pellet"];
   if (!merged.gunId || !(merged.gunId in GUNS)) merged.gunId = "pellet";
-  // Before v15 one level was shared by every gun; each owned gun keeps it.
+  // Before v16 one level was shared by every gun; each owned gun keeps it.
   const shared = (raw as Partial<GameState> & { gunLevel?: number }).gunLevel;
   if (!raw.gunLevels || typeof raw.gunLevels !== "object") {
     merged.gunLevels = Object.fromEntries(merged.ownedGuns.map((gun) => [gun, Math.max(1, Math.min(MAX_GUN_LEVEL, shared ?? 1))]));
@@ -518,7 +515,6 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.patchKits == null) merged.patchKits = 0;
   if (merged.picnicDecoys == null) merged.picnicDecoys = 0;
   if (merged.lanceHold == null) merged.lanceHold = 0;
-  if (merged.bountyPay == null) merged.bountyPay = 0;
   if (merged.lanceTargetId == null) merged.lanceTargetId = 0;
   if (merged.decoyLife == null) merged.decoyLife = 0;
   if (!merged.guide) merged.guide = emptyGuide();
@@ -745,7 +741,6 @@ export function startWave(state: GameState): void {
   state.nailWebbed = 0;
   state.dustTimer = 0;
   state.pending = emptyPending();
-  state.bountyPay = 0;
   state.message = "";
   if (defenseActive(state, "scarecrow")) state.scarecrowHp = 90;
 }
@@ -759,7 +754,7 @@ export function swarmCue(state: GameState): number {
   return Math.min(1, shown / 0.3, (end - shown) / 0.5);
 }
 
-/** Credits for the wave's drops, plus the clear bonus and bounty crates when the wave was held. */
+/** Credits for the wave's drops, plus the clear bonus when the wave was held. */
 export function convertPending(state: GameState, cleared = true): number {
   let gained = 0;
   (Object.keys(state.pending) as ElementId[]).forEach((id) => {
@@ -770,8 +765,7 @@ export function convertPending(state: GameState, cleared = true): number {
     state.pending[id] = 0;
   });
   const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
-  if (cleared) gained += ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum + state.bountyPay;
-  state.bountyPay = 0;
+  if (cleared) gained += ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum;
   state.credits += gained;
   return gained;
 }
@@ -2042,9 +2036,8 @@ function killBug(state: GameState, bug: Bug): void {
   }
   if (state.bounty >= ECONOMY.bountyEvery) {
     state.bounty -= ECONOMY.bountyEvery;
-    const crate = ECONOMY.bountyPerWave * (state.mode === "longNight" ? state.longNightWave : state.wave);
-    state.bountyPay += crate;
-    state.message = `Bounty crate: +${crate} if the house holds`;
+    state.credits += ECONOMY.bountyPerWave * (state.mode === "longNight" ? state.longNightWave : state.wave);
+    state.message = "Bounty crate";
   }
   if (bug.kind === "queen" && !state.trophies.includes("queen")) state.trophies.push("queen");
   if (bug.kind === "pinch" && !state.trophies.includes("pinch")) state.trophies.push("pinch");
@@ -2224,7 +2217,7 @@ function settle(state: GameState, lost: boolean): void {
     ? " Ironbacks walk past your defenses: only your gun and Bug Bombs hurt them."
     : "";
   state.message = lost
-    ? `The house fell. Kept ${gained} Credits from drops; the clear bonus and bounty crates pay only when the house holds.${ironTip}${news}`
+    ? `The house fell. Kept ${gained} Credits from drops; the clear bonus pays only when the house holds.${ironTip}${news}`
     : `Wave ${state.wave} done. +${gained} Credits.${news}`;
 }
 

@@ -211,8 +211,21 @@ for (const { label, raw, reason } of cases) {
   check(key && store.getItem(key) === raw, "clear: backup kept", key);
 }
 
+// v15 saves had one gun level for every gun; each owned gun keeps it, and nothing else levels.
+{
+  const old = { ...newGame(), version: 15, ownedGuns: ["pellet", "nailGun", "zap"], gunId: "zap", gunLevel: 7 };
+  delete old.gunLevels;
+  const migrated = migrateSave(old);
+  check(
+    migrated.version === SAVE_VERSION && ["pellet", "nailGun", "zap"].every((gun) => migrated.gunLevels[gun] === 7) && !("gunLevel" in migrated),
+    "v15 gun level: every owned gun keeps it",
+    migrated.gunLevels,
+  );
+  check(migrated.gunLevels.lance === undefined, "v15 gun level: unowned guns start at 1", migrated.gunLevels);
+}
+
 if (failures) {
   console.error(`save sim: ${failures} failure(s)`);
   process.exit(1);
 }
-console.log("save sim OK: empty, valid, corrupt, newer, v12 mid-wave restart, v12 copies, v14 wave info, migrate, storage-denied, quota, replace, clear");
+console.log("save sim OK: empty, valid, corrupt, newer, v12 mid-wave restart, v12 copies, v14 wave info, v15 gun levels, migrate, storage-denied, quota, replace, clear");

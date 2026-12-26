@@ -1,5 +1,5 @@
-import { BUGS, DEFENSE_POWER, GUNS, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
-import { EMERGENCY_PATCH, SPRINKLER_RANGE, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, ZAP_POLE_RANGE, copiesOwned, copyPrice, type GameState } from "./game";
+import { BUGS, DEFENSE_POWER, GUNS, MAX_GUN_LEVEL, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
+import { EMERGENCY_PATCH, SPRINKLER_RANGE, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, ZAP_POLE_RANGE, copiesOwned, copyPrice, gunLevelOf, newGunLevel, type GameState } from "./game";
 import { GUIDE_TIPS } from "./guide";
 import { MAX_COPIES, type MultiPiece } from "./layout";
 
@@ -170,7 +170,9 @@ const GUN_TEXT: Record<GunId, { what: string; good?: string; weak?: string; tip?
 function gunInfo(state: GameState, gun: GunId): ShedInfo {
   const g = GUNS[gun];
   const text = GUN_TEXT[gun];
-  const { damage, interval } = gunStats(gun, state.gunLevel);
+  const owned = state.ownedGuns.includes(gun);
+  const level = owned ? gunLevelOf(state, gun) : newGunLevel(state);
+  const { damage, interval } = gunStats(gun, level);
   const rate = 1 / interval;
   const stats: string[] = [];
   if (gun === "lance") {
@@ -190,7 +192,11 @@ function gunInfo(state: GameState, gun: GunId): ShedInfo {
   if (g.seek) stats.push("Rockets steer toward the nearest bug");
   if (g.burn) stats.push(`Burn: +${pct(N.burnExtra)} damage, bug slows to ${pct(N.burnSlow)} speed`);
   if (g.slow) stats.push("Each hit takes 0.4 s off a charger's wind-up");
-  stats.push(`Gun level ${state.gunLevel}: +8% damage per level, also powers the roof guns`);
+  stats.push(
+    owned
+      ? `Level ${level}: +8% damage per level. Each gun levels on its own; the held gun powers the roof guns`
+      : `Arrives at level ${level}, half your best gun's level. Each gun levels on its own`,
+  );
   stats.push("Hurts Ironbacks. Your gun is the only thing that can.");
   const lock =
     gun === "pellet"
@@ -239,14 +245,15 @@ function houseInfo(tier: number, what: string, lock: string): ShedInfo {
 export function shedInfo(state: GameState, id: string): ShedInfo | null {
   if (id.startsWith("equip:")) return shedInfo(state, id.slice(6));
   if (id in GUNS) return gunInfo(state, id as GunId);
-  const held = gunStats(state.gunId, state.gunLevel);
+  const held = gunStats(state.gunId, gunLevelOf(state));
   switch (id) {
     case "gun": {
-      const next = gunStats(state.gunId, Math.min(12, state.gunLevel + 1));
+      const level = gunLevelOf(state);
+      const next = gunStats(state.gunId, Math.min(MAX_GUN_LEVEL, level + 1));
       return {
-        what: "Upgrades every gun you own, not just the one you're holding. Roof guns use your gun's damage too.",
+        what: "Upgrades only the gun you're holding. Equip another gun to level it. Roof guns use the held gun's damage too.",
         stats: [
-          `+8% damage and 0.01 s faster per level, up to level 12 (now ${state.gunLevel})`,
+          `+8% damage and 0.01 s faster per level, up to level ${MAX_GUN_LEVEL} (now ${level})`,
           `${GUNS[state.gunId].name}: ${num(held.damage)} → ${num(next.damage)} damage per shot`,
         ],
       };

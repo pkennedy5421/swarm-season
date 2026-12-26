@@ -95,7 +95,7 @@ source("roof every homestead", /state\.roofCd = state\.houseTier >= 6 \? ([\d.]+
 source("roof share", /state\.houseTier >= 6 \? [\d.]+ : ([\d.]+)\),\n\s+from: "roof"/, N.roofShare);
 source("roof share homestead", /state\.houseTier >= 6 \? ([\d.]+) : [\d.]+\),\n\s+from: "roof"/, N.roofShareHomestead);
 source("roof 2 every", /state\.roof2Cd = ((?:0\.|[1-9])[\d.]*);/, N.roof2Every);
-source("roof 2 share", /gunStats\(state\.gunId, state\.gunLevel\)\.damage \* ([\d.]+),\n\s+from: "roof"/, N.roof2Share);
+source("roof 2 share", /gunStats\(state\.gunId, gunLevelOf\(state\)\)\.damage \* ([\d.]+),\n\s+from: "roof"/, N.roof2Share);
 source("bomb hit", /else bug\.hp -= (\d+);/, N.bombHit);
 source("bomb boss hit", /def\.queenCredits\) bug\.hp -= (\d+);/, N.bombBossHit);
 source("decoy life", /state\.decoyLife = ((?:0\.|[1-9])[\d.]*);/, N.decoyLife);

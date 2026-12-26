@@ -3,6 +3,7 @@ import {
   ELEMENTS,
   GUNS,
   H,
+  MAX_GUN_LEVEL,
   MAX_WAVE,
   PRICES,
   SAVE_KEY,
@@ -22,6 +23,7 @@ import {
   ZAP_FLASH_LIFE,
   buy,
   copiesOwned,
+  gunLevelOf,
   copyPrice,
   defenseActive,
   enterLongNight,
@@ -460,8 +462,9 @@ function toggleHud(): void {
 }
 
 function ownedGunDetail(id: GunId, key: number): string {
-  if (!touchUi()) return `Owned · press ${key}`;
-  return `Owned · tap ${GUN_SHORT[id]} in a wave`;
+  const level = `Level ${gunLevelOf(state, id)}`;
+  if (!touchUi()) return `${level} · press ${key}`;
+  return `${level} · tap ${GUN_SHORT[id]} in a wave`;
 }
 
 function helperDetail(count: number, key: string, tapName: string): string {
@@ -1482,7 +1485,8 @@ function noticeHtml(kind: Notice): string {
 function shedHtml(): string {
   // The store backend loads asynchronously and never on the web, so a saved Store tab shows Offense until then.
   const tab = state.shedTab === "store" && !shop.enabled ? "offense" : state.shedTab;
-  const gunCost = state.gunLevel < 12 ? PRICES.gunLevel(state.gunLevel + 1) : 0;
+  const heldLevel = gunLevelOf(state);
+  const gunCost = heldLevel < MAX_GUN_LEVEL ? PRICES.gunLevel(heldLevel + 1) : 0;
   const repair = repairCost(state);
   const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
   const backLabel =
@@ -1640,9 +1644,17 @@ function gunItem(id: GunId, label: string, needWaveClear: number, key: number): 
   );
 }
 
+/** Levels belong to each gun, so the card names the held one; equip another gun to level it. */
+function gunLevelItem(gunCost: number): string {
+  const level = gunLevelOf(state);
+  const name = GUNS[state.gunId].name;
+  if (level >= MAX_GUN_LEVEL) return item("gun", `${name} level ${level}`, "Top level for this gun", "Max", true);
+  return item("gun", `${name} level ${level + 1}`, "More damage for this gun only", `${gunCost}`, false);
+}
+
 function offenseItems(gunCost: number): string {
   return [
-    item("gun", `Gun level ${Math.min(12, state.gunLevel + 1)}`, state.gunLevel >= 12 ? "Top level for this build" : "More damage for the held gun", state.gunLevel >= 12 ? "Max" : `${gunCost}`, state.gunLevel >= 12),
+    gunLevelItem(gunCost),
     gunItem("salt", "Salt Scatter", 5, 2),
     gunItem("nailGun", "Nail Driver", 7, 3),
     gunItem("soaker", "Garden Soaker", 12, 4),
@@ -1663,7 +1675,7 @@ function offenseItems(gunCost: number): string {
       state.ownedGuns.includes("lance") ? "Owned" : !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0 ? "Locked" : `${GUNS.lance.price}`,
       state.ownedGuns.includes("lance") || !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0,
     ),
-    ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${GUNS[gun as GunId].name}`, state.gunId === gun ? "Currently held" : "Switch held gun", state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
+    ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${GUNS[gun as GunId].name}`, `Level ${gunLevelOf(state, gun as GunId)} · ${state.gunId === gun ? "currently held" : "switch held gun"}`, state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
   ].join("");
 }
 

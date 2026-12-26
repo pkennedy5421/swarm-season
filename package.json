@@ -19,7 +19,8 @@
     "ios:open": "cap open ios",
     "monetization:apply": "node scripts/apply-monetization-config.mjs",
     "monetization:release-check": "node scripts/apply-monetization-config.mjs --release",
-    "test:monetization": "npx tsx scripts/sim-monetization.mjs"
+    "test:monetization": "npx tsx scripts/sim-monetization.mjs",
+    "sim:economy": "npx -y tsx scripts/sim-economy.mjs"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",

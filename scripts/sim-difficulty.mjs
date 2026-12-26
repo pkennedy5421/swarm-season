@@ -2,7 +2,7 @@
 // npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,yearTwo,night] [--json=out.json] [--report]
 // --report prints the numbers without failing on the targets.
 import * as data from "../src/data.ts";
-import { buy, newGame, startWave, tick } from "../src/game.ts";
+import { buy, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
 
 const { BUGS, ELEMENTS } = data;
@@ -31,12 +31,12 @@ const STRATEGIES = {
   active: { look: 15, spread: 14, holds: () => true },
 };
 
-/** What a sensible player buys first, then everything else the Shed sells, extra posts, poles, sprinklers and burners included. `gun:N` upgrades to level N. */
+/** What a sensible player buys first, then everything else the Shed sells, extra posts, poles, sprinklers and burners included. `gun:N` levels the held gun (the newest bought) to N. */
 const SHOPPING = [
   "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
-  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "steel", "lobPot", "repairBench",
-  "brick", "fence3", "gun:9", "lance", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
-  "homestead", "nail", "sprinkler", "gun:12", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
+  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "gun:9", "steel", "lobPot", "repairBench",
+  "brick", "fence3", "lance", "gun:12", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
+  "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
   "popPots", "tallNet", "deepFoot", "yardLamp", "scarecrow", "lookoutBell", "saltRing",
 ];
 
@@ -86,10 +86,10 @@ function gearUp(state, mode, wave) {
       buy(state, name);
       continue;
     }
-    while (state.gunLevel < Number(level)) {
-      const reached = state.gunLevel;
+    while (gunLevelOf(state) < Number(level)) {
+      const reached = gunLevelOf(state);
       buy(state, "gun");
-      if (state.gunLevel === reached) break;
+      if (gunLevelOf(state) === reached) break;
     }
   }
   state.houseHp = state.houseMax;

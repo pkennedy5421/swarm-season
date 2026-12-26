@@ -173,7 +173,7 @@ export const BUGS: Record<BugKind, BugDef> = {
 /** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. `swarm` bugs are the closing rush. */
 export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean; swarm?: boolean };
 
-/** Wave clear pay is `clearBase + clearPerWave * wave`; a bounty crate pays `bountyPerWave * wave` every `bountyEvery` paying kills. */
+/** Wave clear pay is `clearBase + clearPerWave * wave`, paid only when the wave is held; a lost wave keeps its drops. A bounty crate pays `bountyPerWave * wave` every `bountyEvery` paying kills. */
 export const ECONOMY = {
   clearBase: 220,
   clearPerWave: 45,
@@ -841,6 +841,11 @@ export const GUNS: Record<
   firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
 };
+
+/** Every gun levels on its own, up to this. */
+export const MAX_GUN_LEVEL = 12;
+/** A newly bought gun starts at this share of the best level among the guns already owned, rounded up. */
+export const NEW_GUN_LEVEL_SHARE = 0.5;
 
 /** Each extra Nail Post, Zap Pole or Sprinkler costs this much more of the base price than the one before. */
 export const COPY_PRICE_STEP = 0.5;

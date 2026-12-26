@@ -189,7 +189,7 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   yetiWeevil: "Boss: calls Snow Springtails. Its blueprint opens Tier IV.",
   pondSkater: "Boss: dashes across the ice with Ice Skaters.",
   orchidMantis: "Boss: calls Orchid Bees and their spores.",
-  dustQueen: "Boss: a flier that dusts the yard and calls Silverfish.",
+  dustQueen: "Boss: a flier that dusts the yard and calls Frost Ticks.",
   hiveMother: "The final boss. Lays eggs, heals and calls Hive Drones; Winter's bosses come back first.",
 };
 

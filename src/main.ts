@@ -28,6 +28,7 @@ import {
   lineCopies,
   linePrice,
   markLock,
+  defenseLock,
   copyPrice,
   defenseActive,
   enterLongNight,
@@ -96,9 +97,10 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
-import { placeCopy, placeKind, placedSpots, putBack, slotOf, storeCopy, storedCopies } from "./arrange";
+import { placeCopy, placeKind, placedSpots, putBack, roomFor, slotOf, storeCopy, storedCopies } from "./arrange";
 import { copyAt, copyName, drawArrange, targetAt, type ArrangeUi } from "./arrangeView";
-import { FENCE_ART, MAX_COPIES, SIDE_CLEAR, type MultiPiece } from "./layout";
+import { SELL_SHARE, itemOfCopy, lastPurchase, sellItem, sellQuote, undoPurchase } from "./sell";
+import { FENCE_ART, SIDE_CLEAR, type PieceId } from "./layout";
 import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, remapLaneX, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
@@ -108,6 +110,7 @@ import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
 import {
   MAX_MARK,
   LINES,
+  LINE_IDS,
   MAX_TIER,
   evolvePrice,
   fenceFooted,
@@ -123,8 +126,8 @@ import {
   type LineId,
 } from "./tiers";
 import { Monetization, createMonetization } from "./monetization";
-import { MONETIZATION } from "./monetization/config";
-import { migrateLedger } from "./monetization/ledger";
+import { MONETIZATION, packBonus, packCredits, seasonMultiplier, seasonOf } from "./monetization/config";
+import { migrateLedger, rewardedCredits } from "./monetization/ledger";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -181,7 +184,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
 const OLD_HUD_PREF_KEY = "swarm-season-hud";
 const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle]";
 
-type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab";
+type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab" | "confirm-sell";
 
 const load = loadSave();
 const saved = load.status === "ok" ? load.state : null;
@@ -225,6 +228,8 @@ const WAVE_STARTS = new Set(["next", "retry", "back"]);
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
 /** A press on the yard in Arrange yard: where it started and the copy under it, if any. */
 let arrangePress: { id: number; x: number; y: number; key: string | null; moved: boolean } | null = null;
+/** What the open sell confirm would sell. */
+let pendingSell: { item: string; copy: number | undefined } | null = null;
 try {
   localStorage.removeItem(OLD_HUD_PREF_KEY);
 } catch {
@@ -242,6 +247,11 @@ canvas.addEventListener("pointermove", onPointerMove);
 canvas.addEventListener("pointerup", onPointerUp);
 canvas.addEventListener("pointercancel", onPointerUp);
 window.addEventListener("keydown", (event) => {
+  if (notice === "confirm-sell" && event.key === "Escape") {
+    event.preventDefault();
+    onAction("sell-cancel");
+    return;
+  }
   if (notice) return;
   if (event.code === "Space") {
     event.preventDefault();
@@ -1281,6 +1291,9 @@ function onArrangeAction(act: string): void {
       arrangeToast("Put back");
       arrangeUi.selected = null;
     } else arrangeToast("No free spot: move or remove something");
+  } else if (act === "arrange-sell" && arrangeUi.selected) {
+    askSell(itemOfCopy(arrangeUi.selected));
+    return;
   } else if (act.startsWith("arrange-pick:")) {
     const key = act.slice("arrange-pick:".length);
     arrangeUi.selected = arrangeUi.selected === key ? null : key;
@@ -1313,8 +1326,52 @@ function arrangeHtml(): string {
     <div class="row arrange-actions">
       <button class="secondary" data-act="arrange-remove" ${sel && !selStored ? "" : "disabled"}>Remove</button>
       <button class="secondary" data-act="arrange-putback" ${selStored ? "" : "disabled"}>Put back</button>
+      ${sellButton(sel)}
     </div>
     <div class="arrange-tray"><strong>In the shed</strong><div class="row">${chips}</div></div>
+  </div>`;
+}
+
+/** Arrange yard's Sell button for the picked copy; the house's tower never sells. */
+function sellButton(sel: string | null): string {
+  const target = sel ? itemOfCopy(sel) : null;
+  const quote = target ? sellQuote(state, target.item, target.copy) : null;
+  const open = quote?.ok || /first/.test(quote?.reason ?? "");
+  return `<button class="secondary" data-act="arrange-sell" ${open ? "" : "disabled"}>Sell</button>`;
+}
+
+function askSell(target: { item: string; copy: number | undefined }): void {
+  pendingSell = target;
+  notice = "confirm-sell";
+  renderUi();
+}
+
+function sellNoticeHtml(): string {
+  const quote = pendingSell ? sellQuote(state, pendingSell.item, pendingSell.copy) : null;
+  const where = state.phase === "arrange" ? " in-arrange" : "";
+  const dialog = `role="dialog" aria-modal="true" aria-labelledby="sell-title"`;
+  if (!quote?.ok) {
+    return `<div class="panel notice sell-notice${where}" ${dialog}>
+      <h1 id="sell-title">Can't sell that yet</h1>
+      <p>${quote?.reason ?? "Nothing picked"}</p>
+      <div class="panel-actions"><button data-act="sell-cancel" data-focus>Back</button></div>
+    </div>`;
+  }
+  const leaves = quote.placed ? `<p class="muted">It comes out of the yard.</p>` : "";
+  const ends = state.undo.length ? `<p class="muted">Selling also ends Undo for your other purchases.</p>` : "";
+  const share = Math.round(SELL_SHARE * 100);
+  const basis = quote.estimated
+    ? `${share}% of ${quote.paid}, its estimated price from before the Shed kept receipts`
+    : `${share}% of the ${quote.paid} paid`;
+  return `<div class="panel notice sell-notice${where}" ${dialog}>
+    <h1 id="sell-title">Sell ${quote.label}?</h1>
+    <p>You get back <strong>${quote.refund} Credits</strong>, ${basis}.</p>
+    ${leaves}
+    ${ends}
+    <div class="panel-actions">
+      <button class="danger" data-act="sell-confirm" data-arm disabled>Sell for ${quote.refund}</button>
+      <button data-act="sell-cancel" data-focus>Keep it</button>
+    </div>
   </div>`;
 }
 
@@ -1395,6 +1452,7 @@ function renderUi(): void {
     if (shop.adBeforeWave) button.disabled = true;
   });
   // Destructive buttons arm after a beat so a double tap on the button underneath can't hit them.
+  overlay.querySelector<HTMLButtonElement>("button[data-focus]")?.focus();
   overlay.querySelectorAll<HTMLButtonElement>("button[data-arm]").forEach((button) => {
     window.setTimeout(() => {
       button.disabled = false;
@@ -1404,6 +1462,7 @@ function renderUi(): void {
 }
 
 function noticeHtml(kind: Notice): string {
+  if (kind === "confirm-sell") return sellNoticeHtml();
   if (kind === "confirm-reset") {
     const keep = savesBlocked()
       ? `<p class="muted">Saving is off in this tab, so the save on this device stays as it is.</p>`
@@ -1512,6 +1571,7 @@ function shedHtml(): string {
         ${shop.enabled ? `<button class="${tab === "store" ? "" : "secondary"}" data-act="tab:store">Store</button>` : ""}
       </div>
     </div>
+    ${undoBarHtml()}
     <div class="shop">
       ${tab === "offense" ? offenseItems(gunCost) : ""}
       ${tab === "defense" ? defenseItems() : ""}
@@ -1527,6 +1587,18 @@ function shedHtml(): string {
       ${modeButtons}
       <button class="secondary" data-act="reset">Start over</button>
     </div>
+  </div>`;
+}
+
+/** The last purchase, with Undo, until the next wave starts. */
+function undoBarHtml(): string {
+  const last = lastPurchase(state);
+  if (!last) return "";
+  const earlier = state.undo.length - 1;
+  const more = earlier > 0 ? ` · ${earlier} more before it` : "";
+  return `<div class="undo-bar">
+    <p>Bought <strong>${last.label}</strong> for ${last.paid}<small>Full refund until the next wave${more}</small></p>
+    <button class="secondary" data-act="undo">Undo</button>
   </div>`;
 }
 
@@ -1768,7 +1840,7 @@ function defenseItems(): string {
     item("stone", "Stone Rebuild", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Done" : state.fenceMaterial !== "plank" ? "Needs plank first" : "Hard stone fences", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Owned" : state.fenceMaterial !== "plank" ? "Locked" : `${PRICES.stone}`, state.fenceMaterial === "stone" || state.fenceMaterial === "steel" || state.fenceMaterial !== "plank"),
     item("steel", "Steel Rebuild", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "stone" ? "Needs stone first" : "Steel fences", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "stone" ? "Locked" : `${PRICES.steel}`, state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" || state.fenceMaterial !== "stone"),
     item("glowglass", "Glowglass Rebuild", state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "steel" ? "Needs steel first" : "Glowglass fences", state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "steel" ? "Locked" : `${PRICES.glowglass}`, state.fenceMaterial === "glowglass" || state.fenceMaterial !== "steel"),
-    item("glue", lineName(state, "glue"), state.glueOwned ? "Owned" : "Slows bugs and stops a roll", state.glueOwned ? "Owned" : `${linePrice(state, "glue")}`, state.glueOwned),
+    copyItem("glue", lineName(state, "glue"), "Slows bugs and stops a roll"),
     evolveItem("glue"),
     item(
       "spikes",
@@ -1777,28 +1849,29 @@ function defenseItems(): string {
       state.fenceMaterial !== "picket" && state.fenceOwned ? "Built in" : state.spikesOwned ? "Owned" : state.fenceOwned ? `${PRICES.spikes}` : "Needs fence",
       state.spikesOwned || !state.fenceOwned || state.fenceMaterial !== "picket",
     ),
-    item("snap", lineName(state, "snap"), state.snapOwned ? "Owned" : "One hard hit, then resets", state.snapOwned ? "Owned" : `${linePrice(state, "snap")}`, state.snapOwned),
+    copyItem("snap", lineName(state, "snap"), "One hard hit, then resets"),
     evolveItem("snap"),
-    item("popPots", "Pop Pots", state.popPotsOwned ? "Owned" : "Burst when jumpers land", state.popPotsOwned ? "Owned" : `${PRICES.popPots}`, state.popPotsOwned),
-    item("thumper", lineName(state, "thumper"), state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${linePrice(state, "thumper")}`, state.thumperOwned),
+    copyItem("popPots", "Pop Pots", "Burst when jumpers land"),
+    copyItem("thumper", lineName(state, "thumper"), "Shakes diggers and sleepers"),
     evolveItem("thumper"),
-    copyItem("nail", "Shoots the nearest bug", cabinLock()),
+    copyItem("nail", lineName(state, "nail"), "Shoots the nearest bug"),
     evolveItem("nail"),
-    copyItem("sprinkler", "Slows and hurts nearby bugs", cabinLock()),
+    copyItem("sprinkler", lineName(state, "sprinkler"), "Slows and hurts nearby bugs"),
     evolveItem("sprinkler"),
-    copyItem("zapPole", "Chips nearby bugs", cabinLock()),
+    copyItem("zapPole", lineName(state, "zapPole"), "Chips nearby bugs"),
     evolveItem("zapPole"),
-    item("lobPot", lineName(state, "lobPot"), state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${linePrice(state, "lobPot")}`, state.lobPotOwned || state.houseTier < 3),
+    copyItem("lobPot", lineName(state, "lobPot"), "Lobs splash damage"),
     evolveItem("lobPot"),
-    item("yardLamp", lineName(state, "yardLamp"), state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${linePrice(state, "yardLamp")}`, state.yardLampOwned),
+    copyItem("yardLamp", lineName(state, "yardLamp"), "Pulls moths and gnats"),
     evolveItem("yardLamp"),
-    item("scarecrow", lineName(state, "scarecrow"), state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${linePrice(state, "scarecrow")}`, state.scarecrowOwned),
+    copyItem("scarecrow", lineName(state, "scarecrow"), "Absorbs hits near the house"),
     evolveItem("scarecrow"),
-    item("beeBox", lineName(state, "beeBox"), state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Clear wave 22 first" : "Friendly bees sting bugs", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Locked" : `${linePrice(state, "beeBox")}`, state.beeBoxOwned || (state.stars[21] ?? 0) === 0),
+    copyItem("beeBox", lineName(state, "beeBox"), "Friendly bees sting bugs"),
     evolveItem("beeBox"),
-    copyItem("burnerVent", "Cone of flame", (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : null),
+    copyItem("burnerVent", lineName(state, "burnerVent"), "Cone of flame"),
     evolveItem("burnerVent"),
-    item("saltRing", "Salt Ring", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Clear wave 30 first" : "Hurts soft bugs, dries slime", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Locked" : `${PRICES.saltRing}`, state.saltRingOwned || (state.stars[29] ?? 0) === 0),
+    copyItem("saltRing", "Salt Ring", "Hurts soft bugs, dries slime"),
+    copyItem("tower", "Watchtower", "Shoots the nearest bug"),
     item("cabin", "Cabin", state.houseTier >= 2 ? "Built" : (state.stars[4] ?? 0) === 0 ? "Clear wave 5 first" : "Turret post and more health", state.houseTier >= 2 ? "Built" : `${PRICES.cabin}`, state.houseTier >= 2 || (state.stars[4] ?? 0) === 0),
     item("cottage", "Cottage", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Needs Queen Crumb Trophy" : "Second fence row", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Locked" : `${PRICES.cottage}`, state.houseTier >= 3 || !state.trophies.includes("queen")),
     item("farmhouse", "Farmhouse", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Clear wave 16 first" : "Roof gun and more health", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Locked" : `${PRICES.farmhouse}`, state.houseTier >= 4 || (state.stars[15] ?? 0) === 0),
@@ -1828,7 +1901,7 @@ function helperItems(): string {
 }
 
 function storeItems(): string {
-  const { creditPacks, removeAds } = MONETIZATION.products;
+  const { creditPacks, removeAds, starterBundle } = MONETIZATION.products;
   const busy = Boolean(shop.busy);
   const ready = shop.storeState === "ready";
   const owned = state.store.adsRemoved;
@@ -1836,10 +1909,38 @@ function storeItems(): string {
   const label = (act: string, idle: string) => (shop.busy && act.endsWith(shop.busy) ? "…" : idle);
   const rows: string[] = [];
   if (shop.note) rows.push(`<p class="store-note">${escapeHtml(shop.note)}</p>`);
+  if (shop.starterOffered()) {
+    const act = `iap:${starterBundle.productId}`;
+    rows.push(
+      storeRow(
+        act,
+        starterBundle.title,
+        `+${starterBundle.credits.toLocaleString("en-US")} Credits, ${starterBundle.bugBombs} Bug Bombs, ${starterBundle.patchKits} Patch Kits and Dot's garden gnome · once only, ${starterLeft()}`,
+        label(act, price(starterBundle.productId)),
+        !ready || !shop.prices[starterBundle.productId] || busy,
+        "starter",
+      ),
+    );
+  }
+  const season = seasonOf(state);
   for (const pack of creditPacks) {
     const act = `iap:${pack.productId}`;
-    rows.push(storeRow(act, pack.title, `+${pack.credits.toLocaleString("en-US")} Credits`, label(act, price(pack.productId)), !ready || !shop.prices[pack.productId] || busy));
+    const bonus = packBonus(pack);
+    const confirm = shop.confirming === pack.productId;
+    rows.push(
+      storeRow(
+        act,
+        pack.title,
+        `+${packCredits(pack, season).toLocaleString("en-US")} Credits${bonus > 0 ? ` · ${bonus}% bonus` : ""}`,
+        confirm ? `Confirm ${price(pack.productId)}` : label(act, price(pack.productId)),
+        !ready || !shop.prices[pack.productId] || busy,
+        confirm ? "confirming" : "",
+      ),
+    );
   }
+  rows.push(
+    `<p class="store-season muted">Credit packs scale with your season: ${MONETIZATION.seasonNames[season - 1]} ×${seasonMultiplier(season)}. Each card shows exactly what you get.</p>`,
+  );
   const adsAct = `iap:${removeAds.productId}`;
   rows.push(
     storeRow(
@@ -1858,17 +1959,26 @@ function storeItems(): string {
       storeRow(
         "ad-reward",
         "Watch an ad",
-        left > 0 ? `+${MONETIZATION.rewarded.credits} Credits · ${left} of ${per} left today` : "All watched for today. More tomorrow.",
+        left > 0 ? `+${rewardedCredits(state).toLocaleString("en-US")} Credits · ${left} of ${per} left today` : "All watched for today. More tomorrow.",
         shop.busy === "ad" ? "…" : left > 0 ? "Watch" : "Done",
         left <= 0 || busy,
       ),
     );
   }
-  rows.push(storeRow("iap-restore", "Restore purchases", "Reinstalled or on a new device? Get Remove ads back.", shop.busy === "restore" ? "…" : "Restore", busy, "", "secondary"));
+  rows.push(storeRow("iap-restore", "Restore purchases", "Reinstalled or on a new device? Get Remove ads and the Starter Bundle gnome back.", shop.busy === "restore" ? "…" : "Restore", busy, "", "secondary"));
   if (shop.consent?.privacyOptionsRequired) {
     rows.push(storeRow("ad-privacy", "Privacy choices", "Change how ads may use your data", "Open", busy, "", "secondary"));
   }
   return rows.join("");
+}
+
+/** Time left on the Starter Bundle offer, or the waves left when those run out first. */
+function starterLeft(): string {
+  const rule = MONETIZATION.products.starterBundle;
+  const hours = Math.max(0, rule.hours - (Date.now() - state.store.starterOfferedAt) / 3_600_000);
+  const waves = rule.untilWave - state.campaignWave;
+  if (waves <= 3) return `until wave ${rule.untilWave}`;
+  return hours >= 24 ? `${Math.floor(hours / 24)}d ${Math.floor(hours % 24)}h left` : `${Math.max(1, Math.floor(hours))}h left`;
 }
 
 function storeRow(act: string, title: string, detail: string, label: string, disabled: boolean, extra = "", buttonClass = ""): string {
@@ -1880,29 +1990,43 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
 
-function cabinLock(): string | null {
-  return state.houseTier < 2 ? "Needs the cabin" : null;
-}
-
-/** A piece the Shed sells several of: shows how many the yard has and what the next one costs. `lock` says why it can't be bought yet. */
-function copyItem(id: MultiPiece, detail: string, lock: string | null): string {
+/**
+ * A yard defense: how many the player has (and how many wait in the shed) and what the next one costs. There
+ * is no cap; past the yard's free spots a new one waits in the shed.
+ */
+function copyItem(id: PieceId, title: string, detail: string): string {
   const owned = copiesOwned(state, id);
-  const max = MAX_COPIES[id];
-  const full = owned >= max;
-  const label = lineName(state, id);
-  const name = owned ? `${label} ${owned}/${max}` : label;
-  const note = full ? `All ${max} bought` : lock ?? (owned ? `Add another: ${detail.toLowerCase()}` : detail);
-  return item(id, name, note, full ? "Owned" : lock ? "Locked" : `${copyPrice(id, owned, lineTier(state, id))}`, full || Boolean(lock));
+  const lock = defenseLock(state, id);
+  const stored = storedCopies(state).filter((key) => key.startsWith(`${id}:`)).length;
+  const label = (LINE_IDS as string[]).includes(id) ? lineName(state, id as LineId) : title;
+  const name = owned ? `${label} ×${owned}` : label;
+  const note = lock ?? (!owned ? detail : !roomFor(state, id) ? "Yard full: the next waits in the shed" : stored ? `${stored} in the shed · add another` : `Add another: ${detail.toLowerCase()}`);
+  return item(id, name, note, lock ? "Locked" : `${copyPrice(id, owned, (LINE_IDS as string[]).includes(id) ? lineTier(state, id as LineId) : 1)}`, Boolean(lock));
 }
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {
   return `<div class="item"><div><strong>${title}</strong><small>${detail}</small></div>
-    <button data-act="buy:${id}" ${disabled ? "disabled" : ""}>${label}</button></div>`;
+    <div class="item-buttons">${refundButton(id)}<button data-act="buy:${id}" ${disabled ? "disabled" : ""}>${label}</button></div></div>`;
+}
+
+/** Undo on the card just bought; otherwise Sell for anything owned that can go. */
+function refundButton(id: string): string {
+  if (lastPurchase(state)?.item === id) return `<button class="secondary refund" data-act="undo">Undo</button>`;
+  const quote = sellQuote(state, id);
+  // The gun card shows the next level; its Sell takes the current one.
+  const text = id === "gun" ? `Sell L${gunLevelOf(state)}` : "Sell";
+  if (quote.ok) return `<button class="secondary refund" data-act="sell:${id}" aria-label="Sell ${quote.label} for ${quote.refund}">${text}</button>`;
+  // Tappable so a phone can read why it can't go yet.
+  if (/first/.test(quote.reason)) {
+    return `<button class="secondary refund blocked" data-act="sell:${id}" aria-disabled="true" aria-label="Sell ${quote.label}: ${quote.reason}">${text}</button>`;
+  }
+  return "";
 }
 
 function runAction(act: string): void {
   // An interstitial is loading or showing before the next wave: nothing else may start meanwhile.
   if (shop.adBeforeWave) return;
+  if (shop.confirming && act !== `iap:${shop.confirming}`) shop.cancelConfirm();
   if (startsWave(act)) {
     const phase = state.phase;
     const wave = state.wave;
@@ -1960,8 +2084,39 @@ function onAction(act: string): void {
   }
   if (act.startsWith("buy:")) {
     const result = buy(state, act.slice(4));
-    state.message = result;
+    // The undo bar says what was bought.
+    state.message = result === "Bought" ? "" : result;
     persist();
+    renderUi();
+    return;
+  }
+  if (act === "undo") {
+    const result = undoPurchase(state);
+    if (state.phase === "arrange") arrangeToast(result);
+    else state.message = result;
+    persist();
+    renderUi();
+    return;
+  }
+  if (act.startsWith("sell:")) {
+    askSell({ item: act.slice(5), copy: undefined });
+    return;
+  }
+  if (act === "sell-confirm" && pendingSell) {
+    const result = sellItem(state, pendingSell.item, pendingSell.copy);
+    pendingSell = null;
+    notice = null;
+    if (state.phase === "arrange") {
+      arrangeUi.selected = null;
+      arrangeToast(result);
+    } else state.message = result;
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "sell-cancel") {
+    pendingSell = null;
+    notice = null;
     renderUi();
     return;
   }

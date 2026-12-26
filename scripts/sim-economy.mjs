@@ -6,7 +6,8 @@
 import { BUGS, ELEMENTS, ECONOMY, GUNS, MAX_GUN_LEVEL, PRICES } from "../src/data.ts";
 import { buy, copyPrice, enterLongNight, gunLevelOf, leaveLongNight, longNightUnlocked, newGame, repairCost, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
-import { MAX_COPIES } from "../src/layout.ts";
+/** The standard build the catalogue counts; copies past these are unlimited and cost more. */
+const MAX_COPIES = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3 };
 import { LINE_IDS, evolvePrice, gunMarkPrice } from "../src/tiers.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));

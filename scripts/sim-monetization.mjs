@@ -2,10 +2,19 @@
 // AdMob plugins replaced by in-memory fakes. Run: npx tsx scripts/sim-monetization.mjs
 import { execFileSync } from "node:child_process";
 import { SAVE_VERSION } from "../src/data.ts";
-import { migrateSave, newGame } from "../src/game.ts";
-import { MONETIZATION } from "../src/monetization/config.ts";
+import { buy, migrateSave, newGame } from "../src/game.ts";
+import { sellItem, sellQuote, undoPurchase } from "../src/sell.ts";
+import {
+  MONETIZATION,
+  STANDARD_USD_POINTS,
+  catalogProblems,
+  packBonus,
+  packCredits,
+  seasonOf,
+} from "../src/monetization/config.ts";
 import { Monetization, StoreError } from "../src/monetization/controller.ts";
-import { emptyLedger, grantTransaction, interstitialDue, reconcile } from "../src/monetization/ledger.ts";
+import { usdOf } from "../src/monetization/config.ts";
+import { emptyLedger, grantTransaction, interstitialDue, reconcile, rewardedCredits } from "../src/monetization/ledger.ts";
 
 const warnings = [];
 console.warn = (...args) => warnings.push(args.join(" "));
@@ -66,7 +75,8 @@ class FakeStore {
     return this.info();
   }
   async products(ids) {
-    return ids.map((identifier) => ({ identifier, priceString: "$X.XX" }));
+    const usd = (id) => this.usdOverride?.[id] ?? usdOf(id);
+    return ids.map((identifier) => ({ identifier, priceString: `$${usd(identifier)}`, price: usd(identifier), currencyCode: "USD" }));
   }
   async purchase(productId) {
     this.calls += 1;
@@ -112,6 +122,10 @@ class FakeAds {
   }
 }
 
+/** The fake store behind a controller, for replaying its history. */
+const stores = new WeakMap();
+const store_info = (shop) => stores.get(shop).info();
+
 function setup(options = {}) {
   const clock = { now: Date.UTC(2026, 11, 25, 12) };
   const state = options.state ?? newGame();
@@ -121,6 +135,7 @@ function setup(options = {}) {
   const store = options.noStore ? null : new FakeStore(clock);
   const ads = options.noAds ? null : new FakeAds();
   const shop = new Monetization(host, store, ads, { beforeWaveTimeoutMs: options.timeoutMs ?? 200 });
+  if (store) stores.set(shop, store);
   return { clock, state, store, ads, shop, saves: () => saves };
 }
 
@@ -130,17 +145,17 @@ function setup(options = {}) {
   await shop.start();
   const before = state.credits;
   await shop.buy(SMALL.productId);
-  check(state.credits === before + SMALL.credits, "pack adds credits once (store ID and RevenueCat ID differ)", state.credits - before);
+  check(state.credits === before + SMALL.baseCredits, "pack adds credits once (store ID and RevenueCat ID differ)", state.credits - before);
   check(state.store.grantedTx.length === 1 && state.store.grantedTx[0].startsWith("rc_"), "RevenueCat tx recorded", state.store.grantedTx);
-  check(new RegExp(`\\+${SMALL.credits.toLocaleString("en-US")} Credits`).test(shop.note), "note shows one pack", shop.note);
-  check(state.store.boughtCredits === SMALL.credits, "boughtCredits counts the pack");
+  check(new RegExp(`\\+${SMALL.baseCredits.toLocaleString("en-US")} Credits`).test(shop.note), "note shows one pack", shop.note);
+  check(state.store.boughtCredits === SMALL.baseCredits, "boughtCredits counts the pack");
   check(saves() > 0, "purchase saves");
   check(shop.busy === "", "busy cleared after purchase");
   // RevenueCat re-sends the same history (listener, launch, restore): nothing is added again.
   store.listener(store.info());
   await shop.restore();
   const again = reconcile(state, store.info());
-  check(state.credits === before + SMALL.credits, "no double grant on replays", state.credits - before);
+  check(state.credits === before + SMALL.baseCredits, "no double grant on replays", state.credits - before);
   check(again.granted === 0, "reconcile after grant adds nothing");
   // Same transaction offered directly again.
   check(grantTransaction(state, store.txs[0]) === 0, "grantTransaction is idempotent");
@@ -158,7 +173,7 @@ function setup(options = {}) {
   };
   const before = state.credits;
   await shop.buy(LARGE.productId);
-  check(state.credits === before + LARGE.credits, "listener-first purchase granted once", state.credits - before);
+  check(state.credits === before + LARGE.baseCredits, "listener-first purchase granted once", state.credits - before);
   check(/Credits added/.test(shop.note), "listener-first purchase still says added", shop.note);
 }
 
@@ -176,7 +191,7 @@ function setup(options = {}) {
   store.serverNow += 60_000;
   store.record(SMALL.productId);
   store.listener(store.info());
-  check(state.credits === before + SMALL.credits, "skewed clock: pending purchase still credited", state.credits - before);
+  check(state.credits === before + SMALL.baseCredits, "skewed clock: pending purchase still credited", state.credits - before);
 }
 
 // Device clock far behind: firstSeen still excludes another install's older history.
@@ -229,9 +244,9 @@ function setup(options = {}) {
   store.record(SMALL.productId);
   const before = state.credits;
   await shop.start();
-  check(state.credits === before + SMALL.credits, "unfinished purchase credited on launch", state.credits - before);
+  check(state.credits === before + SMALL.baseCredits, "unfinished purchase credited on launch", state.credits - before);
   await shop.start();
-  check(state.credits === before + SMALL.credits, "second launch does not re-credit");
+  check(state.credits === before + SMALL.baseCredits, "second launch does not re-credit");
 }
 
 // Pending (Ask to Buy / slow card): nothing now, Credits when RevenueCat reports the cleared transaction.
@@ -245,9 +260,9 @@ function setup(options = {}) {
   check(/pending/i.test(shop.note), "pending note shown", shop.note);
   store.record(SMALL.productId);
   store.listener(store.info());
-  check(state.credits === before + SMALL.credits, "pending credited when it clears", state.credits - before);
+  check(state.credits === before + SMALL.baseCredits, "pending credited when it clears", state.credits - before);
   store.listener(store.info());
-  check(state.credits === before + SMALL.credits, "cleared pending credited once");
+  check(state.credits === before + SMALL.baseCredits, "cleared pending credited once");
 }
 
 // Cancel, network and generic errors: no Credits, a message, busy cleared.
@@ -345,13 +360,13 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   check(state.credits === before && /No ad/.test(shop.note), "no fill: no credits, note", shop.note);
   ads.noFill = false;
   for (let i = 0; i < MONETIZATION.rewarded.perDay + 2; i++) await shop.watchRewarded();
-  const capped = before + MONETIZATION.rewarded.perDay * MONETIZATION.rewarded.credits;
+  const capped = before + MONETIZATION.rewarded.perDay * rewardedCredits(state);
   check(state.credits === capped, "rewarded capped per day", state.credits - before);
   check(shop.rewardedLeft() === 0, "none left today");
   clock.now += DAY;
   check(shop.rewardedLeft() === MONETIZATION.rewarded.perDay, "cap resets next day");
   await shop.watchRewarded();
-  check(state.credits === capped + MONETIZATION.rewarded.credits, "rewarded works next day");
+  check(state.credits === capped + rewardedCredits(state), "rewarded works next day");
 }
 
 // Consent refused (UMP): no ads requested at all.
@@ -505,7 +520,210 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   await shop.privacyChoices();
   const before = state.credits;
   await shop.watchRewarded();
-  check(state.credits === before + MONETIZATION.rewarded.credits, "rewarded uses consent from Privacy choices", shop.note);
+  check(state.credits === before + rewardedCredits(state), "rewarded uses consent from Privacy choices", shop.note);
+}
+
+// The product list: six .99 price points from $0.99 to $99.99, cheapest first, bonuses rising to about 49%.
+{
+  const packs = MONETIZATION.products.creditPacks;
+  check(catalogProblems().length === 0, "catalog has no problems", catalogProblems());
+  check(packs.map((pack) => pack.usd).join() === "0.99,4.99,9.99,19.99,49.99,99.99", "six-tier ladder prices", packs.map((pack) => pack.usd));
+  check(packs.map(packBonus).join() === "0,9,20,30,40,49", "ladder bonuses match the plan", packs.map(packBonus));
+  check(packs.map((pack) => pack.baseCredits).join() === "1200,6600,14500,31500,85000,180000", "Season 1 amounts match the plan");
+  check(MONETIZATION.products.starterBundle.usd === 2.99 && MONETIZATION.products.removeAds.usd === 2.99, "Starter Bundle and Remove ads at $2.99");
+  for (const product of [...packs, MONETIZATION.products.starterBundle, MONETIZATION.products.removeAds]) {
+    check(STANDARD_USD_POINTS.includes(product.usd), `${product.productId} on a standard price point`);
+  }
+  const broken = structuredClone(MONETIZATION);
+  broken.products.creditPacks[1].usd = 4.49;
+  broken.products.creditPacks[3].baseCredits = 20000;
+  const problems = catalogProblems(broken);
+  check(problems.some((line) => /4\.49 isn't a standard price point/.test(line)), "catalog check catches an odd price", problems);
+  check(problems.some((line) => /Credits per dollar/.test(line)), "catalog check catches a bad bonus order", problems);
+}
+
+// Season scaling: cards show base × multiplier, and that is exactly what a purchase grants.
+{
+  check(seasonOf({}) === 1 && seasonOf({ season: 0 }) === 1 && seasonOf({ season: 9 }) === 4 && seasonOf({ season: 2 }) === 2, "seasonOf defaults and clamps");
+  const expected = { 1: 1200, 2: 3000, 3: 6000, 4: 10200 };
+  for (const [season, credits] of Object.entries(expected)) {
+    const { state, shop } = setup();
+    state.season = Number(season);
+    await shop.start();
+    check(packCredits(SMALL, state.season) === credits, `Season ${season} card amount`, packCredits(SMALL, state.season));
+    const before = state.credits;
+    await shop.buy(SMALL.productId);
+    check(state.credits - before === credits, `Season ${season} grant equals the card`, state.credits - before);
+  }
+  const top = MONETIZATION.products.creditPacks[5];
+  check(packCredits(top, 4) === 1530000, "Silo in Winter is 1.53 million", packCredits(top, 4));
+}
+
+// A pending purchase grants what the card showed, even if the season moved on before it cleared.
+{
+  const { state, store, shop } = setup();
+  state.season = 1;
+  await shop.start();
+  store.next = "pending";
+  await shop.buy(SMALL.productId);
+  check(state.store.quotes[SMALL.productId] === SMALL.baseCredits, "quote kept while pending", state.store.quotes);
+  state.season = 3;
+  const before = state.credits;
+  store.record(SMALL.productId);
+  store.listener(store.info());
+  check(state.credits - before === SMALL.baseCredits, "pending pack pays the quoted amount", state.credits - before);
+  check(state.store.quotes[SMALL.productId] === undefined, "quote cleared after the grant");
+}
+
+// Packs at $19.99 and up take a second tap; cheaper ones buy on the first.
+{
+  const { state, store, shop } = setup();
+  await shop.start();
+  const barrel = MONETIZATION.products.creditPacks[3];
+  const pouch = MONETIZATION.products.creditPacks[1];
+  const before = state.credits;
+  await shop.buy(barrel.productId);
+  check(store.calls === 0 && shop.confirming === barrel.productId && /Tap again/.test(shop.note), "first tap on $19.99 asks to confirm", shop.note);
+  await shop.buy(barrel.productId);
+  check(store.calls === 1 && state.credits - before === barrel.baseCredits && shop.confirming === "", "second tap buys", state.credits - before);
+  await shop.buy(MONETIZATION.products.creditPacks[5].productId);
+  shop.cancelConfirm();
+  await shop.buy(MONETIZATION.products.creditPacks[5].productId);
+  check(store.calls === 1, "a cancelled confirm needs two taps again", store.calls);
+  await shop.buy(pouch.productId);
+  check(store.calls === 2, "$4.99 buys on the first tap", store.calls);
+}
+
+// Starter Bundle: on offer from wave 4 for 72 hours or until wave 15, once; grants Credits, helpers and the gnome.
+{
+  const { clock, state, store, shop } = setup();
+  const bundle = MONETIZATION.products.starterBundle;
+  await shop.start();
+  state.campaignWave = 3;
+  check(!shop.starterOffered(), "no Starter Bundle before wave 4");
+  state.campaignWave = 4;
+  check(shop.starterOffered() && state.store.starterOfferedAt === clock.now, "Starter Bundle offered at wave 4");
+  clock.now += 71 * 60 * 60 * 1000;
+  check(shop.starterOffered(), "still offered at 71 h");
+  clock.now += 2 * 60 * 60 * 1000;
+  check(!shop.starterOffered(), "gone after 72 h");
+
+  const fresh = setup();
+  await fresh.shop.start();
+  fresh.state.campaignWave = 15;
+  check(!fresh.shop.starterOffered(), "not offered from wave 15");
+  fresh.state.campaignWave = 8;
+  check(fresh.shop.starterOffered(), "offered at wave 8");
+  fresh.state.campaignWave = 15;
+  check(!fresh.shop.starterOffered(), "offer ends at wave 15");
+
+  const buyer = setup();
+  await buyer.shop.start();
+  buyer.state.campaignWave = 5;
+  const before = { credits: buyer.state.credits, bombs: buyer.state.bugBombs, kits: buyer.state.patchKits };
+  await buyer.shop.buy(bundle.productId);
+  check(buyer.state.credits - before.credits === bundle.credits, "bundle Credits", buyer.state.credits - before.credits);
+  check(buyer.state.bugBombs - before.bombs === 3 && buyer.state.patchKits - before.kits === 3, "bundle helpers");
+  check(buyer.state.store.cosmetics.includes("gnome") && buyer.state.store.starterBought, "bundle gnome and bought flag");
+  check(/Starter Bundle added/.test(buyer.shop.note), "bundle note", buyer.shop.note);
+  check(!buyer.shop.starterOffered(), "bundle not offered after buying");
+  await buyer.shop.restore();
+  check(buyer.state.credits - before.credits === bundle.credits, "bundle not granted twice");
+
+  // New install, same store account: the gnome comes back on Restore, the Credits don't.
+  const reinstall = setup();
+  reinstall.store.record(bundle.productId, reinstall.store.serverNow - 10 * DAY);
+  reinstall.store.firstSeen = reinstall.store.serverNow;
+  const credits = reinstall.state.credits;
+  await reinstall.shop.restore();
+  check(reinstall.state.store.cosmetics.includes("gnome") && reinstall.state.store.starterBought, "gnome restored on a new install");
+  check(reinstall.state.credits === credits && reinstall.state.bugBombs === 0, "bundle Credits not re-granted on a new install");
+}
+
+// Rewarded ads scale with the season and the wave's clear bonus.
+{
+  const base = { credits: 0, store: emptyLedger(0) };
+  check(rewardedCredits({ ...base, wave: 1 }) === 300, "rewarded floor in Season 1", rewardedCredits({ ...base, wave: 1 }));
+  check(rewardedCredits({ ...base, wave: 1, season: 4 }) === 2550, "rewarded in Winter", rewardedCredits({ ...base, wave: 1, season: 4 }));
+  const late = rewardedCredits({ ...base, wave: 100 });
+  check(late > 300 && late % 50 === 0, "late waves pay a share of the clear bonus", late);
+  check(rewardedCredits({ ...base, wave: 1, mode: "longNight", longNightWave: 100 }) === late, "Long Night uses its own wave");
+  const { state, shop } = setup();
+  state.season = 2;
+  await shop.start();
+  const before = state.credits;
+  await shop.watchRewarded();
+  check(state.credits - before === 750, "Season 2 rewarded ad pays 750", state.credits - before);
+}
+
+// The store's US prices are checked against the config's price points.
+{
+  const { store, shop } = setup();
+  store.usdOverride = { [SMALL.productId]: 1.99 };
+  await shop.start();
+  check(shop.priceMismatches.join() === SMALL.productId, "price mismatch reported", shop.priceMismatches);
+}
+
+// Undo and Sell never take back real-money grants, and the store ledger survives them.
+{
+  const shedState = () => {
+    const state = newGame();
+    state.phase = "shed";
+    state.credits = 100000;
+    return state;
+  };
+  const bundle = MONETIZATION.products.starterBundle;
+
+  // A Shed Bug Bomb, then the Starter Bundle: Undo can't roll the bundle's helpers back.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    state.campaignWave = 5;
+    buy(state, "bugBomb");
+    check(state.bugBombs === 1 && state.undo.length === 1, "Shed Bug Bomb bought with Undo", state.undo.length);
+    await shop.buy(bundle.productId);
+    check(state.bugBombs === 1 + bundle.bugBombs && state.patchKits === bundle.patchKits, "bundle helpers added");
+    check(state.undo.length === 0, "bundle grant ends Undo", state.undo.length);
+    undoPurchase(state);
+    check(state.bugBombs === 1 + bundle.bugBombs && state.patchKits === bundle.patchKits, "Undo keeps the bundle helpers", [state.bugBombs, state.patchKits]);
+  }
+
+  // A Shed purchase, then a Credit pack, then Undo: the pack's Credits stay and the ledger is untouched.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    const start = state.credits;
+    buy(state, "bugBomb");
+    await shop.buy(SMALL.productId);
+    const ledger = JSON.stringify(state.store);
+    undoPurchase(state);
+    check(state.credits === start + SMALL.baseCredits && state.bugBombs === 0, "Undo refunds the Shed price and keeps the pack", state.credits - start);
+    check(JSON.stringify(state.store) === ledger, "Undo leaves the store ledger alone");
+    reconcile(state, store_info(shop));
+    check(state.credits === start + SMALL.baseCredits, "replayed history after Undo grants nothing");
+  }
+
+  // Bundle helpers were never paid for in the Shed, so they can't be sold for Credits.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    state.campaignWave = 5;
+    await shop.buy(bundle.productId);
+    const credits = state.credits;
+    const quote = sellQuote(state, "bugBomb");
+    sellItem(state, "bugBomb");
+    check(state.credits === credits && state.bugBombs === bundle.bugBombs, "bundle Bug Bombs can't be sold", quote);
+  }
+
+  // The ledger survives a v16 save round trip next to the undo list.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    await shop.buy(SMALL.productId);
+    buy(state, "patchKit");
+    const loaded = migrateSave(JSON.parse(JSON.stringify(state)));
+    check(JSON.stringify(loaded.store) === JSON.stringify(state.store), "store ledger survives the save with Undo", loaded.store);
+  }
 }
 
 // Web build: no plugins, the store is disabled and every action is a safe no-op.

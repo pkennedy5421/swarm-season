@@ -3,7 +3,7 @@
 // fails while the config still has placeholder RevenueCat keys, Google's test ad IDs, or testing on
 // (set ALLOW_TEST_MONETIZATION=1 to build a test release anyway).
 import { readFileSync, writeFileSync } from "node:fs";
-import { MONETIZATION } from "../src/monetization/config.ts";
+import { MONETIZATION, catalogProblems } from "../src/monetization/config.ts";
 
 const check = process.argv.includes("--check");
 const release = process.argv.includes("--release");
@@ -25,6 +25,13 @@ function releaseProblems(config) {
 
 function prefix(group, byPlatform) {
   return Object.fromEntries(Object.entries(byPlatform).map(([platform, id]) => [`${group}.${platform}`, id]));
+}
+
+// The product list must be valid in every mode: price points, ladder order and bonuses, product IDs.
+const catalog = catalogProblems(MONETIZATION);
+if (catalog.length) {
+  console.error(`Product list problems in src/monetization/config.ts:\n  - ${catalog.join("\n  - ")}`);
+  process.exit(1);
 }
 
 if (release) {

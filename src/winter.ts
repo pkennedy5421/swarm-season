@@ -23,8 +23,9 @@ const AUTUMN_CARRY: BugKind[] = ["weevil", "acorn", "woolly", "barkBeetle", "cid
 
 /** Winter opens a little past Autumn's close and climbs. */
 export const WINTER_RAMP = { depth: 53, depthPerWave: 0.2 };
-/** Per-wave share of the late ramp's swarm and Ironbacks. */
-export const WINTER_EASE: Record<number, number> = { 200: 0.6 };
+/** Per-wave share of the late ramp's swarm and Ironbacks. The Orchid Mantis (180), the Dust Queen (190) and the finale
+ * (199, 200) bring swarms of their own, and 182 (Cobweb Spiders) and 188 were walls even for sharp aim. */
+export const WINTER_EASE: Record<number, number> = { 180: 0.6, 182: 0.7, 188: 0.7, 190: 0.6, 199: 0.75, 200: 0.5 };
 
 /** The finale's returning bosses: when each arrives in wave 200, at what share of its health. */
 export const FINALE_GAUNTLET: { kind: BugKind; at: number }[] = [
@@ -33,7 +34,7 @@ export const FINALE_GAUNTLET: { kind: BugKind; at: number }[] = [
   { kind: "orchidMantis", at: 44 },
   { kind: "dustQueen", at: 66 },
 ];
-export const FINALE_GAUNTLET_HP = 0.4;
+export const FINALE_GAUNTLET_HP = 0.3;
 /** The Hive Mother lands once the gauntlet is under way. */
 export const FINALE_MOTHER_AT = 90;
 

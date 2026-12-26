@@ -1,6 +1,8 @@
-import { MONETIZATION, allProductIds, creditPack } from "./config";
+import { MONETIZATION, allProductIds, creditPack, formatUsd, usdOf } from "./config";
 import {
   grantRewarded,
+  quotePack,
+  starterOffered,
   interstitialDue,
   noteInterstitialShown,
   noteWaveFinished,
@@ -8,12 +10,17 @@ import {
   rewardedLeft,
   type CustomerInfoLike,
   type LedgerHolder,
+  type StarterWindow,
+  type WaveInfo,
   type TxLike,
 } from "./ledger";
 
 export interface ProductLike {
   identifier: string;
   priceString: string;
+  /** Numeric price and currency from the store, when known. */
+  price?: number;
+  currencyCode?: string;
 }
 
 export type StoreFailure = "cancelled" | "pending" | "network" | "owned" | "notAllowed" | "unavailable" | "error";
@@ -53,7 +60,7 @@ export interface AdsBackend {
 }
 
 export interface GameHost {
-  state(): LedgerHolder & { phase: string; wave: number };
+  state(): LedgerHolder & WaveInfo & StarterWindow & { phase: string; wave: number };
   /** Save and redraw after the ledger or Credits changed. */
   changed(): void;
   now?(): number;
@@ -74,6 +81,10 @@ export class Monetization {
   busy: Busy = "";
   note = "";
   consent: AdConsent | null = null;
+  /** A pack at or above the confirm price that was tapped once; the next tap on it buys. */
+  confirming = "";
+  /** Products whose US store price differs from the config's list price (fix in App Store Connect / Play). */
+  priceMismatches: string[] = [];
   /** True while an interstitial plays before the next wave; the game ignores input meanwhile. */
   adBeforeWave = false;
   private consentTask: Promise<AdConsent> | null = null;
@@ -142,7 +153,15 @@ export class Monetization {
   async loadPrices(): Promise<void> {
     if (!this.store) return;
     const products = await this.store.products(allProductIds());
-    for (const product of products) this.prices[product.identifier] = product.priceString;
+    this.priceMismatches = [];
+    for (const product of products) {
+      this.prices[product.identifier] = product.priceString;
+      const usd = usdOf(product.identifier);
+      if (usd != null && product.currencyCode === "USD" && product.price != null && Math.abs(product.price - usd) > 0.001) {
+        this.priceMismatches.push(product.identifier);
+        console.warn(`Store price for ${product.identifier} is ${product.price} USD; config lists ${formatUsd(usd)}.`);
+      }
+    }
     this.storeState = "ready";
     this.host.changed();
   }
@@ -166,13 +185,30 @@ export class Monetization {
     return this.consentTask;
   }
 
+  /** Whether the Starter Bundle shows in the Store now. */
+  starterOffered(): boolean {
+    return starterOffered(this.host.state(), this.now());
+  }
+
   async buy(productId: string): Promise<void> {
     if (!this.store || this.busy) return;
-    this.busy = productId;
-    this.note = "";
-    this.host.changed();
     const holder = this.host.state();
     const pack = creditPack(productId);
+    const starter = productId === MONETIZATION.products.starterBundle.productId;
+    if (starter && holder.store.starterBought) return;
+    const usd = usdOf(productId) ?? 0;
+    // Big packs take a second tap, so a stray tap can't open a $19.99-$99.99 purchase sheet.
+    if (pack && usd >= MONETIZATION.products.confirmFromUsd && this.confirming !== productId) {
+      this.confirming = productId;
+      this.note = `Tap again to buy ${pack.title} for ${this.prices[productId] ?? formatUsd(usd)}.`;
+      this.host.changed();
+      return;
+    }
+    this.confirming = "";
+    this.busy = productId;
+    this.note = "";
+    quotePack(holder, productId);
+    this.host.changed();
     // The update listener may grant this purchase before the purchase call returns, so count both.
     const boughtBefore = holder.store.boughtCredits;
     try {
@@ -181,6 +217,12 @@ export class Monetization {
       const added = holder.store.boughtCredits - boughtBefore;
       if (pack) {
         this.note = added > 0 ? `+${added.toLocaleString("en-US")} Credits added. Thank you!` : "That purchase was already credited.";
+      } else if (starter) {
+        const bundle = MONETIZATION.products.starterBundle;
+        this.note =
+          added > 0
+            ? `Starter Bundle added: +${bundle.credits.toLocaleString("en-US")} Credits, ${bundle.bugBombs} Bug Bombs, ${bundle.patchKits} Patch Kits and Dot's garden gnome. Thank you!`
+            : "That purchase was already credited.";
       } else {
         this.note = holder.store.adsRemoved ? "Ads removed. Thank you for supporting Swarm Season!" : "Purchase went through, but Remove ads isn't active yet. Try Restore purchases.";
       }
@@ -191,15 +233,23 @@ export class Monetization {
         await this.restore();
         return;
       }
-      this.note = failureNote(kind, error, Boolean(pack));
+      this.note = failureNote(kind, error, Boolean(pack) || starter);
     } finally {
       if (this.busy === productId) this.busy = "";
       this.host.changed();
     }
   }
 
+  /** Drops a half-finished confirm when the player does something else. */
+  cancelConfirm(): void {
+    if (!this.confirming) return;
+    this.confirming = "";
+    this.note = "";
+  }
+
   async restore(): Promise<void> {
     if (!this.store || this.busy) return;
+    this.confirming = "";
     this.busy = "restore";
     this.note = "";
     this.host.changed();
@@ -208,6 +258,7 @@ export class Monetization {
       const result = reconcile(this.host.state(), info);
       const parts: string[] = [];
       if (result.adsRemoved) parts.push("Remove ads is active");
+      if (this.host.state().store.cosmetics.includes(MONETIZATION.products.starterBundle.cosmetic)) parts.push("Dot's garden gnome");
       if (result.granted > 0) parts.push(`+${result.granted.toLocaleString("en-US")} Credits from an unfinished purchase`);
       this.note = parts.length ? `Restored: ${parts.join(", ")}.` : "Nothing to restore for this store account. Credit packs are used up once added.";
     } catch (error) {
@@ -222,6 +273,7 @@ export class Monetization {
 
   async watchRewarded(): Promise<void> {
     if (!this.ads || this.busy) return;
+    this.confirming = "";
     if (this.rewardedLeft() <= 0) {
       this.note = "That's all the ad rewards for today. More tomorrow.";
       this.host.changed();

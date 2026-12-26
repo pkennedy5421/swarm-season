@@ -1,4 +1,5 @@
-import { MONETIZATION, creditPack } from "./config";
+import { ECONOMY } from "../data";
+import { MONETIZATION, creditPack, packCredits, seasonMultiplier, seasonOf } from "./config";
 
 /** Purchase and ad bookkeeping kept in the save. It survives Start over so purchases are never granted twice. */
 export interface StoreLedger {
@@ -21,11 +22,28 @@ export interface StoreLedger {
   lastInterstitialAt: number;
   /** Credits added by packs, ever. */
   boughtCredits: number;
+  /**
+   * Credits each pack showed when its purchase started, by product ID. A pending purchase that clears later
+   * grants what the card said, even if the season moved on meanwhile.
+   */
+  quotes: Record<string, number>;
+  /** When the Starter Bundle was first offered (0 = not yet); the offer lasts a few days from then. */
+  starterOfferedAt: number;
+  /** The Starter Bundle was bought (on this store account); it isn't offered again. */
+  starterBought: boolean;
+  /** Cosmetics unlocked by purchases, such as the Starter Bundle's garden gnome. */
+  cosmetics: string[];
 }
 
 export interface LedgerHolder {
   credits: number;
   store: StoreLedger;
+  /** Set once seasons exist; Season 1 until then. */
+  season?: number;
+  bugBombs?: number;
+  patchKits?: number;
+  /** Shed purchases that Undo can take back (absolute field values from before each purchase). */
+  undo?: unknown[];
 }
 
 export interface TxLike {
@@ -52,6 +70,10 @@ export function emptyLedger(now = Date.now()): StoreLedger {
     wavesSinceInterstitial: 0,
     lastInterstitialAt: 0,
     boughtCredits: 0,
+    quotes: {},
+    starterOfferedAt: 0,
+    starterBought: false,
+    cosmetics: [],
   };
 }
 
@@ -65,23 +87,58 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     grantedTx: Array.isArray(raw.grantedTx) ? raw.grantedTx.filter((id) => typeof id === "string") : [],
     since: typeof raw.since === "number" && raw.since > 0 ? raw.since : now,
     sinceFromServer: raw.sinceFromServer === true,
+    quotes: raw.quotes && typeof raw.quotes === "object" ? { ...raw.quotes } : {},
+    cosmetics: Array.isArray(raw.cosmetics) ? raw.cosmetics.filter((id) => typeof id === "string") : [],
   };
 }
 
+/** Credits a pack grants right now for this player: the quote from when its purchase started, else the season amount. */
+export function packAmount(holder: LedgerHolder, productId: string): number {
+  const pack = creditPack(productId);
+  if (!pack) return 0;
+  return holder.store.quotes[productId] ?? packCredits(pack, seasonOf(holder));
+}
+
+/** Remembers what the card showed before the purchase sheet opens. */
+export function quotePack(holder: LedgerHolder, productId: string): void {
+  const pack = creditPack(productId);
+  if (pack) holder.store.quotes[productId] = packCredits(pack, seasonOf(holder));
+}
+
 /**
- * Credits one consumable transaction from CustomerInfo. Returns the Credits added: 0 when the transaction
- * was already granted, has no ID, or isn't a credit pack. Only pass RevenueCat's IDs (CustomerInfo), never
- * a purchase result's store ID: the same purchase has a different ID there and would be granted twice.
+ * Grants one transaction from CustomerInfo: a Credit pack or the Starter Bundle. Returns the Credits added:
+ * 0 when the transaction was already granted, has no ID, or isn't one of those. Only pass RevenueCat's IDs
+ * (CustomerInfo), never a purchase result's store ID: the same purchase has a different ID there and would
+ * be granted twice.
  */
 export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undefined): number {
   if (!tx?.transactionIdentifier) return 0;
+  const starter = MONETIZATION.products.starterBundle;
   const pack = creditPack(tx.productIdentifier);
-  if (!pack) return 0;
+  if (!pack && tx.productIdentifier !== starter.productId) return 0;
   if (holder.store.grantedTx.includes(tx.transactionIdentifier)) return 0;
   holder.store.grantedTx.push(tx.transactionIdentifier);
-  holder.credits += pack.credits;
-  holder.store.boughtCredits += pack.credits;
-  return pack.credits;
+  if (!pack) {
+    holder.credits += starter.credits;
+    holder.store.boughtCredits += starter.credits;
+    if (holder.bugBombs != null) holder.bugBombs += starter.bugBombs;
+    if (holder.patchKits != null) holder.patchKits += starter.patchKits;
+    // Undo puts fields back to their values before a Shed purchase, which would take these paid helpers with it.
+    if (Array.isArray(holder.undo)) holder.undo = [];
+    unlockStarter(holder.store);
+    return starter.credits;
+  }
+  const credits = packAmount(holder, tx.productIdentifier);
+  delete holder.store.quotes[tx.productIdentifier];
+  holder.credits += credits;
+  holder.store.boughtCredits += credits;
+  return credits;
+}
+
+function unlockStarter(ledger: StoreLedger): void {
+  ledger.starterBought = true;
+  const cosmetic = MONETIZATION.products.starterBundle.cosmetic;
+  if (!ledger.cosmetics.includes(cosmetic)) ledger.cosmetics.push(cosmetic);
 }
 
 export interface ReconcileResult {
@@ -108,6 +165,9 @@ export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | 
   const cutoff = holder.store.since - MONETIZATION.reconcileSlackMs;
   let granted = 0;
   for (const tx of info.nonSubscriptionTransactions ?? []) {
+    // The Starter Bundle is non-consumable: its cosmetic and "already bought" follow the store account on
+    // any install, while its Credits and helpers come only with a purchase made on this install.
+    if (tx.productIdentifier === MONETIZATION.products.starterBundle.productId) unlockStarter(holder.store);
     const at = tx.purchaseDate ? Date.parse(tx.purchaseDate) : NaN;
     if (!Number.isFinite(at) || at < cutoff) continue;
     granted += grantTransaction(holder, tx);
@@ -128,8 +188,26 @@ export function rewardedLeft(ledger: StoreLedger, now = Date.now()): number {
   return Math.max(0, MONETIZATION.rewarded.perDay - views);
 }
 
+export interface WaveInfo {
+  wave?: number;
+  mode?: string;
+  longNightWave?: number;
+}
+
+/**
+ * Credits one rewarded ad pays: a share of the current wave's clear bonus, or the base amount times the
+ * season multiplier when that is more, rounded to 50.
+ */
+export function rewardedCredits(holder: LedgerHolder & WaveInfo): number {
+  const rule = MONETIZATION.rewarded;
+  const wave = Math.max(1, (holder.mode === "longNight" ? holder.longNightWave : holder.wave) ?? 1);
+  const clear = ECONOMY.clearBase + ECONOMY.clearPerWave * wave;
+  const credits = Math.max(rule.baseCredits * seasonMultiplier(seasonOf(holder)), clear * rule.clearShare);
+  return Math.round(credits / 50) * 50;
+}
+
 /** Records one finished rewarded ad and adds its Credits. Returns 0 once the daily cap is reached. */
-export function grantRewarded(holder: LedgerHolder, now = Date.now()): number {
+export function grantRewarded(holder: LedgerHolder & WaveInfo, now = Date.now()): number {
   if (rewardedLeft(holder.store, now) <= 0) return 0;
   const today = dayKey(now);
   if (holder.store.adDay !== today) {
@@ -137,8 +215,33 @@ export function grantRewarded(holder: LedgerHolder, now = Date.now()): number {
     holder.store.adViews = 0;
   }
   holder.store.adViews += 1;
-  holder.credits += MONETIZATION.rewarded.credits;
-  return MONETIZATION.rewarded.credits;
+  const credits = rewardedCredits(holder);
+  holder.credits += credits;
+  return credits;
+}
+
+export interface StarterWindow {
+  wave?: number;
+  campaignWave?: number;
+}
+
+/**
+ * Whether the Starter Bundle is on offer: not bought, the campaign past `fromWave - 1`, before `untilWave`,
+ * and within `hours` of the first offer. Records the first offer time.
+ */
+export function starterOffered(holder: LedgerHolder & StarterWindow, now = Date.now()): boolean {
+  const rule = MONETIZATION.products.starterBundle;
+  const ledger = holder.store;
+  if (ledger.starterBought) return false;
+  const wave = holder.campaignWave ?? holder.wave ?? 1;
+  if (ledger.starterOfferedAt > 0) {
+    // A clock wound back can't make the offer start later.
+    if (ledger.starterOfferedAt > now) ledger.starterOfferedAt = now;
+    return wave < rule.untilWave && now - ledger.starterOfferedAt < rule.hours * 60 * 60 * 1000;
+  }
+  if (wave < rule.fromWave || wave >= rule.untilWave) return false;
+  ledger.starterOfferedAt = now;
+  return true;
 }
 
 /** Counts a finished wave toward the next interstitial. */

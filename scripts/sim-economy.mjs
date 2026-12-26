@@ -1,10 +1,10 @@
-// Plays waves 1-100 in order like a player would: shop, fight, repair after a loss, retry. Reports Credits and time per wave
-// against the pacing targets in the progression plan.
+// Plays waves 1-100 in order like a player would: shop, fight, repair after a loss, retry, and earn in The Long Night
+// after a few losses in a row. Reports Credits and time per wave against the pacing targets in the progression plan.
 // npx tsx scripts/sim-economy.mjs [--aims=active,casual] [--json=out.json] [--report]
 // --report prints the numbers without failing on the targets. Time is sim seconds plus SHED_SECONDS per attempt, so a
 // bot's pace: real players take about 2-3 times as long.
 import { BUGS, ELEMENTS, ECONOMY, GUNS, MAX_GUN_LEVEL, PRICES } from "../src/data.ts";
-import { buy, copyPrice, gunLevelOf, newGame, repairCost, startWave, tick } from "../src/game.ts";
+import { buy, copyPrice, enterLongNight, gunLevelOf, leaveLongNight, longNightUnlocked, newGame, repairCost, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
 import { MAX_COPIES } from "../src/layout.ts";
 
@@ -13,6 +13,8 @@ const AIMS = (args.aims ?? "active,casual").split(",");
 const LAST_WAVE = 100;
 const SHED_SECONDS = 20;
 const MAX_ATTEMPTS = 400;
+/** After this many losses in a row on one wave, the player goes to earn in The Long Night. */
+const STUCK_AFTER = 3;
 
 /** Same aims as sim-difficulty. */
 const STRATEGIES = {
@@ -128,35 +130,61 @@ function playthrough(aimName) {
   const state = newGame();
   const bought = new Map();
   const rows = [];
+  const nights = [];
   let wave = 1;
   let earned = 0;
   let seconds = 0;
-  while (wave <= LAST_WAVE && rows.length < MAX_ATTEMPTS) {
-    if (wave > 50) {
-      state.mode = "yearTwo";
-      state.liveYard = true;
-    }
-    state.wave = wave;
-    state.campaignWave = wave;
+  let lostInRow = 0;
+  const mend = () => {
     if (state.houseHp <= 0 && state.credits < repairCost(state)) buy(state, "patch");
     else if (repairCost(state) > 0) buy(state, "repair");
-    if (repairCost(state) === 0) shop(state, bought, wave);
+  };
+  const fight = () => {
     const before = state.credits;
     startWave(state);
     for (let i = 0; i < 60 * 600 && state.phase === "play"; i++) {
       if (i % shooter.look === 0) aim(state, rand, shooter.spread);
       tick(state, 1 / 60, shooter.holds(i));
     }
-    const won = state.phase !== "play" && state.houseHp > 0;
     const gained = state.credits - before;
     earned += gained;
     seconds += state.time + SHED_SECONDS;
-    rows.push({ wave, won, gained, seconds: Math.round(state.time), earned, minutes: seconds / 60, onHand: state.credits });
+    return { won: state.phase !== "play" && state.houseHp > 0, gained, time: state.time };
+  };
+  while (wave <= LAST_WAVE && rows.length + nights.length < MAX_ATTEMPTS) {
+    // Stuck on a wave: earn in The Long Night until a night is lost, as a stuck player would.
+    if (lostInRow >= STUCK_AFTER && longNightUnlocked(state)) {
+      lostInRow = 0;
+      state.wave = wave;
+      state.campaignWave = wave;
+      mend();
+      enterLongNight(state);
+      for (let night = 0; night < 10 && rows.length + nights.length < MAX_ATTEMPTS; night++) {
+        mend();
+        const result = fight();
+        nights.push({ night: state.longNightWave, ...result });
+        if (!result.won) break;
+        state.longNightWave += 1;
+        state.longNightBest = Math.max(state.longNightBest, state.longNightWave - 1);
+      }
+      leaveLongNight(state);
+    }
+    if (wave > 50) {
+      state.mode = "yearTwo";
+      state.liveYard = true;
+    }
+    state.wave = wave;
+    state.campaignWave = wave;
+    mend();
+    if (repairCost(state) === 0) shop(state, bought, wave);
+    const { won, gained, time } = fight();
+    rows.push({ wave, won, gained, seconds: Math.round(time), earned, minutes: seconds / 60, onHand: state.credits });
+    lostInRow = won ? 0 : lostInRow + 1;
     if (won) wave += 1;
   }
   const finished = wave > LAST_WAVE;
   const allBought = bought.size === SHOPPING.length ? Math.max(...bought.values()) : null;
-  return { aim: aimName, rows, finished, allBought, unspent: state.credits, boughtCount: bought.size };
+  return { aim: aimName, rows, nights, finished, allBought, unspent: state.credits, boughtCount: bought.size };
 }
 
 const catalogue = shedCatalogue();
@@ -177,7 +205,9 @@ for (const run of runs) {
   const lossShare = losses.filter((row) => wins.has(row.wave)).map((row) => row.gained / Math.max(1, wins.get(row.wave)));
   run.lossShare = lossShare.length ? Math.max(...lossShare) : 0;
   run.losses = losses.length;
+  const nightPay = run.nights.reduce((sum, night) => sum + night.gained, 0);
   console.log(`\n${run.aim}: ${run.rows.length} attempts, ${run.losses} losses${run.finished ? "" : ` · stuck at wave ${run.rows.at(-1).wave}`}`);
+  if (run.nights.length) console.log(`  when stuck: ${run.nights.length} Long Night nights paid ${nightPay.toLocaleString("en-US")}`);
   for (const wave of MILESTONES) {
     const row = at(run, wave);
     if (row) console.log(`  through wave ${String(wave).padStart(3)}: ${row.minutes.toFixed(1).padStart(6)} min, earned ${row.earned.toLocaleString("en-US").padStart(9)}, on hand ${row.onHand.toLocaleString("en-US")}`);
@@ -208,10 +238,11 @@ if (args.json) {
  * like winning. Later seasons raise the bar; see the progression plan.
  */
 const TARGETS = {
-  /** The active bot shouldn't own everything until Year Two is well under way. */
+  /** Playing straight through, the active bot shouldn't own everything until Year Two is well under way. The casual bot
+   * grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
   allBoughtFrom: 60,
-  /** Per-gun levels mustn't make the climb a wall. This seed retries wave 47 about a dozen times even on the old economy. */
-  activeLossesMax: 30,
+  /** Per-gun levels mustn't make the climb a wall. This seed loses 6 times on the old economy too. */
+  activeLossesMax: 20,
   /** Nor make it trivial: the bot still needs about an hour of sim time to reach the Lance. */
   minutesToWave41Min: 45,
 };
@@ -220,13 +251,13 @@ if (!("report" in args)) {
   const failures = [];
   for (const run of runs) {
     if (!run.finished) failures.push(`${run.aim}: stuck at wave ${run.rows.at(-1).wave}`);
-    if (run.allBought != null && run.allBought < TARGETS.allBoughtFrom) failures.push(`${run.aim}: whole Shed bought before wave ${run.allBought}`);
   }
   const lostPay = lossPayout();
   if (lostPay !== 10 * ELEMENTS.chitinium.credits) failures.push(`a lost wave with 10 Chitinium pending paid ${lostPay}, not the drops alone`);
   const active = runs.find((run) => run.aim === "active");
   if (active) {
     if (active.losses > TARGETS.activeLossesMax) failures.push(`active: ${active.losses} losses`);
+    if (active.allBought != null && active.allBought < TARGETS.allBoughtFrom) failures.push(`active: whole Shed bought before wave ${active.allBought}`);
     const lance = at(active, 41);
     if (lance && lance.minutes < TARGETS.minutesToWave41Min) failures.push(`active: wave 41 after ${lance.minutes.toFixed(1)} min`);
   }

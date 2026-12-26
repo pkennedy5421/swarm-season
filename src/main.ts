@@ -76,6 +76,7 @@ import {
 import { blastShake, bombBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
+import { leaveApp, onBackButton } from "./native";
 import {
   drawPaintedBug,
   drawPaintedHouse,
@@ -207,6 +208,8 @@ window.addEventListener("storage", (event) => {
   dragging = false;
   renderUi();
 });
+
+onBackButton(onBack);
 
 // The newest tab claims the save at once, so any older tab gets a storage event and stops saving.
 persist();
@@ -367,6 +370,24 @@ function resumeGame(): void {
 function togglePause(): void {
   if (paused) resumeGame();
   else pauseGame();
+}
+
+/** Android Back: a running wave pauses first, sub-screens go back, and only then the app leaves. */
+function onBack(): void {
+  if (notice === "confirm-reset") return onAction("notice-close");
+  if (notice === "confirm-replace") return onAction("notice-unreadable");
+  if (notice) return leaveApp();
+  if (state.phase === "play" && !paused) {
+    pauseGame();
+    toast = "Paused. Back again to leave";
+    toastLife = 2.5;
+    return;
+  }
+  if (state.phase === "arrange") return onAction("arrange-done");
+  if (state.phase === "guide" && state.guideFocus) return onAction("guide-back");
+  if (state.phase === "guide" || state.phase === "daily") return onAction("meta-back");
+  persist();
+  leaveApp();
 }
 
 function onHudPress(target: HTMLElement | null): boolean {

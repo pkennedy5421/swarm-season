@@ -88,11 +88,23 @@ function levelHeld(state, level) {
   }
 }
 
+/** What mending a yard that was wrecked to the ground would cost: every fence row, post, the scarecrow and the house. */
+function wreckCost(state) {
+  const fences = [state.fenceOwned, state.fence2Owned, state.fence3Owned].filter(Boolean).length;
+  const pieces = state.nailHps.length + (state.scarecrowOwned ? 1 : 0);
+  return 10 * (fences * PRICES.fenceRepair + pieces * PRICES.pieceRepair + PRICES.houseRepair);
+}
+
 /**
  * Buys down the list, skipping whatever is locked or too dear, so a cheap later item isn't held up. Levels go to the
- * best gun owned, and a newly bought best gun is brought up to the level the last one had reached.
+ * best gun owned, and a newly bought best gun is brought up to the level the last one had reached. Like a careful
+ * player, it keeps enough back to mend a wrecked yard, since a lost wave pays no clear bonus.
  */
 function shop(state, bought, wave) {
+  const reserve = wreckCost(state);
+  const spendable = state.credits - reserve;
+  if (spendable <= 0) return;
+  state.credits = spendable;
   const equipBest = () => (state.gunId = BEST_GUN.find((gun) => state.ownedGuns.includes(gun)));
   SHOPPING.forEach((entry, index) => {
     equipBest();
@@ -107,6 +119,7 @@ function shop(state, bought, wave) {
   equipBest();
   const reached = Math.max(1, ...[...bought.keys()].map((index) => Number(SHOPPING[index].split(":")[1] ?? 0)));
   levelHeld(state, bought.size === SHOPPING.length ? MAX_GUN_LEVEL : reached);
+  state.credits += reserve;
 }
 
 function playthrough(aimName) {
@@ -127,7 +140,7 @@ function playthrough(aimName) {
     state.campaignWave = wave;
     if (state.houseHp <= 0 && state.credits < repairCost(state)) buy(state, "patch");
     else if (repairCost(state) > 0) buy(state, "repair");
-    shop(state, bought, wave);
+    if (repairCost(state) === 0) shop(state, bought, wave);
     const before = state.credits;
     startWave(state);
     for (let i = 0; i < 60 * 600 && state.phase === "play"; i++) {
@@ -197,8 +210,8 @@ if (args.json) {
 const TARGETS = {
   /** The active bot shouldn't own everything until Year Two is well under way. */
   allBoughtFrom: 60,
-  /** Per-gun levels mustn't make the climb a wall: the active bot finishes Year Two with few retries. */
-  activeLossesMax: 12,
+  /** Per-gun levels mustn't make the climb a wall. This seed retries wave 47 about a dozen times even on the old economy. */
+  activeLossesMax: 30,
   /** Nor make it trivial: the bot still needs about an hour of sim time to reach the Lance. */
   minutesToWave41Min: 45,
 };

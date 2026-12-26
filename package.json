@@ -6,10 +6,28 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4173",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 4173"
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "cap:sync": "npm run build && cap sync",
+    "cap:assets": "node scripts/make-app-assets.mjs && capacitor-assets generate --android --ios --iconBackgroundColor '#24301c' --iconBackgroundColorDark '#24301c' --splashBackgroundColor '#141a12' --splashBackgroundColorDark '#141a12' && node scripts/compress-app-assets.mjs",
+    "android:build": "npm run build && cap sync android && cd android && ./gradlew assembleDebug",
+    "android:bundle": "npm run build && cap sync android && cd android && ./gradlew bundleRelease",
+    "android:open": "cap open android",
+    "ios:sync": "npm run build && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.7.2",
+    "sharp": "^0.35.6",
     "typescript": "^5.7.2",
     "vite": "^6.0.6"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/app": "^8.1.3",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
+    "@capacitor/preferences": "^8.0.2",
+    "@capacitor/splash-screen": "^8.0.3"
   }
 }

@@ -19,8 +19,9 @@ export const TIER_PRICE_STEP = 2.5;
 export const TIER_SEASON = [0, 1, 2, 3, 4];
 /** From Tier III on, a tier also needs its blueprint: the trophy of that season's first boss. */
 export const TIER_BLUEPRINT: (string | null)[] = [null, null, null, "gourdGolem", null];
-/** Mk II guns open with Tier II. */
+/** Mk II guns open with Tier II, Mk III with Tier III (same season and blueprint). */
 export const MARK_TIER = 2;
+export const MAX_MARK = 3;
 
 /** Each line's names by tier, and what the next evolve does (Tier II, then Tier III). */
 export const LINES: Record<LineId, { names: [string, string, string]; evolve: [string, string] }> = {
@@ -93,24 +94,43 @@ export const GUN_MARK_NAMES: Record<GunId, string> = {
   lance: "Prism Lance",
   hail: "Blizzard Cannon",
 };
+export const GUN_MARK3_NAMES: Record<GunId, string> = {
+  pellet: "Buzzsaw Repeater",
+  salt: "Frag Scatter",
+  nailGun: "Rail Driver",
+  soaker: "Glacier Soaker",
+  spud: "Spud Mortar",
+  zap: "Storm Rifle",
+  torch: "Sun Torch",
+  firework: "Rocket Battery",
+  lance: "Starlance",
+  hail: "Avalanche Cannon",
+};
 /** Damage of a Mk II gun against Mk I at the same level. */
 export const GUN_MARK_POWER = 1.35;
+/** Damage by mark (index = mark - 1). */
+export const GUN_MARK_POWERS = [1, GUN_MARK_POWER, 1.8];
 
 export function gunMark(state: Pick<GameState, "gunMarks">, gun: GunId): number {
-  return Math.max(1, Math.min(2, state.gunMarks?.[gun] ?? 1));
+  return Math.max(1, Math.min(MAX_MARK, state.gunMarks?.[gun] ?? 1));
+}
+
+/** A gun's name at a mark (its current mark by default). */
+export function markName(gun: GunId, mark: number): string {
+  return mark >= 3 ? GUN_MARK3_NAMES[gun] : mark === 2 ? GUN_MARK_NAMES[gun] : GUNS[gun].name;
 }
 
 export function gunName(state: Pick<GameState, "gunMarks">, gun: GunId): string {
-  return gunMark(state, gun) >= 2 ? GUN_MARK_NAMES[gun] : GUNS[gun].name;
+  return markName(gun, gunMark(state, gun));
 }
 
 export function gunMarkPower(state: Pick<GameState, "gunMarks">, gun: GunId): number {
-  return gunMark(state, gun) >= 2 ? GUN_MARK_POWER : 1;
+  return GUN_MARK_POWERS[gunMark(state, gun) - 1];
 }
 
-/** Mk II price: the gun's price times the tier step. The free Pellet Popper counts as the Salt Scatter's price. */
-export function gunMarkPrice(gun: GunId): number {
-  return Math.round((Math.max(GUNS.salt.price, GUNS[gun].price) * TIER_PRICE_STEP) / 50) * 50;
+/** Price to reach `mark` (Mk II by default): the gun's price times the tier step per mark. The free Pellet Popper counts as the Salt Scatter's price. */
+export function gunMarkPrice(gun: GunId, mark = 2): number {
+  return Math.round((Math.max(GUNS.salt.price, GUNS[gun].price) * tierPriceFactor(mark)) / 50) * 50;
 }
 
 /* ---------- retired pieces ---------- */

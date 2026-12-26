@@ -77,6 +77,7 @@ import {
   tierSeasonLock,
   tierUnlocked,
   MARK_TIER,
+  MAX_MARK,
   type LineId,
 } from "./tiers";
 import { pieceCount, placedSpots, settleYard, spotOf, standingSpots, zapPoleReachSpots, type YardLayout } from "./arrange";
@@ -2408,11 +2409,13 @@ export function evolveLock(state: GameState, line: LineId): string | null {
   return null;
 }
 
-/** Why a gun can't reach Mk II yet, or null when it can (Credits aside). */
+/** Why a gun can't reach its next mark yet, or null when it can (Credits aside). */
 export function markLock(state: GameState, gun: GunId): string | null {
   if (!state.ownedGuns.includes(gun)) return "Buy the gun first";
-  if (gunMark(state, gun) >= 2) return "Top mark for now";
-  if (!tierUnlocked(state, MARK_TIER)) return tierSeasonLock(MARK_TIER);
+  const next = gunMark(state, gun) + 1;
+  if (next > MAX_MARK) return "Top mark for now";
+  const tier = MARK_TIER + next - 2;
+  if (!tierUnlocked(state, tier)) return tierSeasonLock(tier, state);
   if (gunLevelOf(state, gun) < MAX_GUN_LEVEL) return `Needs level ${MAX_GUN_LEVEL}`;
   return null;
 }
@@ -2532,8 +2535,9 @@ function buyItem(state: GameState, item: string): string {
     if (!(gun in GUN_MARK_NAMES)) return "Locked or owned";
     const lock = markLock(state, gun);
     if (lock) return lock;
-    return pay(state, gunMarkPrice(gun), () => {
-      state.gunMarks[gun] = 2;
+    const next = gunMark(state, gun) + 1;
+    return pay(state, gunMarkPrice(gun, next), () => {
+      state.gunMarks[gun] = next;
     });
   }
   if (item === "liveYard") {

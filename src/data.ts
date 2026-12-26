@@ -1012,7 +1012,7 @@ export const PRICES = {
   homestead: 37500,
   stronghold: 57000,
   fortress: 84000,
-  villa: 150000,
+  villa: 300000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

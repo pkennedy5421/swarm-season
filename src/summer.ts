@@ -47,6 +47,8 @@ export interface SeasonWaves {
   ease: Record<number, number>;
   /** The mixed-in fodder of pressure packs. */
   packs: BugKind[];
+  /** Scales the length and bug count of every wave but the boss's (1 by default). */
+  stretch?: number;
 }
 
 export const SUMMER_YARDS: Yard[] = [
@@ -93,8 +95,9 @@ export function buildSeasonWave(season: SeasonWaves, wave: number): Spawn[] {
   const pool: BugKind[] = [...season.carry, ...met, ...fresh];
   const breather = chapter === 1 || chapter === 6;
   const boss = chapter === 10;
-  const count = boss ? 10 : breather ? 10 : 12 + chapter;
-  const length = boss ? 150 : breather ? 70 : 80 + chapter * 3;
+  const stretch = boss ? 1 : season.stretch ?? 1;
+  const count = Math.round((boss ? 10 : breather ? 10 : 12 + chapter) * stretch);
+  const length = Math.round((boss ? 150 : breather ? 70 : 80 + chapter * 3) * stretch);
   const spawns: Spawn[] = [];
   if (boss) spawns.push({ at: 0.8, kind: yard.boss, x: 195 });
   if (chapter === 5) spawns.push({ at: 0.8, kind: yard.elite, x: 195 });

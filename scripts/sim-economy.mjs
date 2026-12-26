@@ -33,8 +33,8 @@ const SHOPPING = [
   "salt", "soaker", "spud", "torch",
   // Tier II and Mk II open with the Lantern Moth Trophy, so in Spring Rematch.
   ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
-  // Summer's own buys, then Tier III once the Gourd Golem's blueprint is in.
-  "hail", "villa", ...LINE_IDS.map((line) => `evolve:${line}`),
+  // Summer's own buys, then Tier III and Mk III once the Gourd Golem's blueprint is in.
+  "hail", "villa", ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
 ];
 /** Tier II and Mk II buys, which open with the Lantern Moth Trophy. */
 const TIERED = (entry) => entry.startsWith("evolve:") || entry.startsWith("mark:");
@@ -55,7 +55,7 @@ function shedCatalogue() {
   for (const [id, max] of Object.entries(MAX_COPIES)) for (let owned = 0; owned < max; owned++) items.push({ id: `${id} ${owned + 1}`, cost: copyPrice(id, owned) });
   for (const line of LINE_IDS) items.push({ id: `${line} Tier II`, cost: evolvePrice(line, 1, MAX_COPIES[line] ?? 1) });
   for (const line of LINE_IDS) items.push({ id: `${line} Tier III`, cost: evolvePrice(line, 2, MAX_COPIES[line] ?? 1) });
-  for (const gun of Object.keys(GUNS)) items.push({ id: `${gun} Mk II`, cost: gunMarkPrice(gun) });
+  for (const gun of Object.keys(GUNS)) items.push({ id: `${gun} Mk II`, cost: gunMarkPrice(gun) }, { id: `${gun} Mk III`, cost: gunMarkPrice(gun, 3) });
   return items;
 }
 

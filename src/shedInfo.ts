@@ -18,8 +18,9 @@ import {
 import { GUIDE_TIPS } from "./guide";
 import { MAX_COPIES, type MultiPiece } from "./layout";
 import {
-  GUN_MARK_NAMES,
-  GUN_MARK_POWER,
+  GUN_MARK_POWERS,
+  MAX_MARK,
+  markName,
   LINES,
   LINE_IDS,
   MAX_TIER,
@@ -184,14 +185,16 @@ function evolveInfo(state: GameState, line: LineId): ShedInfo | null {
 }
 
 function markInfo(state: GameState, gun: GunId): ShedInfo | null {
-  if (gunMark(state, gun) >= 2) return null;
+  const next = gunMark(state, gun) + 1;
+  if (next > MAX_MARK) return null;
   const level = gunLevelOf(state, gun);
-  const { damage } = gunStats(gun, level);
+  const damage = gunStats(gun, level).damage * gunMarkPower(state, gun);
+  const step = GUN_MARK_POWERS[next - 1] / GUN_MARK_POWERS[next - 2];
   return {
-    what: `Evolves your ${GUNS[gun].name} into the ${GUN_MARK_NAMES[gun]}. It keeps its level and everything it does, and hits harder.`,
+    what: `Evolves your ${gunName(state, gun)} into the ${markName(gun, next)}. It keeps its level and everything it does, and hits harder.`,
     stats: [
-      `×${num(GUN_MARK_POWER)} damage: ${num(damage)} → ${num(damage * GUN_MARK_POWER)} per shot at level ${level}`,
-      `${gunMarkPrice(gun)} Credits`,
+      `×${num(step)} damage: ${num(damage)} → ${num(damage * step)} per shot at level ${level}`,
+      `${gunMarkPrice(gun, next)} Credits`,
       markLock(state, gun) ?? "Ready to evolve",
     ],
   };

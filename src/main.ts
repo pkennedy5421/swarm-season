@@ -106,7 +106,7 @@ import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
 import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
 import {
-  GUN_MARK_NAMES,
+  MAX_MARK,
   LINES,
   MAX_TIER,
   evolvePrice,
@@ -116,6 +116,8 @@ import {
   gunMark,
   gunMarkPrice,
   gunName,
+  markName,
+  tierNumeral,
   lineName,
   lineTier,
   type LineId,
@@ -144,6 +146,27 @@ const GUN_SHORT: Record<GunId, string> = {
   firework: "Firework",
   lance: "Lance",
   hail: "Hail",
+};
+
+/** What each season's last wave unlocks, for its "cleared" screen. */
+const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; button?: string }> = {
+  50: {
+    name: "Spring",
+    boss: "The Lantern Moth",
+    next: "You reached <strong>Summer</strong>: five new yards from the Beach Dunes to the Storm Front, and Tier II defenses and Mk II guns in Dot's Shed.",
+    button: "Start Summer",
+  },
+  100: {
+    name: "Summer",
+    boss: "The Locust King",
+    next: "You reached <strong>Autumn</strong>: five new yards from the Pumpkin Patch to the First Frost. Beat the Gourd Golem at wave 110 for the blueprint that opens Tier III.",
+    button: "Start Autumn",
+  },
+  150: {
+    name: "Autumn",
+    boss: "The Frost Widow",
+    next: "You reached <strong>Winter</strong>, which opens Tier IV. Its yards arrive in a coming update; until then, The Long Night and Spring Rematch are open.",
+  },
 };
 
 // Where the HUD choice lived before it moved into the save (v14).
@@ -1553,27 +1576,6 @@ function guideHtml(): string {
   </div>`;
 }
 
-/** What each season's last wave unlocks, for its "cleared" screen. */
-const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; button?: string }> = {
-  50: {
-    name: "Spring",
-    boss: "The Lantern Moth",
-    next: "You reached <strong>Summer</strong>: five new yards from the Beach Dunes to the Storm Front, and Tier II defenses and Mk II guns in Dot's Shed.",
-    button: "Start Summer",
-  },
-  100: {
-    name: "Summer",
-    boss: "The Locust King",
-    next: "You reached <strong>Autumn</strong>: five new yards from the Pumpkin Patch to the First Frost. Beat the Gourd Golem at wave 110 for the blueprint that opens Tier III.",
-    button: "Start Autumn",
-  },
-  150: {
-    name: "Autumn",
-    boss: "The Frost Widow",
-    next: "You reached <strong>Winter</strong>, which opens Tier IV. Its yards arrive in a coming update; until then, The Long Night and Spring Rematch are open.",
-  },
-};
-
 /** A season's last wave (or Spring Rematch's) is down: what opened, and where to go next. */
 function wonHtml(): string {
   const rematchDone = state.mode === "rematch";
@@ -1709,11 +1711,12 @@ function offenseItems(gunCost: number): string {
   ].join("");
 }
 
-/** Evolving a gun to Mk II: same gun and level, renamed and harder-hitting. */
+/** Evolving a gun to its next mark: same gun and level, renamed and harder-hitting. */
 function markItem(gun: GunId): string {
-  if (gunMark(state, gun) >= 2) return "";
+  const next = gunMark(state, gun) + 1;
+  if (next > MAX_MARK) return "";
   const lock = markLock(state, gun);
-  return item(`mark:${gun}`, `Evolve to ${GUN_MARK_NAMES[gun]}`, lock ?? `Mk II of your ${GUNS[gun].name}, same level`, lock ? "Locked" : `${gunMarkPrice(gun)}`, Boolean(lock));
+  return item(`mark:${gun}`, `Evolve to ${markName(gun, next)}`, lock ?? `Mk ${tierNumeral(next)} of your ${gunName(state, gun)}, same level`, lock ? "Locked" : `${gunMarkPrice(gun, next)}`, Boolean(lock));
 }
 
 /** Evolving a yard line to its next tier: every copy changes in its own spot. Shown once the line is owned. */

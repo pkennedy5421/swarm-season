@@ -128,7 +128,7 @@ export function threatScale(state: { mode: PlayMode; wave: number; longNightWave
     const yearIndex = state.wave - CAMPAIGN_MAX; // 1..50 for waves 51..100
     return REMATCH.hp + yearIndex * REMATCH.hpPerWave;
   }
-  if (state.wave > SUMMER_LAST) return AUTUMN.hp + (state.wave - SUMMER_LAST) * AUTUMN.hpPerWave;
+  if (state.wave > SUMMER_LAST) return AUTUMN.hp + (state.wave - SUMMER_LAST) * AUTUMN.hpPerWave + (state.wave % 5 && state.wave > AUTUMN.markFrom ? AUTUMN.markHp + (state.wave - AUTUMN.markFrom) * AUTUMN.markHpPerWave : 0);
   if (state.wave > CAMPAIGN_MAX) return SUMMER.hp + (state.wave - CAMPAIGN_MAX) * SUMMER.hpPerWave;
   if (state.wave <= 4) return 1;
   return 1 + Math.min(EARLY.hpCap, (state.wave - 4) * EARLY.hpPerWave) + Math.min(LATE.hpCap, lateDepth(state) * LATE.hpPerWave) + lanceDepth(state) * LATE.lanceHpPerWave;
@@ -138,8 +138,9 @@ export function threatScale(state: { mode: PlayMode; wave: number; longNightWave
 export const REMATCH = { hp: 3, hpPerWave: 0.03, lanceDepth: 9 };
 /** Summer opens on skins a little tougher than Spring's wave 50 (Tier II is open by then) and climbs to about 5.5x. */
 export const SUMMER = { hp: 3.3, hpPerWave: 0.03, lanceDepth: 9 };
-/** Autumn opens a little past Summer's close (Tier III is coming) and climbs. */
-export const AUTUMN = { hp: 5, hpPerWave: 0.045, lanceDepth: 9 };
+/** Autumn opens a little past Summer's close (Tier III is coming) and climbs, faster once Mk III guns open after
+ * wave 110. Elite and boss waves (every fifth) keep the plain climb: their bosses are tuned on it. */
+export const AUTUMN = { hp: 5, hpPerWave: 0.045, markFrom: 110, markHp: 0.8, markHpPerWave: 0.05, lanceDepth: 9 };
 /** Waves 5 and up get tougher skins before the late ramp joins in. */
 export const EARLY = { hpPerWave: 0.07, hpCap: 0.5, speedPerWave: 0.012, speedCap: 0.12, chewPerWave: 0.06, chewCap: 0.6 };
 

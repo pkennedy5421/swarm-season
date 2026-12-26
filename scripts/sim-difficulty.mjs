@@ -42,9 +42,9 @@ const SHOPPING = [
   "popPots", "yardLamp", "scarecrow", "saltRing",
   // Tier II and Mk II open in Summer.
   ...["nail", "zapPole", "sprinkler", "burnerVent", "lobPot", "snap", "glue", "beeBox", "yardLamp", "scarecrow", "thumper"].map((line) => `evolve:${line}`), "mark:lance",
-  // Summer's own buys, then Tier III with the Gourd Golem's blueprint.
+  // Summer's own buys, then Tier III and Mk III with the Gourd Golem's blueprint.
   "hail", "villa",
-  ...["nail", "zapPole", "sprinkler", "burnerVent", "lobPot", "snap", "glue", "beeBox", "yardLamp", "scarecrow", "thumper"].map((line) => `evolve:${line}`),
+  ...["nail", "zapPole", "sprinkler", "burnerVent", "lobPot", "snap", "glue", "beeBox", "yardLamp", "scarecrow", "thumper"].map((line) => `evolve:${line}`), "mark:lance",
 ];
 
 const planCache = new Map();

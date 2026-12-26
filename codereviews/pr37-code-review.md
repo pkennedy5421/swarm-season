@@ -95,3 +95,27 @@ The PR is one commit (`b7afe52`) on `7721008`, which is now behind `main` (PRs #
 **Request changes.** Fix the fence rebuy (finding 1) and lower the migration backfill (finding 2), each with a `sim-sell` case. Then rebase onto `main` with `SAVE_VERSION` bumped to 15 or 16 and the `main.ts` conflict resolved as described. After that it's ready to merge. The minor items can be follow-ups.
 
 I made no code changes besides this file. The probe and Playwright scripts are under `/tmp/pr37-probe`, and a `vite preview` of the branch is still running in the tmux session `pr37-preview` (port 4187).
+
+### Status
+
+Addressed on the branch after this review (commits `2243884` and the merge of `main` at `31c2941`):
+
+- **1. Fence HP compounding: fixed.** `buyItem` builds every fence row from `FENCE_BASE` (230/320/360), never from the current max. The first fence can't be sold while a rebuild is owned ("Sell Plank Rebuild first"), so the rebuild ladder unwinds in order and no yard is left with a rebuild but no fence. Saves from 10 up to 15 whose owned fence max is off its base are rescaled on load, which repairs any fence inflated by the preview build. `sim-sell` covers it: the fence is blocked under each rebuild; 4 sell-and-rebuy loops per material leave the fence at 230 and the same rebuilt max; a fence bought on Plank with a scaled max gets Plank health once (this case fails with the old `buyItem`); the outer rows don't grow.
+- **2. Legacy prices: fixed.** Only `migrateSave` adds prices, at half of today's list, for saves that had no `paid`, and those prices are marked in a new `paidEstimated` field. The confirm then says "60% of 1950, its estimated price from before the Shed kept receipts". At runtime, `reconcileLedger` only trims, and an owned unit with no price on record can't be sold ("Not bought in the Shed"). `sellQuote` is read-only. `sim-sell` checks that a migrated mid-campaign yard sold off completely refunds at most a third of its list value, and that an unpaid item can't be sold.
+- **3. Rebase: done.** Merged with `main` through PR #34. `SAVE_VERSION` is **16**, chained after PR #34's v15. `store` and `hudOpen` survive the migration, and both are in `NOT_UNDONE`. `sim-sell` migrates real v14 and v15 saves from `main`. `main.ts` was resolved as described. The `style.css` conflict with the store styles kept both sides.
+- **Minor, fixed:**
+  - The undo list is dropped when the save version changes, and malformed entries are dropped on load.
+  - `undoPurchase` no longer throws on a missing object field.
+  - `NOT_UNDONE` has a comment saying where new non-yard fields belong.
+  - "It comes out of the yard" only shows for placed pieces; stored singles don't get it.
+  - Esc closes the sell confirm. It has `role="dialog"`/`aria-modal`, and focus goes to "Keep it".
+  - Undo and Sell buttons are 44 px tall with a 10 px gap. The undo bar button is 44 px.
+  - From Arrange yard, the confirm sits at the top on a phone and in the left margin on desktop, so the fences and house stay visible.
+  - The gun-level card's button says "Sell L5".
+  - A blocked Sell has `aria-disabled` and its reason in `aria-label`.
+  - The undo bar no longer has `role="status"`.
+  - Confirm text: "Selling also ends Undo for your other purchases."
+- **Skipped:**
+  - Dialog semantics and Esc for the other notices (reset, unreadable save, other tab). That's a separate follow-up; only the sell confirm got them here.
+  - Clearing only the sold item's undo entries. A sale still clears every undo entry, as the confirm says.
+- **Checks:** `tsc --noEmit`, `npm run build`, and every sim except `sim-difficulty` pass on the merged tree, including `sim-monetization`. `sim-difficulty` was skipped, as asked. The Playwright flows were rerun on phone 390×844 touch and desktop 1440×900.

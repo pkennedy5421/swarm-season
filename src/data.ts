@@ -1073,7 +1073,7 @@ export const PRICES = {
   stronghold: 57000,
   fortress: 84000,
   villa: 300000,
-  lodge: 1000000,
+  lodge: 1200000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

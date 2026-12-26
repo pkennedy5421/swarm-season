@@ -51,6 +51,7 @@ import {
 } from "./guide";
 import { FENCE_Y, FENCE2_Y, FENCE3_Y, MAX_COPIES, roofGun2At, roofGunAt, type MultiPiece } from "./layout";
 import { pieceCount, placedSpots, settleYard, spotOf, standingSpots, zapPoleReachSpots, type YardLayout } from "./arrange";
+import { clearUndo, purchaseSnapshot, reconcileLedger, recordPurchase, type PaidLedger, type UndoEntry } from "./sell";
 import { defenseScale, laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
 
 export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily" | "arrange";
@@ -303,6 +304,10 @@ export interface GameState {
   liveSlots: LiveSlots;
   /** Arrange yard: the slot each owned defense copy stands in, or null while stored in the shed. */
   yardLayout: YardLayout;
+  /** Credits paid for each owned purchase, so a sale refunds a share of what was really paid. */
+  paid: PaidLedger;
+  /** Purchases since the last wave started, newest last. Undo takes them back in full. */
+  undo: UndoEntry[];
   /** Campaign / Year Two wave to restore when leaving The Long Night. */
   campaignWave: number;
   campaignPhase: Phase;
@@ -453,6 +458,8 @@ export function newGame(): GameState {
     liveYard: false,
     liveSlots: emptyLiveSlots(false),
     yardLayout: {},
+    paid: {},
+    undo: [],
     campaignWave: 1,
     campaignPhase: "shed",
     longNightWave: 1,
@@ -469,6 +476,8 @@ export function phaseAfterLoad(state: GameState, now = Date.now()): void {
   if (wasPlaying) back = "resume";
   state.pendingCatch = computeOvernight(state, now).credits;
   if (state.pendingCatch > 0) {
+    // The catch paid for what stood in the yard overnight, so those purchases are kept.
+    clearUndo(state);
     state.uiReturn = back;
     state.phase = "catch";
     return;
@@ -552,6 +561,10 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.phase === "arrange") merged.phase = "shed";
   if (merged.uiReturn === "arrange") merged.uiReturn = "shed";
   settleYard(merged);
+  // Before v14 nothing recorded what was paid: owned items count at today's Shed prices.
+  if (!raw.paid || typeof raw.paid !== "object" || Array.isArray(raw.paid)) merged.paid = {};
+  if (!Array.isArray(raw.undo) || merged.phase === "play" || merged.phase === "resume" || merged.uiReturn === "resume") merged.undo = [];
+  reconcileLedger(merged);
   delete (merged as typeof single).nailHp;
   delete (merged as typeof single).nailCd;
   delete (merged as typeof single).zapPoleCd;
@@ -685,6 +698,7 @@ export function leaveLongNight(state: GameState): void {
 
 export function startWave(state: GameState): void {
   ensureDaily(state);
+  clearUndo(state);
   state.guideNews = [];
   state.phase = "play";
   state.time = 0;
@@ -2213,8 +2227,13 @@ export function copyPrice(id: MultiPiece, owned: number): number {
 }
 
 export function buy(state: GameState, item: string): string {
+  reconcileLedger(state);
+  const before = purchaseSnapshot(state);
+  const credits = state.credits;
+  const gunId = state.gunId;
   const result = buyItem(state, item);
   settleYard(state);
+  if (result === "Bought") recordPurchase(state, item, credits - state.credits, before, gunId);
   return result;
 }
 
@@ -2428,7 +2447,7 @@ function buyItem(state: GameState, item: string): string {
   return "Locked or owned";
 }
 
-function rescaleFences(state: GameState): void {
+export function rescaleFences(state: GameState): void {
   const ratio1 = state.fenceOwned ? state.fenceHp / Math.max(1, state.fenceMax) : 1;
   const ratio2 = state.fence2Owned ? state.fence2Hp / Math.max(1, state.fence2Max) : 1;
   const ratio3 = state.fence3Owned ? state.fence3Hp / Math.max(1, state.fence3Max) : 1;

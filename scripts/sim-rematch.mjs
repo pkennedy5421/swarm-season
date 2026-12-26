@@ -1,7 +1,7 @@
 import {
   buy,
   enterLongNight,
-  enterYearTwo,
+  enterRematch,
   leaveLongNight,
   liveYardActive,
   migrateSave,
@@ -9,9 +9,9 @@ import {
   startWave,
   tick,
   toggleLiveSlot,
-  yearTwoUnlocked,
+  rematchUnlocked,
 } from "../src/game.ts";
-import { getWavePlan, yearTwoPlan, longNightPlan, CAMPAIGN_MAX, YEAR_TWO_MAX } from "../src/modes.ts";
+import { getWavePlan, rematchPlan, longNightPlan, CAMPAIGN_MAX, REMATCH_MAX } from "../src/modes.ts";
 import { SAVE_VERSION } from "../src/data.ts";
 
 function runWave(state, seconds = 180) {
@@ -43,26 +43,26 @@ for (const item of [
 }
 for (const gun of state.ownedGuns) state.gunLevels[gun] = 12;
 
-if (!yearTwoUnlocked(state)) {
-  console.error("year two should unlock after wave 50 stars");
+if (!rematchUnlocked(state)) {
+  console.error("Spring Rematch should unlock after wave 50 stars");
   process.exit(1);
 }
 
-const y51 = yearTwoPlan(51);
+const y51 = rematchPlan(51);
 const y1 = getWavePlan({ mode: "campaign", wave: 1, longNightWave: 1, rng: 1 });
 if (y51.length < y1.length) {
-  console.error("year two remix too short", y51.length, y1.length);
+  console.error("Spring Rematch remix too short", y51.length, y1.length);
   process.exit(1);
 }
 const glowish = y51.some((s) => String(s.kind).startsWith("glow") || s.kind === "spore" || s.kind === "magnet");
 if (!glowish) {
-  console.error("year two remix missing glow pressure", y51.slice(0, 8));
+  console.error("Spring Rematch remix missing glow pressure", y51.slice(0, 8));
   process.exit(1);
 }
 
-enterYearTwo(state);
-if (state.mode !== "yearTwo" || state.wave !== 51 || !liveYardActive(state)) {
-  console.error("enter year two failed", state.mode, state.wave, state.liveYard);
+enterRematch(state);
+if (state.mode !== "rematch" || state.wave !== 51 || !liveYardActive(state)) {
+  console.error("enter Spring Rematch failed", state.mode, state.wave, state.liveYard);
   process.exit(1);
 }
 
@@ -75,7 +75,7 @@ toggleLiveSlot(state, "nail");
 
 runWave(state, 240);
 if (state.phase === "play") {
-  console.error("year two wave 51 did not finish", { kills: state.kills, spawned: state.spawned, bugs: state.bugs.filter((b) => b.alive).length });
+  console.error("Spring Rematch wave 51 did not finish", { kills: state.kills, spawned: state.spawned, bugs: state.bugs.filter((b) => b.alive).length });
   process.exit(1);
 }
 
@@ -108,21 +108,21 @@ if (migrated.version !== SAVE_VERSION || migrated.mode !== "longNight" || !migra
 }
 
 leaveLongNight(state);
-if (state.mode !== "yearTwo") {
-  console.error("leave night should restore year two", state.mode, state.campaignWave);
+if (state.mode !== "rematch") {
+  console.error("leave night should restore Spring Rematch", state.mode, state.campaignWave);
   process.exit(1);
 }
 
 console.log(
   JSON.stringify({
     saveVersion: SAVE_VERSION,
-    yearTwoWave: 51,
-    yearTwoPlan: y51.length,
-    yearTwoPhase: midSave.phase,
+    rematchWave: 51,
+    rematchPlan: y51.length,
+    rematchPhase: midSave.phase,
     longNightBest: state.longNightBest,
     modeAfterLeave: state.mode,
     campaignMax: CAMPAIGN_MAX,
-    yearTwoMax: YEAR_TWO_MAX,
+    rematchMax: REMATCH_MAX,
     liveYard: liveYardActive(state),
     ok: true,
   }),

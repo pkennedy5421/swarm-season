@@ -2,8 +2,8 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 17;
-/** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
+export const SAVE_VERSION = 18;
+/** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 
 export type ElementId = "waxolith" | "chitinium" | "carapacine" | "swarmium" | "queenstone";
@@ -186,7 +186,7 @@ export const ECONOMY = {
 /** Damage from every yard defense, roof mount and tower, against the gun's full damage. */
 export const DEFENSE_POWER = 0.8;
 
-/** Every campaign and Year Two wave closes with a dense rush that drops no loot. */
+/** Every campaign and Spring Rematch wave closes with a dense rush that drops no loot. */
 export const FINAL_SWARM = {
   gap: 2.5,
   /** Seconds the whole rush takes to arrive. */
@@ -195,10 +195,10 @@ export const FINAL_SWARM = {
   perWave: 1.2,
   /** Late waves already carry a mid-wave swarm, so the closing rush stops growing here. */
   cap: 22,
-  /** Year Two rushes start here and grow per wave into it. */
-  yearTwoBase: 26,
-  yearTwoPerWave: 0.2,
-  yearTwoCap: 38,
+  /** Spring Rematch rushes start here and grow per wave into it. */
+  rematchBase: 26,
+  rematchPerWave: 0.2,
+  rematchCap: 38,
   /** Breather waves (11, 16, 21...) and boss waves close with a smaller rush. */
   light: 0.6,
   /** Seconds before the rush that the SWARM banner shows. */
@@ -628,7 +628,7 @@ export const LATE = {
   lanceAfter: 41,
   lanceHpPerWave: 0.22,
   lanceIronbackHpPerWave: 0.3,
-  /** The campaign's Ironback cap also grows past wave 41, since the Lance melts single targets. Year Two keeps the base cap. */
+  /** The campaign's Ironback cap also grows past wave 41, since the Lance melts single targets. Spring Rematch keeps the base cap. */
   lanceIronbacksPerWave: 1,
   /** Share of the Ironbacks that come along on a boss wave. */
   bossIronbacks: 0.4,
@@ -648,13 +648,13 @@ export const LATE = {
  * with the Repair Bench and Lookout Bell built in, the Credits they cost buy enough to make it a walkover.
  */
 export const LATE_EASE: Record<number, number> = { 29: 1.1, 34: 0.92, 35: 0.9, 36: 0.85, 37: 0.78, 38: 0.88, 39: 0.88, 41: 0.92, 48: 0.8 };
-/** The same for Year Two, by the campaign wave it remixes: Phase Moths (87) and the Prism Beetle elite (95). */
-export const YEAR_TWO_EASE: Record<number, number> = { 37: 0.8, 45: 0.75 };
+/** The same for Spring Rematch, by the campaign wave it remixes: Phase Moths (87) and the Prism Beetle elite (95). */
+export const REMATCH_EASE: Record<number, number> = { 37: 0.8, 45: 0.75 };
 
 /** From wave 8 a few Ironbacks join before the late ramp, so leaning on the yard stops working early. */
 export const EARLY_IRONBACKS = { from: 8, every: 2 };
 
-/** What the campaign spawns. Year Two keeps remixing `WAVES`. */
+/** What the campaign spawns. Spring Rematch keeps remixing `WAVES`. */
 export const CAMPAIGN_WAVES: Spawn[][] = WAVES.map((plan, index) =>
   withFinalSwarm(withLateRamp(withEarlyIronbacks(plan, index + 1), index + 1), index + 1, finalSwarmSize(index + 1)),
 );
@@ -683,7 +683,7 @@ export function lightWave(waveNumber: number): boolean {
 export function finalSwarmSize(waveNumber: number): number {
   const full =
     waveNumber > MAX_WAVE
-      ? Math.min(FINAL_SWARM.yearTwoCap, FINAL_SWARM.yearTwoBase + (waveNumber - MAX_WAVE) * FINAL_SWARM.yearTwoPerWave)
+      ? Math.min(FINAL_SWARM.rematchCap, FINAL_SWARM.rematchBase + (waveNumber - MAX_WAVE) * FINAL_SWARM.rematchPerWave)
       : Math.min(FINAL_SWARM.cap, FINAL_SWARM.base + waveNumber * FINAL_SWARM.perWave);
   return Math.round(full * (lightWave(waveNumber) ? FINAL_SWARM.light : 1));
 }
@@ -728,7 +728,7 @@ function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spa
   }));
 }
 
-/** Squeezes the plan and adds a loot-free swarm plus Ironbacks. Year Two passes its own depth. */
+/** Squeezes the plan and adds a loot-free swarm plus Ironbacks. Spring Rematch passes its own depth. */
 export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumber - LATE_AFTER): Spawn[] {
   if (depth <= 0) return plan;
 
@@ -739,7 +739,7 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
 
   // Breathers and boss waves get a thinner swarm; Ironbacks keep coming.
   const light = lightWave(waveNumber);
-  const ease = (waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] : YEAR_TWO_EASE[((waveNumber - 1) % MAX_WAVE) + 1]) ?? 1;
+  const ease = (waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] : REMATCH_EASE[((waveNumber - 1) % MAX_WAVE) + 1]) ?? 1;
   const swarmSize = Math.round((LATE.swarm + depth * LATE.swarmPerWave) * (light ? 0.6 : 1) * ease);
   const pool = plan.filter((spawn) => !BUGS[spawn.kind].boss && !BUGS[spawn.kind].queenCredits);
   const packs = Math.ceil(swarmSize / 5);
@@ -759,7 +759,7 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
   const bossShare = waveNumber % 10 === 0 && waveNumber % MAX_WAVE !== 0 ? LATE.bossIronbacks : 1;
   const lanceWaves = waveNumber > MAX_WAVE ? 0 : Math.max(0, waveNumber - LATE.lanceAfter);
   const cap = LATE.ironbackCap + lanceWaves * LATE.lanceIronbacksPerWave;
-  // Short waves (Year Two's remix of wave 1) would pack every Ironback into a few seconds.
+  // Short waves (Spring Rematch's remix of wave 1) would pack every Ironback into a few seconds.
   const count = Math.round(Math.min(cap, lastAt / LATE.ironbackSpacing, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare * ease);
   const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({
     at: Number((3 + (Math.floor(i / 2) / Math.ceil(count / 2)) * lastAt * 0.85 + (i % 2) * 0.6).toFixed(2)),

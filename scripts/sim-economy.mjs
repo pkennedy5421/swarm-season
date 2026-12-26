@@ -31,7 +31,7 @@ const SHOPPING = [
   "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
   "popPots", "yardLamp", "scarecrow", "saltRing",
   "salt", "soaker", "spud", "torch",
-  // Tier II and Mk II open with the Lantern Moth Trophy, so in Year Two.
+  // Tier II and Mk II open with the Lantern Moth Trophy, so in Spring Rematch.
   ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
 ];
 /** Tier II and Mk II buys, which open with the Lantern Moth Trophy. */
@@ -57,7 +57,7 @@ function shedCatalogue() {
 
 /** Credits for clearing a wave once with every paying bug killed. */
 function staticIncome(wave) {
-  const paying = getWavePlan({ mode: wave > 50 ? "yearTwo" : "campaign", wave, longNightWave: wave, rng: 1 }).filter((spawn) => !spawn.bonus);
+  const paying = getWavePlan({ mode: wave > 50 ? "rematch" : "campaign", wave, longNightWave: wave, rng: 1 }).filter((spawn) => !spawn.bonus);
   let drops = 0;
   for (const { kind } of paying) drops += BUGS[kind].element === "queenstone" ? BUGS[kind].queenCredits ?? 1500 : ELEMENTS[BUGS[kind].element].credits;
   return Math.round(drops + ECONOMY.clearBase + ECONOMY.clearPerWave * wave + (paying.length / ECONOMY.bountyEvery) * ECONOMY.bountyPerWave * wave);
@@ -177,7 +177,7 @@ function playthrough(aimName) {
       leaveLongNight(state);
     }
     if (wave > 50) {
-      state.mode = "yearTwo";
+      state.mode = "rematch";
       state.liveYard = true;
     }
     state.wave = wave;
@@ -250,7 +250,7 @@ if (args.json) {
  * like winning. Later seasons raise the bar; see the progression plan.
  */
 const TARGETS = {
-  /** Playing straight through, the active bot shouldn't own everything, Tier II and Mk II included, until Year Two is well
+  /** Playing straight through, the active bot shouldn't own everything, Tier II and Mk II included, until Spring Rematch is well
    * under way. The casual bot grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
   allBoughtFrom: 60,
   /** Per-gun levels mustn't make the climb a wall. This seed loses 6 times on the old economy too. */

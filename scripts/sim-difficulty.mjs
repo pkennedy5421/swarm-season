@@ -1,5 +1,5 @@
 // Win rate per wave band for idle, casual and active players who all spend the same earned Credits.
-// npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,yearTwo,night] [--json=out.json] [--report]
+// npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,rematch,night] [--json=out.json] [--report]
 // --report prints the numbers without failing on the targets.
 import * as data from "../src/data.ts";
 import { buy, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
@@ -18,10 +18,10 @@ const BANDS = {
   mid: { label: "Campaign 16-30", mode: "campaign", waves: range(16, 30) },
   late: { label: "Campaign 31-50", mode: "campaign", waves: range(31, 50) },
   wall: { label: "Campaign 35-39", mode: "campaign", waves: range(35, 39), derived: "late" },
-  yearTwo: { label: "Year Two 51-100", mode: "yearTwo", waves: range(51, 100) },
+  rematch: { label: "Spring Rematch 51-100", mode: "rematch", waves: range(51, 100) },
   night: { label: "Long Night 1-30", mode: "longNight", waves: range(2, 30, 2) },
 };
-const BAND_LIST = (args.bands ?? "early,mid,late,yearTwo,night").split(",");
+const BAND_LIST = (args.bands ?? "early,mid,late,rematch,night").split(",");
 // --waves=34,35 keeps only those waves, for quick tuning runs.
 const ONLY = args.waves ? new Set(args.waves.split(",").map(Number)) : null;
 
@@ -66,16 +66,16 @@ function waveIncome(mode, wave) {
 /** Everything earned before this wave, with no idle income. Long Night players are mid-campaign (wave 30). */
 function earnedBefore(mode, wave) {
   let total = 0;
-  const campaignTo = mode === "campaign" ? wave : mode === "yearTwo" ? 51 : 31;
+  const campaignTo = mode === "campaign" ? wave : mode === "rematch" ? 51 : 31;
   for (let n = 1; n < campaignTo; n++) total += waveIncome("campaign", n);
-  if (mode === "yearTwo") for (let n = 51; n < wave; n++) total += waveIncome("yearTwo", n);
+  if (mode === "rematch") for (let n = 51; n < wave; n++) total += waveIncome("rematch", n);
   if (mode === "longNight") for (let n = 1; n < wave; n++) total += waveIncome("longNight", n);
   return total;
 }
 
 function gearUp(state, mode, wave) {
-  const cleared = mode === "campaign" ? wave - 1 : mode === "yearTwo" ? 50 : 30;
-  state.stars = Array.from({ length: Math.max(cleared, mode === "yearTwo" ? wave - 1 : 0) }, () => 3);
+  const cleared = mode === "campaign" ? wave - 1 : mode === "rematch" ? 50 : 30;
+  state.stars = Array.from({ length: Math.max(cleared, mode === "rematch" ? wave - 1 : 0) }, () => 3);
   state.trophies = [["queen", 10], ["pinch", 20], ["granny", 30], ["rumble", 40], ["lantern", 50]]
     .filter(([, at]) => cleared >= at)
     .map(([name]) => name);
@@ -208,19 +208,19 @@ if (!("report" in args)) {
   if (s.early && s.early.idle > 0.6) failures.push(`waves 1-15: idle players win ${pct(s.early.idle)}`);
   if (s.mid && s.mid.idle > 0.1) failures.push(`waves 16-30: idle players win ${pct(s.mid.idle)}`);
   if (s.early && s.early.active < 0.9) failures.push(`waves 1-15: active players only win ${pct(s.early.active)}`);
-  for (const band of ["mid", "late", "yearTwo"]) {
+  for (const band of ["mid", "late", "rematch"]) {
     if (s[band] && s[band].active < 0.8) failures.push(`${band}: active players only win ${pct(s[band].active)}`);
   }
   // Casual aim should be losing more as the campaign goes on.
   if (s.mid && s.mid.casual > 0.92) failures.push(`waves 16-30: too easy, casual wins ${pct(s.mid.casual)}`);
   if (s.late && s.late.casual > 0.6) failures.push(`waves 31-50: too easy, casual wins ${pct(s.late.casual)}`);
-  if (s.yearTwo && s.yearTwo.idle > 0.1) failures.push(`Year Two: idle players win ${pct(s.yearTwo.idle)}`);
+  if (s.rematch && s.rematch.idle > 0.1) failures.push(`Spring Rematch: idle players win ${pct(s.rematch.idle)}`);
   if (s.night && s.night.idle > 0.25) failures.push(`Long Night: idle players win ${pct(s.night.idle)}`);
   if (s.wall && average(results.wall, "casual") === 0) failures.push("waves 35-39: casual players never win");
   if (s.wall && s.wall.active < 0.8) failures.push(`waves 35-39: active players only win ${pct(s.wall.active)}`);
-  if (s.late && s.yearTwo) {
-    if (s.yearTwo.casual > s.late.casual + 0.05) failures.push(`Year Two is easier than the late campaign: casual ${pct(s.yearTwo.casual)} vs ${pct(s.late.casual)}`);
-    if (house("yearTwo", "active") > house("late", "active") + 0.05) failures.push("Year Two leaves active players more house than the late campaign");
+  if (s.late && s.rematch) {
+    if (s.rematch.casual > s.late.casual + 0.05) failures.push(`Spring Rematch is easier than the late campaign: casual ${pct(s.rematch.casual)} vs ${pct(s.late.casual)}`);
+    if (house("rematch", "active") > house("late", "active") + 0.05) failures.push("Spring Rematch leaves active players more house than the late campaign");
   }
   if (failures.length) {
     console.error(failures.join("\n"));

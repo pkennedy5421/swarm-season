@@ -5,6 +5,7 @@
 
 import { GUNS, PRICES, type FenceMaterial, type GunId } from "./data";
 import type { GameState } from "./game";
+import { seasonName, seasonReached } from "./seasons";
 
 export type LineId = "nail" | "zapPole" | "sprinkler" | "burnerVent" | "lobPot" | "snap" | "glue" | "beeBox" | "yardLamp" | "scarecrow" | "thumper";
 
@@ -14,8 +15,10 @@ export const MAX_TIER = 2;
 export const TIER_POWER = [1, 1.6];
 /** Each tier costs this many times the one before, per copy. */
 export const TIER_PRICE_STEP = 2.5;
-/** Until seasons arrive, Tier II opens with the Lantern Moth Trophy (campaign wave 50). */
-export const TIER_TROPHY = "lantern";
+/** The season that opens each tier (index = tier). Tier II opens on reaching Summer, by clearing Spring's wave 50. */
+export const TIER_SEASON = [0, 1, 2, 3, 4];
+/** Mk II guns open with Tier II. */
+export const MARK_TIER = 2;
 
 export const LINES: Record<LineId, { names: [string, string]; evolve: string }> = {
   nail: { names: ["Nail Post", "Rivet Turret"], evolve: "Heavier rivets" },
@@ -44,8 +47,15 @@ export function lineName(state: Pick<GameState, "tiers">, line: LineId): string 
   return LINES[line].names[lineTier(state, line) - 1];
 }
 
-export function tierUnlocked(state: Pick<GameState, "trophies">): boolean {
-  return state.trophies.includes(TIER_TROPHY);
+/** Whether the season reached opens `tier` (Tier II by default). */
+export function tierUnlocked(state: Pick<GameState, "season">, tier = 2): boolean {
+  return seasonReached(state) >= TIER_SEASON[Math.min(tier, TIER_SEASON.length - 1)];
+}
+
+/** Lock text for a tier the season doesn't open yet. */
+export function tierSeasonLock(tier = 2): string {
+  const season = TIER_SEASON[Math.min(tier, TIER_SEASON.length - 1)];
+  return `Opens in ${seasonName(season)}: clear ${seasonName(season - 1)} first`;
 }
 
 /** Price factor for pieces bought at this tier. */

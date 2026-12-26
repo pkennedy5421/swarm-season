@@ -349,7 +349,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
     case "liveYard":
       return {
         what: "Lets you place, swap and switch off yard defenses while a wave is running.",
-        stats: ["Unlocks with the Cottage (house tier 3)", "Always on in Year Two and The Long Night"],
+        stats: ["Unlocks with the Cottage (house tier 3)", "Always on in Spring Rematch and The Long Night"],
       };
     case "fence":
       return fenceRow(state, 0, "A fence row across the yard that walking bugs have to chew through.", `${PRICES.fence} Credits`);

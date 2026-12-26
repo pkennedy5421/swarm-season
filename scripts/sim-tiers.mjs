@@ -20,6 +20,7 @@ import {
   gunName,
   lineName,
   lineTier,
+  tierSeasonLock,
 } from "../src/tiers.ts";
 
 const failures = [];
@@ -27,22 +28,24 @@ const check = (ok, label, detail) => {
   if (!ok) failures.push(`${label}${detail === undefined ? "" : ` ${JSON.stringify(detail)}`}`);
 };
 
+/** A built-up yard; Spring is cleared (Summer reached) once the Lantern Moth is down. */
 function yard(trophies) {
   const state = newGame();
   state.credits = 2_000_000;
   state.stars = Array(50).fill(3);
   state.trophies = trophies;
+  state.season = trophies.includes("lantern") ? 2 : 1;
   for (const item of ["cabin", "cottage", "farmhouse", "brick", "homestead", "fence", "fence2", "fence3"]) buy(state, item);
   for (const item of ["glue", "snap", "thumper", "lobPot", "yardLamp", "scarecrow", "beeBox"]) buy(state, item);
   for (let i = 0; i < 3; i++) for (const item of ["nail", "zapPole", "sprinkler", "burnerVent"]) buy(state, item);
   return state;
 }
 
-// Locked until the Lantern Moth Trophy.
+// Locked until Summer is reached.
 {
   const state = yard(["queen", "pinch", "granny", "rumble"]);
   for (const line of LINE_IDS) {
-    check(evolveLock(state, line) === "Needs the Lantern Moth Trophy", `${line}: locked before the Lantern Moth`, evolveLock(state, line));
+    check(evolveLock(state, line) === tierSeasonLock(2), `${line}: locked before Summer`, evolveLock(state, line));
     check(buy(state, `evolve:${line}`) !== "Bought" && lineTier(state, line) === 1, `${line}: can't evolve early`);
   }
   check(buy(state, "mark:pellet") !== "Bought", "guns: no Mk II early");

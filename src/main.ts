@@ -31,7 +31,7 @@ import {
   copyPrice,
   defenseActive,
   enterLongNight,
-  enterYearTwo,
+  enterRematch,
   leaveLongNight,
   liveYardActive,
   remapYard,
@@ -49,14 +49,16 @@ import {
   useBugBomb,
   usePatchKit,
   usePicnicDecoy,
-  yearTwoUnlocked,
+  rematchUnlocked,
+  waveStar,
   type GameState,
 } from "./game";
 import {
   CAMPAIGN_MAX,
   LIVE_SLOT_KEYS,
-  YEAR_TWO_MAX,
+  REMATCH_MAX,
   chapterTitle,
+  displayWave,
   chapterWave,
   modeLabel,
   waveCapLabel,
@@ -99,6 +101,7 @@ import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
+import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
 import {
   GUN_MARK_NAMES,
   LINES,
@@ -434,7 +437,7 @@ function onBack(): void {
   }
   if (state.phase === "arrange") return onAction("arrange-done");
   if (state.phase === "guide" && state.guideFocus) return onAction("guide-back");
-  if (state.phase === "guide" || state.phase === "daily") return onAction("meta-back");
+  if (state.phase === "guide" || state.phase === "daily" || state.phase === "seasons") return onAction("meta-back");
   if (state.phase === "shed" && state.shedTab === "store") return onAction("tab:offense");
   persist();
   leaveApp();
@@ -1322,7 +1325,7 @@ function renderUi(): void {
         ? "Next night"
         : "Next wave";
     overlay.innerHTML = `<div class="panel">
-      <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${state.wave} done`}</h1>
+      <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${displayWave(state)} done`}</h1>
       <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
       ${news}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
@@ -1339,23 +1342,24 @@ function renderUi(): void {
       </div>
     </div>`;
   } else if (state.phase === "won") {
-    const yearTwoDone = state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX;
+    const rematchDone = state.mode === "rematch" && state.wave >= REMATCH_MAX;
     overlay.innerHTML = `<div class="panel">
-      <h1>${yearTwoDone ? "Year Two held" : "The Lantern Moth is down"}</h1>
+      <h1>${rematchDone ? "Spring Rematch held" : "Spring is cleared"}</h1>
       <p>${
-        yearTwoDone
-          ? `Waves ${CAMPAIGN_MAX + 1}–${YEAR_TWO_MAX} are clear. The house still stands under glow pressure.`
-          : `All five chapters are clear through wave ${MAX_WAVE}. The house still stands.`
+        rematchDone
+          ? `All ${REMATCH_MAX - CAMPAIGN_MAX} Rematch waves are clear. The house still stands under glow pressure.`
+          : `The Lantern Moth is down and all five Spring yards are clear through wave ${MAX_WAVE}.`
       }</p>
+      ${rematchDone ? "" : `<p>You reached <strong>Summer</strong>: Tier II defenses and Mk II guns are open in Dot's Shed. Summer's yards arrive in a coming update; until then, Spring Rematch replays Spring with tougher bugs.</p>`}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
       <div class="row panel-actions">
         ${
-          !yearTwoDone
-            ? `<button data-act="year-two">Enter Year Two</button>`
+          !rematchDone
+            ? `<button data-act="rematch">Enter Spring Rematch</button>`
             : `<button data-act="long-night">The Long Night</button>`
         }
         <button class="secondary" data-act="shed">Dot's Shed</button>
-        <button class="secondary" data-act="guide">Field Guide</button>
+        <button class="secondary" data-act="seasons">Seasons</button>
       </div>
     </div>`;
   } else if (state.phase === "shed") {
@@ -1366,6 +1370,8 @@ function renderUi(): void {
     overlay.innerHTML = guideHtml();
   } else if (state.phase === "daily") {
     overlay.innerHTML = dailyHtml();
+  } else if (state.phase === "seasons") {
+    overlay.innerHTML = seasonsHtml();
   }
   overlay.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => runAction(button.getAttribute("data-act") || ""));
@@ -1387,7 +1393,7 @@ function noticeHtml(kind: Notice): string {
       : `<p class="muted">This can't be undone in the game.</p>`;
     return `<div class="panel notice">
       <h1>Start over?</h1>
-      <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${state.wave}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
+      <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${displayWave(state)}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
       ${keep}
       ${state.store.boughtCredits > 0 || state.store.adsRemoved ? `<p class="muted">Credits from packs go with the yard.${state.store.adsRemoved ? " Remove ads stays." : ""}</p>` : ""}
       <div class="panel-actions">
@@ -1450,17 +1456,17 @@ function shedHtml(): string {
   const heldLevel = gunLevelOf(state);
   const gunCost = heldLevel < MAX_GUN_LEVEL ? PRICES.gunLevel(heldLevel + 1) : 0;
   const repair = repairCost(state);
-  const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
+  const liveForced = state.mode === "rematch" || state.mode === "longNight";
   const backLabel =
     state.houseHp <= 0
       ? "Repair first"
       : state.mode === "longNight"
         ? "Resume night"
-        : state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX && (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0
+        : state.mode === "rematch" && state.wave >= REMATCH_MAX && waveStar(state, REMATCH_MAX) > 0
           ? "Done"
           : state.mode === "campaign" && state.wave >= MAX_WAVE && (state.stars[MAX_WAVE - 1] ?? 0) > 0
             ? "Done"
-            : (state.stars[state.wave - 1] ?? 0) > 0
+            : waveStar(state) > 0
               ? "Next wave"
               : "Retry wave";
   const modeButtons = [
@@ -1469,9 +1475,7 @@ function shedHtml(): string {
         ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>`
         : `<button class="secondary" data-act="long-night">The Long Night</button>`
       : "",
-    yearTwoUnlocked(state) && state.mode === "campaign"
-      ? `<button class="secondary" data-act="year-two">Year Two</button>`
-      : "",
+    `<button class="secondary" data-act="seasons">Seasons</button>`,
   ]
     .filter(Boolean)
     .join("");
@@ -1551,6 +1555,33 @@ function guideHtml(): string {
     <h1>Field Guide</h1>
     <p class="muted">${discoveredCount(state)} / ${Object.keys(BUGS).length} bugs · stamps add damage</p>
     <div class="shop guide-scroll">${families}</div>
+    <div class="row panel-actions">
+      <button data-act="meta-back">Back</button>
+    </div>
+  </div>`;
+}
+
+/** Every season: its yards, how far the player is, and Spring Rematch. Later seasons show locked until they ship. */
+function seasonsHtml(): string {
+  const reached = seasonReached(state);
+  const cards = SEASONS.map((season) => {
+    const open = season.id <= reached;
+    let button = `<button disabled>${open ? "Soon" : "Locked"}</button>`;
+    if (season.id === 1) {
+      button = state.mode === "rematch"
+        ? `<button disabled>Playing Rematch</button>`
+        : rematchUnlocked(state)
+          ? `<button data-act="rematch">Spring Rematch</button>`
+          : `<button disabled>Playing</button>`;
+    }
+    const tier = season.id > 1 ? ` · Opens Tier ${["", "I", "II", "III", "IV"][season.id]}${season.id === 2 ? " and Mk II guns" : ""}` : "";
+    return `<div class="item season-card ${open ? "" : "locked"}"><div><strong>${season.name} · waves ${season.first}–${season.last}</strong>
+      <small>${season.yards.join(" · ")}</small><small>${seasonStatus(state, season)}${tier}</small></div>${button}</div>`;
+  }).join("");
+  return `<div class="panel">
+    <h1>Seasons</h1>
+    <p class="muted">Season reached: ${seasonName(reached)} · ${modeLabel(state.mode)} ${waveCapLabel(state)}</p>
+    <div class="shop">${cards}</div>
     <div class="row panel-actions">
       <button data-act="meta-back">Back</button>
     </div>
@@ -1647,14 +1678,14 @@ function evolveItem(line: LineId): string {
 }
 
 function defenseItems(): string {
-  const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
+  const liveForced = state.mode === "rematch" || state.mode === "longNight";
   const liveLocked = state.houseTier < 3 && !liveForced;
   return [
     item(
       "liveYard",
       "Live Yard",
       liveForced
-        ? "Forced on in Year Two and The Long Night"
+        ? "Forced on in Spring Rematch and The Long Night"
         : liveLocked
           ? "Unlocks at house tier 3 (Cottage)"
           : state.liveYard
@@ -1827,8 +1858,8 @@ function startsWave(act: string): boolean {
   if (state.houseHp <= 0) return false;
   if (act !== "back") return true;
   const campaignDone = state.mode === "campaign" && state.wave >= MAX_WAVE && (state.stars[MAX_WAVE - 1] ?? 0) > 0;
-  const yearTwoDone = state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX && (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0;
-  return !campaignDone && !yearTwoDone;
+  const rematchDone = state.mode === "rematch" && state.wave >= REMATCH_MAX && waveStar(state, REMATCH_MAX) > 0;
+  return !campaignDone && !rematchDone;
 }
 
 function onAction(act: string): void {
@@ -1913,10 +1944,17 @@ function onAction(act: string): void {
     renderUi();
     return;
   }
+  if (act === "seasons") {
+    state.uiReturn = state.phase === "seasons" ? state.uiReturn : state.phase;
+    state.phase = "seasons";
+    persist();
+    renderUi();
+    return;
+  }
   if (act === "meta-back") {
     const back = state.uiReturn;
     state.phase = back === "play" || back === "catch" ? "shed" : back;
-    if (state.phase === "guide" || state.phase === "daily") state.phase = "shed";
+    if (state.phase === "guide" || state.phase === "daily" || state.phase === "seasons") state.phase = "shed";
     persist();
     renderUi();
     return;
@@ -1927,14 +1965,14 @@ function onAction(act: string): void {
     renderUi();
     return;
   }
-  if (act === "year-two") {
-    if (!yearTwoUnlocked(state) && (state.stars[MAX_WAVE - 1] ?? 0) === 0) {
+  if (act === "rematch") {
+    if (!rematchUnlocked(state) && (state.stars[MAX_WAVE - 1] ?? 0) === 0) {
       state.message = "Clear wave 50 first";
       persist();
       renderUi();
       return;
     }
-    enterYearTwo(state);
+    enterRematch(state);
     persist();
     renderUi();
     return;
@@ -1978,7 +2016,7 @@ function onAction(act: string): void {
     }
     state.wave += 1;
     if (state.mode === "campaign" && state.wave > CAMPAIGN_MAX) {
-      state.mode = "yearTwo";
+      state.mode = "rematch";
       state.liveYard = true;
     }
     state.campaignWave = state.wave;
@@ -2000,9 +2038,9 @@ function onAction(act: string): void {
       return;
     }
     if (
-      state.mode === "yearTwo" &&
-      state.wave >= YEAR_TWO_MAX &&
-      (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0 &&
+      state.mode === "rematch" &&
+      state.wave >= REMATCH_MAX &&
+      waveStar(state, REMATCH_MAX) > 0 &&
       state.houseHp > 0 &&
       act === "back"
     ) {
@@ -2024,10 +2062,10 @@ function onAction(act: string): void {
       renderUi();
       return;
     }
-    if (act === "back" && (state.stars[state.wave - 1] ?? 0) > 0) {
+    if (act === "back" && waveStar(state) > 0) {
       state.wave += 1;
       if (state.mode === "campaign" && state.wave > CAMPAIGN_MAX) {
-        state.mode = "yearTwo";
+        state.mode = "rematch";
         state.liveYard = true;
       }
       state.campaignWave = state.wave;

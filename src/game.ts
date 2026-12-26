@@ -29,8 +29,9 @@ import { emptyWear, fenceStages, segmentAt, segmentCenter, FENCE_SEGMENTS, type 
 import {
   CAMPAIGN_MAX,
   LONG_NIGHT_UNLOCK_WAVE,
-  YEAR_TWO_MAX,
+  REMATCH_MAX,
   emptyLiveSlots,
+  displayWave,
   getWavePlan,
   threatScale,
   chewScale,
@@ -53,6 +54,7 @@ import {
   type GuideEntry,
 } from "./guide";
 import { FENCE_Y, FENCE2_Y, FENCE3_Y, MAX_COPIES, roofGun2At, roofGunAt, type MultiPiece } from "./layout";
+import { seasonAfterClearing, seasonReached } from "./seasons";
 import {
   GUN_MARK_NAMES,
   LINES,
@@ -71,13 +73,15 @@ import {
   retireItems,
   tierPower,
   tierPriceFactor,
+  tierSeasonLock,
   tierUnlocked,
+  MARK_TIER,
   type LineId,
 } from "./tiers";
 import { pieceCount, placedSpots, settleYard, spotOf, standingSpots, zapPoleReachSpots, type YardLayout } from "./arrange";
 import { defenseScale, laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
 
-export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily" | "arrange";
+export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily" | "seasons" | "arrange";
 
 export interface Bug {
   id: number;
@@ -306,6 +310,10 @@ export interface GameState {
   fenceWear: Record<FenceRowId, number[]>;
   spawned: number;
   stars: number[];
+  /** Spring Rematch stars by its own wave 1-50, so campaign waves 51+ belong to Summer. */
+  rematchStars: number[];
+  /** Furthest season reached, 1-4: opens tiers and prices Credit packs. */
+  season: number;
   trophies: string[];
   message: string;
   paidOut: boolean;
@@ -326,15 +334,15 @@ export interface GameState {
   streakGraceUsed: boolean;
   uiReturn: Phase;
   guideFocus: BugKind | "";
-  /** campaign | yearTwo (waves 51–100) | longNight (endless). */
+  /** campaign | rematch (Spring Rematch, waves 51–100) | longNight (endless). */
   mode: PlayMode;
-  /** Player preference; forced on in Year Two and The Long Night. */
+  /** Player preference; forced on in Spring Rematch and The Long Night. */
   liveYard: boolean;
   /** Owned defenses currently placed in the yard (Live Yard can toggle these mid-wave). */
   liveSlots: LiveSlots;
   /** Arrange yard: the slot each owned defense copy stands in, or null while stored in the shed. */
   yardLayout: YardLayout;
-  /** Campaign / Year Two wave to restore when leaving The Long Night. */
+  /** Campaign / Spring Rematch wave to restore when leaving The Long Night. */
   campaignWave: number;
   campaignPhase: Phase;
   longNightWave: number;
@@ -466,6 +474,8 @@ export function newGame(): GameState {
     fenceWear: emptyWear(),
     spawned: 0,
     stars: [],
+    rematchStars: [],
+    season: 1,
     trophies: [],
     message: "",
     paidOut: false,
@@ -502,7 +512,7 @@ export function phaseAfterLoad(state: GameState, now = Date.now()): void {
   const onCatch = state.phase === "catch";
   const wasPlaying = state.phase === "play" || state.phase === "resume" || (onCatch && state.uiReturn === "resume");
   let back: Phase = onCatch ? state.uiReturn : state.phase;
-  if (back === "play" || back === "catch" || back === "guide" || back === "daily") back = "shed";
+  if (back === "play" || back === "catch" || back === "guide" || back === "daily" || back === "seasons") back = "shed";
   if (wasPlaying) back = "resume";
   state.pendingCatch = computeOvernight(state, now).credits;
   if (state.pendingCatch > 0) {
@@ -575,9 +585,21 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.streakGraceUsed == null) merged.streakGraceUsed = false;
   if (!merged.uiReturn) merged.uiReturn = "shed";
   if (merged.guideFocus == null) merged.guideFocus = "";
-  if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "yearTwo" : "campaign";
+  // Before v18 Year Two played waves 51-100 in its own mode and kept its stars after the campaign's. It is now
+  // Spring Rematch, whose stars live apart so campaign waves 51+ can be Summer.
+  const oldMode = (raw as { mode?: string }).mode;
+  if ((raw.version ?? 0) < 18) {
+    if (oldMode === "yearTwo" || (!oldMode && merged.wave > CAMPAIGN_MAX)) merged.mode = "rematch";
+    const stars = Array.isArray(raw.stars) ? raw.stars : [];
+    merged.stars = stars.slice(0, CAMPAIGN_MAX);
+    merged.rematchStars = stars.slice(CAMPAIGN_MAX, REMATCH_MAX);
+    merged.season = (merged.stars[CAMPAIGN_MAX - 1] ?? 0) > 0 ? 2 : 1;
+  }
+  if (!Array.isArray(merged.rematchStars)) merged.rematchStars = [];
+  merged.season = seasonReached(merged);
+  if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "rematch" : "campaign";
   if (merged.liveYard == null) merged.liveYard = false;
-  if (merged.mode === "yearTwo" || merged.mode === "longNight") merged.liveYard = true;
+  if (merged.mode === "rematch" || merged.mode === "longNight") merged.liveYard = true;
   const hadSlots = Boolean(raw.liveSlots);
   if (!merged.liveSlots) merged.liveSlots = emptyLiveSlots(false);
   for (const key of Object.keys(emptyLiveSlots()) as LiveSlotKey[]) {
@@ -590,7 +612,7 @@ export function migrateSave(raw: GameState): GameState {
     }
   }
   if (merged.campaignWave == null || merged.campaignWave < 1) {
-    merged.campaignWave = merged.mode === "longNight" ? Math.min(merged.wave, YEAR_TWO_MAX) : merged.wave;
+    merged.campaignWave = merged.mode === "longNight" ? Math.min(merged.wave, REMATCH_MAX) : merged.wave;
   }
   if (!merged.campaignPhase) merged.campaignPhase = "shed";
   if (merged.longNightWave == null || merged.longNightWave < 1) merged.longNightWave = 1;
@@ -639,7 +661,7 @@ function mendYard(state: GameState): void {
 }
 
 export function liveYardActive(state: GameState): boolean {
-  return state.liveYard || state.mode === "yearTwo" || state.mode === "longNight";
+  return state.liveYard || state.mode === "rematch" || state.mode === "longNight";
 }
 
 export function defenseActive(state: GameState, key: LiveSlotKey): boolean {
@@ -706,15 +728,30 @@ export function longNightUnlocked(state: GameState): boolean {
   return (state.stars[LONG_NIGHT_UNLOCK_WAVE - 1] ?? 0) > 0 || state.longNightBest > 0 || state.mode === "longNight";
 }
 
-export function yearTwoUnlocked(state: GameState): boolean {
-  return (state.stars[CAMPAIGN_MAX - 1] ?? 0) > 0 || state.mode === "yearTwo" || state.wave > CAMPAIGN_MAX;
+/** Stars for `wave` in the mode being played: Spring Rematch keeps its own. */
+export function waveStar(state: Pick<GameState, "mode" | "wave" | "stars" | "rematchStars">, wave = state.wave): number {
+  return (state.mode === "rematch" ? state.rematchStars[wave - CAMPAIGN_MAX - 1] : state.stars[wave - 1]) ?? 0;
 }
 
-export function enterYearTwo(state: GameState): void {
-  state.mode = "yearTwo";
+function setWaveStar(state: GameState, stars: number): void {
+  const list = state.mode === "rematch" ? state.rematchStars : state.stars;
+  const index = state.mode === "rematch" ? state.wave - CAMPAIGN_MAX - 1 : state.wave - 1;
+  list[index] = Math.max(list[index] ?? 0, stars);
+  if (state.mode === "campaign") {
+    const next = seasonAfterClearing(state.wave);
+    if (next) state.season = Math.max(seasonReached(state), next);
+  }
+}
+
+export function rematchUnlocked(state: GameState): boolean {
+  return (state.stars[CAMPAIGN_MAX - 1] ?? 0) > 0 || state.mode === "rematch" || seasonReached(state) > 1;
+}
+
+export function enterRematch(state: GameState): void {
+  state.mode = "rematch";
   state.liveYard = true;
   state.wave = Math.max(CAMPAIGN_MAX + 1, state.wave);
-  if (state.wave > YEAR_TWO_MAX) state.wave = CAMPAIGN_MAX + 1;
+  if (state.wave > REMATCH_MAX) state.wave = CAMPAIGN_MAX + 1;
   state.campaignWave = state.wave;
   syncLiveSlotsFromOwned(state);
   startWave(state);
@@ -733,9 +770,9 @@ export function enterLongNight(state: GameState): void {
 }
 
 export function leaveLongNight(state: GameState): void {
-  state.mode = state.campaignWave > CAMPAIGN_MAX ? "yearTwo" : "campaign";
+  state.mode = state.campaignWave > CAMPAIGN_MAX ? "rematch" : "campaign";
   state.wave = Math.max(1, state.campaignWave || 1);
-  if (state.mode === "yearTwo") state.liveYard = true;
+  if (state.mode === "rematch") state.liveYard = true;
   state.phase = "shed";
   state.message = `Back from The Long Night. Best night ${state.longNightBest}.`;
 }
@@ -2214,7 +2251,7 @@ function checkEnd(state: GameState): void {
     if (state.mode === "longNight") {
       state.longNightBest = Math.max(state.longNightBest, state.longNightWave);
     } else {
-      state.stars[state.wave - 1] = Math.max(state.stars[state.wave - 1] ?? 0, stars);
+      setWaveStar(state, stars);
     }
     settle(state, false);
   }
@@ -2245,9 +2282,9 @@ function settle(state: GameState, lost: boolean): void {
     state.message = `Wave ${state.wave} done. +${gained} Credits.${news}`;
     return;
   }
-  if (!lost && state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX) {
+  if (!lost && state.mode === "rematch" && state.wave >= REMATCH_MAX) {
     state.phase = "won";
-    state.message = `Year Two wave ${state.wave} done. +${gained} Credits.${news}`;
+    state.message = `Spring Rematch wave ${state.wave - CAMPAIGN_MAX} done. +${gained} Credits.${news}`;
     return;
   }
   state.phase = "result";
@@ -2256,7 +2293,7 @@ function settle(state: GameState, lost: boolean): void {
     : "";
   state.message = lost
     ? `The house fell. Kept ${gained} Credits from drops; the clear bonus pays only when the house holds.${ironTip}${news}`
-    : `Wave ${state.wave} done. +${gained} Credits.${news}`;
+    : `Wave ${displayWave(state)} done. +${gained} Credits.${news}`;
 }
 
 /** The level of `gun`, or of the held gun. */
@@ -2307,7 +2344,7 @@ export function lineCopies(state: GameState, line: LineId): number {
 export function evolveLock(state: GameState, line: LineId): string | null {
   if (lineCopies(state, line) === 0) return `Buy the ${LINES[line].names[0]} first`;
   if (lineTier(state, line) >= MAX_TIER) return "Top tier for now";
-  if (!tierUnlocked(state)) return "Needs the Lantern Moth Trophy";
+  if (!tierUnlocked(state, lineTier(state, line) + 1)) return tierSeasonLock(lineTier(state, line) + 1);
   return null;
 }
 
@@ -2315,7 +2352,7 @@ export function evolveLock(state: GameState, line: LineId): string | null {
 export function markLock(state: GameState, gun: GunId): string | null {
   if (!state.ownedGuns.includes(gun)) return "Buy the gun first";
   if (gunMark(state, gun) >= 2) return "Top mark for now";
-  if (!tierUnlocked(state)) return "Needs the Lantern Moth Trophy";
+  if (!tierUnlocked(state, MARK_TIER)) return tierSeasonLock(MARK_TIER);
   if (gunLevelOf(state, gun) < MAX_GUN_LEVEL) return `Needs level ${MAX_GUN_LEVEL}`;
   return null;
 }
@@ -2440,7 +2477,7 @@ function buyItem(state: GameState, item: string): string {
     });
   }
   if (item === "liveYard") {
-    if (state.mode === "yearTwo" || state.mode === "longNight") return "Forced on in this mode";
+    if (state.mode === "rematch" || state.mode === "longNight") return "Forced on in this mode";
     if (state.houseTier < 3) return "Needs the Cottage";
     state.liveYard = !state.liveYard;
     if (!state.liveYard) syncLiveSlotsFromOwned(state);

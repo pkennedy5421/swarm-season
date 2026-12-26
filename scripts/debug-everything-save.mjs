@@ -19,9 +19,8 @@ for (const item of [
   "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance",
   "fence", "fence2", "fence3",
   ...["plank", "stone", "steel", "glowglass"].slice(0, ["picket", "plank", "stone", "steel", "glowglass"].indexOf(material)),
-  "spikes", "tallNet", "deepFoot",
   "glue", "snap", "popPots", "thumper", "nail", "sprinkler", "zapPole", "lobPot", "yardLamp", "scarecrow",
-  "beeBox", "repairBench", "lookoutBell", "burnerVent", "saltRing",
+  "beeBox", "burnerVent", "saltRing",
   "bugBomb", "patchKit", "picnicDecoy",
 ]) {
   buy(state, item);

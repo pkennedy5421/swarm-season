@@ -3,12 +3,13 @@
  */
 
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
-import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, zapPoleRange, type GameState } from "./game";
+import { ZAP_FLASH_LIFE, defenseActive, scarecrowMax, sprinklerRange, zapPoleRange, type GameState } from "./game";
 import type { LiveSlotKey } from "./modes";
 import { PIECE_ART, roofGun2At, roofGunAt, type PieceId } from "./layout";
 import { pieceCount, placedSpots, zapPoleReachSpots } from "./arrange";
 import { defenseScale, laneScale } from "./yard";
 import { houseArtRect } from "./sprites";
+import { LINE_IDS, lineTier, tierNumeral, type LineId } from "./tiers";
 
 type G = CanvasRenderingContext2D;
 type Bar = (x: number, y: number, w: number, ratio: number, color: string) => void;
@@ -104,6 +105,43 @@ function drawScale(ctx: G): number {
 }
 
 /** Ground contact for a piece whose gameplay point is at y. */
+/** Tier of the line `id` belongs to, or 1 for pieces outside the tier lines. */
+function tierOf(state: GameState, id: PieceId): number {
+  return (LINE_IDS as string[]).includes(id) ? lineTier(state, id as LineId) : 1;
+}
+
+/** An evolved piece: a warm glow at its foot and a gold tier badge over its art. Drawn in unscaled piece units. */
+function drawTierMark(ctx: G, id: PieceId, x: number, ground: number, tier: number): void {
+  if (tier < 2) return;
+  const art = PIECE_ART[id];
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = "rgba(255,206,92,0.5)";
+  ctx.beginPath();
+  ctx.ellipse(x, ground - 2, Math.min(art.hw, 30) + 4, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  const top = ground - Math.min(art.h, 60) - 6;
+  ctx.fillStyle = "#f2c14e";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = OUTLINE;
+  ctx.beginPath();
+  ctx.moveTo(x - 7, top - 6);
+  ctx.lineTo(x + 7, top - 6);
+  ctx.lineTo(x + 7, top + 2);
+  ctx.lineTo(x, top + 7);
+  ctx.lineTo(x - 7, top + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.font = "bold 8px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(tierNumeral(tier), x, top - 1.5);
+  ctx.restore();
+}
+
 function groundOf(id: keyof typeof PIECE_ART, y: number): number {
   return y + PIECE_ART[id].foot * defenseScale();
 }
@@ -382,7 +420,7 @@ function paintScarecrow(g: G, dead: boolean): void {
 function drawScarecrow(ctx: G, state: GameState, x: number, y: number, scale: number, bar: Bar): void {
   const dead = state.scarecrowHp <= 0;
   put(ctx, bake(dead ? "scarecrowDead" : "scarecrow", 15, 56, scale, (g) => paintScarecrow(g, dead)), x, y);
-  if (!dead) bar(x - 14, y + 4, 28, state.scarecrowHp / 90, "#c8a060");
+  if (!dead) bar(x - 14, y + 4, 28, state.scarecrowHp / scarecrowMax(state), "#c8a060");
 }
 
 /* ---------- Yard Lamp ---------- */
@@ -787,7 +825,10 @@ export function drawYardDecals(ctx: G, state: GameState, arranging = false): voi
     if (!at) return;
     const x = at.x;
     const ground = groundOf(id, at.y);
-    grown(ctx, x, ground, () => put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), x, ground));
+    grown(ctx, x, ground, () => {
+      put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), x, ground);
+      drawTierMark(ctx, id, x, ground, tierOf(state, id));
+    });
   };
   if (shows(state, "glue", arranging)) flat("glue", paintGlue);
   if (shows(state, "saltRing", arranging)) flat("saltRing", paintSaltRing);
@@ -803,7 +844,15 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false
     placedSpots(state, id).forEach((spot, copy) => {
       if (!spot) return;
       const base = groundOf(id, spot.y);
-      pieces.push({ base, draw: () => grown(ctx, spot.x, base, () => draw(spot.x, base, copy)) });
+      const tier = tierOf(state, id);
+      pieces.push({
+        base,
+        draw: () =>
+          grown(ctx, spot.x, base, () => {
+            draw(spot.x, base, copy);
+            drawTierMark(ctx, id, spot.x, base, tier);
+          }),
+      });
     });
   };
   const still = (key: string, id: PieceId, paint: (g: G) => void) => (x: number, y: number) => {

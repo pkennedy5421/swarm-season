@@ -67,13 +67,17 @@ export const BUG_FAMILIES: { id: string; name: string; members: BugKind[] }[] = 
   { id: "orchard", name: "Orchard swarm", members: ["jumper", "termite", "moth", "netter", "boots", "chirp", "cicada", "roach", "egg", "airlift", "granny"] },
   { id: "quarry", name: "Quarry road", members: ["rhino", "slime", "nurse", "shard", "hive", "worm", "phase", "crystal", "pouncer", "rumble"] },
   { id: "crater", name: "Crater glow", members: ["magnet", "spore", "prism", "lantern", "glowDart", "glowHornet", "glowShield", "glowRammer"] },
+  { id: "summerShore", name: "Summer shore", members: ["sandFlea", "strider", "dung", "duneCrab", "sandQueen", "mosquito", "earwig", "horsefly", "floatBeetle", "matriarch"] },
+  { id: "summerFields", name: "Summer fields", members: ["cornBorer", "cricket", "katydid", "husk", "thunderCicada", "firefly", "sunBeetle", "carousel", "ringmaster", "locust", "stormMantis", "locustKing"] },
+  { id: "autumnHarvest", name: "Autumn harvest", members: ["weevil", "mite", "acorn", "gourdGuard", "gourdGolem", "leafMimic", "woolly", "barkBeetle", "leafColossus", "scarecrowMantis", "ciderWasp", "ciderSlug", "ciderVat"] },
+  { id: "autumnDusk", name: "Autumn dusk", members: ["batwing", "batMoth", "orbWeaver", "barnOwl", "headlessStag", "frostGnat", "emberBeetle", "frostStag", "frostWidow"] },
 ];
 
 export const GUIDE_TIPS: Record<BugKind, string> = {
   nibbler: "Waddles straight in. Anything works.",
   dart: "Fast lines. Sweep the aim and use a fence to bunch them.",
   pill: "Curls and rolls when shot. Glue stops the roll.",
-  flea: "Hops the plain fence. Tall Netting or Salt Scatter.",
+  flea: "Hops a picket fence. A Plank Rebuild adds tall netting; Salt Scatter works too.",
   gnat: "One cloud that shrinks as you shoot. Salt and Zap help.",
   shield: "Light shots bounce. Nail Driver, traps, or fire.",
   hauler: "Pebble blocks the front. Splash or break the pebble.",
@@ -86,7 +90,7 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   twins: "Charge together. Kill one and the other stuns.",
   sipper: "Drains a fence or turret. Bee Box or shoot it off.",
   pop: "Bursts near fences. Pop it in a bug crowd, far from wood.",
-  tunneler: "Dives under the fence. Deep Footing and Thumper.",
+  tunneler: "Dives under the fence. A Stone Rebuild adds deep footings; the Thumper digs them out.",
   pack: "Spawns spiderlings on death. Splash the spot.",
   spiderling: "Tiny and fast. Salt Scatter clears the scatter.",
   pinch: "Shielded claws. Only hurts while open.",
@@ -119,6 +123,50 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   glowHornet: "Tougher dive. Firework Rack and Zap Pole.",
   glowShield: "Shell plus crystal. Pierce and strip the crystal.",
   glowRammer: "Harder charge. Slow during the wind-up.",
+  sandFlea: "Hops the fence and burrows. Plank netting and a stone footing stop both.",
+  strider: "Skates in very fast, then dashes. Glue and the Sprinkler slow it.",
+  dung: "Shelled and charging. Nail Driver, Snap Trap, or slow the wind-up.",
+  cornBorer: "Chews wood fast and tunnels. Stone fences and the Thumper.",
+  cricket: "Its fiddle speeds up everything nearby. Shoot it first.",
+  katydid: "Leaps the fence. Pop Pots where it lands.",
+  mosquito: "Sips your posts and heals the swarm. Zap Pole and Bee Box.",
+  earwig: "Pounces on posts. Keep a Scarecrow up front.",
+  horsefly: "A fast, tough flier. Firework Rack and Zap Pole.",
+  firefly: "Bursts when it dies, even over the yard. Pop it far out.",
+  sunBeetle: "A crystal shell that glows. Strip the crystal, then pierce.",
+  locust: "Splits in two when it falls, twice. Splash and chains.",
+  duneCrab: "Elite: shelled and charging. Pierce it and brace the fence.",
+  husk: "Elite: splits into a smaller Husk. Save a burst for the second half.",
+  floatBeetle: "Elite: a flying hive that drops hornets. Aim up.",
+  carousel: "Elite: crystal armor that bends light. Strip it with fire.",
+  stormMantis: "Elite: dashes behind its crystal. Slow it, then burn it.",
+  sandQueen: "Boss: calls Sand Fleas, faster at two-thirds and one-third health.",
+  thunderCicada: "Boss: calls Katydids in waves. Pop Pots and the Thumper help.",
+  matriarch: "Boss: flies in high and heals with her Mosquitoes. Zap everything.",
+  ringmaster: "Boss: lays eggs and calls Crickets. Kill the Crickets fast.",
+  locustKing: "Boss: the Summer finale. Locusts split; keep splash on them.",
+  weevil: "A gourd for a shell. Nail Driver, Hail Cannon, or a Snap Trap.",
+  mite: "Bursts into spiderlings. Salt, Hail or the Sprinkler.",
+  acorn: "Shelled and charging. Chill the wind-up with Hail or the Soaker.",
+  leafMimic: "Drifts in faded like a leaf. The Yard Lamp keeps it lit.",
+  woolly: "Splits into a second Woolly Bear. Save a burst for it.",
+  barkBeetle: "Chews wood fences fast and digs. Stone and better, and the Thumper.",
+  ciderWasp: "Darts in erratically. Zap and Firework track it.",
+  ciderSlug: "Leaves sticky trails and heals its friends. Salt Ring dries it.",
+  batMoth: "Flits in with the Bat-wing Moth. Zap Pole and Bee Box.",
+  orbWeaver: "Webs your Nail Posts. Burn the webs off with the Weed Torch.",
+  frostGnat: "A cold flier. Zap Pole and Bee Box.",
+  emberBeetle: "Shelled, and leaves a burning trail. Pierce it before it reaches the fence.",
+  gourdGuard: "Elite: a charging shell. Pierce it and brace the fence.",
+  leafColossus: "Elite: splits once. Keep splash for the second half.",
+  barnOwl: "Elite: a flying hive. Aim up.",
+  ciderVat: "Elite: crystal armor that bends light. Strip it with fire.",
+  frostStag: "Elite: a crystal-armored charge. Slow it, then burn it.",
+  gourdGolem: "Boss: calls Sand Fleas. Its blueprint opens Tier III.",
+  scarecrowMantis: "Boss: dashes and calls Mite swarms.",
+  batwing: "Boss: fades in and out of sight with its Bat Moths. The Yard Lamp keeps it lit.",
+  headlessStag: "Boss: marches in with Harvest Mite swarms. Splash clears them.",
+  frostWidow: "Boss: the Autumn finale. Webs and Frost Gnats; keep chains on them.",
 };
 
 export function emptyGuide(): Record<BugKind, GuideEntry> {
@@ -221,8 +269,6 @@ export function overnightRate(state: MetaState): number {
   if (state.scarecrowOwned) rate += 4;
   if (state.burnerVentOwned) rate += 7;
   if (state.saltRingOwned) rate += 6;
-  if (state.repairBenchOwned) rate += 5;
-  if (state.lookoutBellOwned) rate += 4;
   if (state.towerOwned) rate += 12;
   if (state.roof2Owned) rate += 14;
   if (state.searchlightsOwned) rate += 10;

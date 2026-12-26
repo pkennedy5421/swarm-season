@@ -13,8 +13,8 @@ const WAVE_LIST = args.waves ? args.waves.split(",").map(Number) : DEFAULT_WAVES
 
 const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress"];
 const YARD = [
-  "glue", "spikes", "tallNet", "snap", "popPots", "thumper", "deepFoot", "nail", "sprinkler", "zapPole",
-  "lobPot", "yardLamp", "scarecrow", "beeBox", "repairBench", "lookoutBell", "burnerVent", "saltRing",
+  "glue", "snap", "popPots", "thumper", "nail", "sprinkler", "zapPole",
+  "lobPot", "yardLamp", "scarecrow", "beeBox", "burnerVent", "saltRing",
 ];
 const GUN_LIST = ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
 
@@ -31,7 +31,7 @@ const BUILDS = {
 /** What a sensible player buys first. `gun:N` means upgrade to level N. */
 const SHOPPING = [
   "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
-  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "steel", "lobPot", "repairBench",
+  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "steel", "lobPot",
   "brick", "fence3", "gun:9", "lance", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
   "homestead", "nail", "sprinkler", "gun:12", "stronghold",
 ];

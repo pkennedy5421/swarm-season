@@ -383,6 +383,7 @@ function drawLance(ctx: CanvasRenderingContext2D, x: number, y: number, glint: S
 const SHADOWS: Partial<Record<ShotLook, { rx: number; ry: number; alpha: number }>> = {
   pellet: { rx: 6, ry: 3, alpha: 0.45 },
   salt: { rx: 9, ry: 5, alpha: 0.28 },
+  hail: { rx: 9, ry: 5, alpha: 0.3 },
   nailGun: { rx: 10, ry: 3, alpha: 0.42 },
   nailPost: { rx: 8, ry: 2.5, alpha: 0.4 },
   soaker: { rx: 6, ry: 3, alpha: 0.32 },
@@ -406,7 +407,7 @@ export function drawShots(ctx: CanvasRenderingContext2D, shots: Shot[], time: nu
   }
   for (const shot of shots) {
     const look = shot.look ?? "pellet";
-    if (look === "salt") {
+    if (look === "salt" || look === "hail") {
       drawSalt(ctx, shot, art.grains, art.glint);
       continue;
     }

@@ -1,4 +1,4 @@
-// Plays waves 1-100 in order like a player would: shop, fight, repair after a loss, retry, and earn in The Long Night
+// Plays the campaign, Spring (waves 1-50) then Summer (51-100), in order like a player would: shop, fight, repair after a loss, retry, and earn in The Long Night
 // after a few losses in a row. Reports Credits and time per wave against the pacing targets in the progression plan.
 // npx tsx scripts/sim-economy.mjs [--aims=active,casual] [--json=out.json] [--report]
 // --report prints the numbers without failing on the targets. Time is sim seconds plus SHED_SECONDS per attempt, so a
@@ -7,10 +7,11 @@ import { BUGS, ELEMENTS, ECONOMY, GUNS, MAX_GUN_LEVEL, PRICES } from "../src/dat
 import { buy, copyPrice, enterLongNight, gunLevelOf, leaveLongNight, longNightUnlocked, newGame, repairCost, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
 import { MAX_COPIES } from "../src/layout.ts";
+import { LINE_IDS, evolvePrice, gunMarkPrice } from "../src/tiers.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
 const AIMS = (args.aims ?? "active,casual").split(",");
-const LAST_WAVE = 100;
+const LAST_WAVE = 150;
 const SHED_SECONDS = 20;
 const MAX_ATTEMPTS = 400;
 /** After this many losses in a row on one wave, the player goes to earn in The Long Night. */
@@ -25,16 +26,23 @@ const STRATEGIES = {
 /** sim-difficulty's shopping order, then the guns it leaves out. `gun:N` levels the held gun to N. */
 const SHOPPING = [
   "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
-  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "gun:9", "steel", "lobPot", "repairBench",
+  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "gun:9", "steel", "lobPot",
   "brick", "fence3", "lance", "gun:12", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
   "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
-  "popPots", "tallNet", "deepFoot", "yardLamp", "scarecrow", "lookoutBell", "saltRing",
+  "popPots", "yardLamp", "scarecrow", "saltRing",
   "salt", "soaker", "spud", "torch",
+  // Tier II and Mk II open with the Lantern Moth Trophy, so in Spring Rematch.
+  ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
+  // Summer's own buys, then Tier III and Mk III once the Gourd Golem's blueprint is in.
+  "hail", "villa", ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
 ];
+/** Tier II and Mk II buys, which open with the Lantern Moth Trophy. */
+const TIERED = (entry) => entry.startsWith("evolve:") || entry.startsWith("mark:");
+/** The Hail Cannon is bought, but the Glow Lance stays the held gun. */
 const BEST_GUN = ["lance", "firework", "zap", "torch", "spud", "nailGun", "soaker", "salt", "pellet"];
-const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress"];
-const ONE_OFFS = ["fence", "fence2", "fence3", "plank", "stone", "steel", "glowglass", "glue", "spikes", "tallNet", "snap", "popPots",
-  "thumper", "lobPot", "deepFoot", "yardLamp", "scarecrow", "beeBox", "repairBench", "lookoutBell", "saltRing"];
+const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "villa"];
+const ONE_OFFS = ["fence", "fence2", "fence3", "plank", "stone", "steel", "glowglass", "glue", "spikes", "snap", "popPots",
+  "thumper", "lobPot", "yardLamp", "scarecrow", "beeBox", "saltRing"];
 
 /** Everything the Shed sells once, consumables and repairs aside. Every gun levels on its own. */
 function shedCatalogue() {
@@ -45,12 +53,15 @@ function shedCatalogue() {
   }
   for (const id of [...HOUSES, ...ONE_OFFS]) items.push({ id, cost: PRICES[id] });
   for (const [id, max] of Object.entries(MAX_COPIES)) for (let owned = 0; owned < max; owned++) items.push({ id: `${id} ${owned + 1}`, cost: copyPrice(id, owned) });
+  for (const line of LINE_IDS) items.push({ id: `${line} Tier II`, cost: evolvePrice(line, 1, MAX_COPIES[line] ?? 1) });
+  for (const line of LINE_IDS) items.push({ id: `${line} Tier III`, cost: evolvePrice(line, 2, MAX_COPIES[line] ?? 1) });
+  for (const gun of Object.keys(GUNS)) items.push({ id: `${gun} Mk II`, cost: gunMarkPrice(gun) }, { id: `${gun} Mk III`, cost: gunMarkPrice(gun, 3) });
   return items;
 }
 
 /** Credits for clearing a wave once with every paying bug killed. */
 function staticIncome(wave) {
-  const paying = getWavePlan({ mode: wave > 50 ? "yearTwo" : "campaign", wave, longNightWave: wave, rng: 1 }).filter((spawn) => !spawn.bonus);
+  const paying = getWavePlan({ mode: "campaign", wave, longNightWave: wave, rng: 1 }).filter((spawn) => !spawn.bonus);
   let drops = 0;
   for (const { kind } of paying) drops += BUGS[kind].element === "queenstone" ? BUGS[kind].queenCredits ?? 1500 : ELEMENTS[BUGS[kind].element].credits;
   return Math.round(drops + ECONOMY.clearBase + ECONOMY.clearPerWave * wave + (paying.length / ECONOMY.bountyEvery) * ECONOMY.bountyPerWave * wave);
@@ -111,15 +122,15 @@ function shop(state, bought, wave) {
   SHOPPING.forEach((entry, index) => {
     equipBest();
     if (bought.has(index)) return;
-    const [name, level] = entry.split(":");
+    const level = entry.startsWith("gun:") ? Number(entry.slice(4)) : 0;
     if (level) {
-      levelHeld(state, Number(level));
-      if (gunLevelOf(state) < Number(level)) return;
-    } else if (buy(state, name) !== "Bought") return;
+      levelHeld(state, level);
+      if (gunLevelOf(state) < level) return;
+    } else if (buy(state, entry) !== "Bought") return;
     bought.set(index, wave);
   });
   equipBest();
-  const reached = Math.max(1, ...[...bought.keys()].map((index) => Number(SHOPPING[index].split(":")[1] ?? 0)));
+  const reached = Math.max(1, ...[...bought.keys()].filter((index) => SHOPPING[index].startsWith("gun:")).map((index) => Number(SHOPPING[index].slice(4))));
   levelHeld(state, bought.size === SHOPPING.length ? MAX_GUN_LEVEL : reached);
   state.credits += reserve;
 }
@@ -169,10 +180,6 @@ function playthrough(aimName) {
       }
       leaveLongNight(state);
     }
-    if (wave > 50) {
-      state.mode = "yearTwo";
-      state.liveYard = true;
-    }
     state.wave = wave;
     state.campaignWave = wave;
     mend();
@@ -183,8 +190,13 @@ function playthrough(aimName) {
     if (won) wave += 1;
   }
   const finished = wave > LAST_WAVE;
-  const allBought = bought.size === SHOPPING.length ? Math.max(...bought.values()) : null;
-  return { aim: aimName, rows, nights, finished, allBought, unspent: state.credits, boughtCount: bought.size };
+  const lastBuy = (test) => {
+    const wanted = SHOPPING.map((entry, index) => [entry, index]).filter(([entry]) => test(entry));
+    return wanted.every(([, index]) => bought.has(index)) ? Math.max(...wanted.map(([, index]) => bought.get(index))) : null;
+  };
+  const allBought = lastBuy(() => true);
+  const campaignBought = lastBuy((entry) => !TIERED(entry));
+  return { aim: aimName, rows, nights, finished, allBought, campaignBought, unspent: state.credits, boughtCount: bought.size };
 }
 
 const catalogue = shedCatalogue();
@@ -196,7 +208,7 @@ const band = (from, to) => Math.round(statics.slice(from - 1, to).reduce((sum, v
 console.log(`Shed: everything once ${shedTotal.toLocaleString("en-US")} Credits; dearest ${dearest.id} ${dearest.cost.toLocaleString("en-US")}`);
 console.log(`Static Credits per wave: 1-10 ${band(1, 10)} | 11-20 ${band(11, 20)} | 21-30 ${band(21, 30)} | 31-40 ${band(31, 40)} | 41-50 ${band(41, 50)} | 51-75 ${band(51, 75)} | 76-100 ${band(76, 100)}`);
 
-const MILESTONES = [10, 25, 41, 50, 100];
+const MILESTONES = [10, 25, 41, 50, 100, 150];
 const runs = AIMS.map(playthrough);
 const at = (run, wave) => run.rows.filter((row) => row.wave <= wave).at(-1);
 for (const run of runs) {
@@ -212,8 +224,19 @@ for (const run of runs) {
     const row = at(run, wave);
     if (row) console.log(`  through wave ${String(wave).padStart(3)}: ${row.minutes.toFixed(1).padStart(6)} min, earned ${row.earned.toLocaleString("en-US").padStart(9)}, on hand ${row.onHand.toLocaleString("en-US")}`);
   }
-  console.log(`  whole Shed bought before wave ${run.allBought ?? "never"} · unspent at the end ${run.unspent.toLocaleString("en-US")}`);
+  console.log(`  whole Shed bought before wave ${run.allBought ?? "never"} (campaign items by ${run.campaignBought ?? "never"}) · unspent at the end ${run.unspent.toLocaleString("en-US")}`);
   if (losses.length) console.log(`  a lost wave paid at most ${Math.round(run.lossShare * 100)}% of a clean clear`);
+  const spring = at(run, 50);
+  const summer = at(run, 100);
+  const autumn = at(run, 150);
+  if (spring && summer && autumn && run.finished) {
+    run.summerMinutes = summer.minutes - spring.minutes;
+    run.summerPerWave = Math.round((summer.earned - spring.earned) / 50);
+    run.autumnMinutes = autumn.minutes - summer.minutes;
+    run.autumnPerWave = Math.round((autumn.earned - summer.earned) / 50);
+    console.log(`  Summer: ${run.summerMinutes.toFixed(1)} min, ${run.summerPerWave.toLocaleString("en-US")} Credits a wave on average, ${summer.onHand.toLocaleString("en-US")} on hand at wave 100`);
+    console.log(`  Autumn: ${run.autumnMinutes.toFixed(1)} min, ${run.autumnPerWave.toLocaleString("en-US")} Credits a wave on average`);
+  }
 }
 
 /** A lost wave keeps its drops and bounty crates but gets no clear bonus. */
@@ -238,13 +261,20 @@ if (args.json) {
  * like winning. Later seasons raise the bar; see the progression plan.
  */
 const TARGETS = {
-  /** Playing straight through, the active bot shouldn't own everything until Year Two is well under way. The casual bot
-   * grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
+  /** Playing straight through, the active bot shouldn't own everything, Tier II and Mk II included, until Spring Rematch is well
+   * under way. The casual bot grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
   allBoughtFrom: 60,
   /** Per-gun levels mustn't make the climb a wall. This seed loses 6 times on the old economy too. */
   activeLossesMax: 20,
   /** Nor make it trivial: the bot still needs about an hour of sim time to reach the Lance. */
   minutesToWave41Min: 45,
+  /** Summer is about a week for a player at 30-45 minutes a day, 2-3 times the bot's pace. */
+  summerMinutesMin: 60,
+  /** Summer pays about 25,000 Credits a wave (the ×2.5 Credit pack season). */
+  summerPerWave: [15000, 40000],
+  /** Autumn is about a week and a half, and pays about 50,000 a wave. */
+  autumnMinutesMin: 90,
+  autumnPerWave: [30000, 80000],
 };
 
 if (!("report" in args)) {
@@ -258,6 +288,10 @@ if (!("report" in args)) {
   if (active) {
     if (active.losses > TARGETS.activeLossesMax) failures.push(`active: ${active.losses} losses`);
     if (active.allBought != null && active.allBought < TARGETS.allBoughtFrom) failures.push(`active: whole Shed bought before wave ${active.allBought}`);
+    if (active.summerMinutes != null && active.summerMinutes < TARGETS.summerMinutesMin) failures.push(`active: Summer took only ${active.summerMinutes.toFixed(1)} min`);
+    if (active.summerPerWave != null && (active.summerPerWave < TARGETS.summerPerWave[0] || active.summerPerWave > TARGETS.summerPerWave[1])) failures.push(`active: Summer paid ${active.summerPerWave} a wave`);
+    if (active.autumnMinutes != null && active.autumnMinutes < TARGETS.autumnMinutesMin) failures.push(`active: Autumn took only ${active.autumnMinutes.toFixed(1)} min`);
+    if (active.autumnPerWave != null && (active.autumnPerWave < TARGETS.autumnPerWave[0] || active.autumnPerWave > TARGETS.autumnPerWave[1])) failures.push(`active: Autumn paid ${active.autumnPerWave} a wave`);
     const lance = at(active, 41);
     if (lance && lance.minutes < TARGETS.minutesToWave41Min) failures.push(`active: wave 41 after ${lance.minutes.toFixed(1)} min`);
   }

@@ -2,8 +2,8 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 16;
-/** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
+export const SAVE_VERSION = 20;
+/** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 
 export type ElementId = "waxolith" | "chitinium" | "carapacine" | "swarmium" | "queenstone";
@@ -56,9 +56,55 @@ export type BugKind =
   | "glowDart"
   | "glowHornet"
   | "glowShield"
-  | "glowRammer";
+  | "glowRammer"
+  // Summer
+  | "sandFlea"
+  | "strider"
+  | "dung"
+  | "cornBorer"
+  | "cricket"
+  | "katydid"
+  | "mosquito"
+  | "earwig"
+  | "horsefly"
+  | "firefly"
+  | "sunBeetle"
+  | "locust"
+  | "duneCrab"
+  | "husk"
+  | "floatBeetle"
+  | "carousel"
+  | "stormMantis"
+  | "sandQueen"
+  | "thunderCicada"
+  | "matriarch"
+  | "ringmaster"
+  | "locustKing"
+  // Autumn
+  | "weevil"
+  | "mite"
+  | "acorn"
+  | "leafMimic"
+  | "woolly"
+  | "barkBeetle"
+  | "ciderWasp"
+  | "ciderSlug"
+  | "batMoth"
+  | "orbWeaver"
+  | "frostGnat"
+  | "emberBeetle"
+  | "gourdGuard"
+  | "leafColossus"
+  | "barnOwl"
+  | "ciderVat"
+  | "frostStag"
+  | "gourdGolem"
+  | "scarecrowMantis"
+  | "batwing"
+  | "headlessStag"
+  | "frostWidow";
 
-export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance";
+export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance" | "hail";
 export type FenceMaterial = "picket" | "plank" | "stone" | "steel" | "glowglass";
 
 export const ELEMENTS: Record<ElementId, { name: string; credits: number; color: string }> = {
@@ -114,6 +160,8 @@ export interface BugDef {
   glow?: boolean;
   trail?: boolean;
   boss?: boolean;
+  /** Summer bosses: the bug they call in every few seconds and in a burst at 66% and 33% health. */
+  escort?: BugKind;
   color: string;
   accent: string;
 }
@@ -168,6 +216,51 @@ export const BUGS: Record<BugKind, BugDef> = {
   glowHornet: { name: "Glow Dive Hornet", element: "chitinium", hp: 46, speed: 42, radius: 13, houseDps: 10, fenceDps: 0, flying: true, glow: true, color: "#e0c040", accent: "#6fe0d6" },
   glowShield: { name: "Glow Shield Beetle", element: "carapacine", hp: 78, speed: 24, radius: 16, houseDps: 10, fenceDps: 9, shell: true, glow: true, crystal: true, color: "#457a4a", accent: "#6fe0d6" },
   glowRammer: { name: "Glow Stag Rammer", element: "carapacine", hp: 120, speed: 22, radius: 18, houseDps: 12, fenceDps: 16, charge: true, glow: true, color: "#5a4a30", accent: "#6fe0d6" },
+  // Summer: each reuses Spring mechanics in a new mix.
+  sandFlea: { name: "Sand Flea", element: "waxolith", hp: 26, speed: 42, radius: 10, houseDps: 6, fenceDps: 4, hops: true, dig: true, color: "#d9b872", accent: "#7a6030" },
+  strider: { name: "Water Strider", element: "swarmium", hp: 34, speed: 68, radius: 12, houseDps: 6, fenceDps: 5, dash: true, color: "#4a6a8a", accent: "#1a2a3a" },
+  dung: { name: "Dung Roller", element: "carapacine", hp: 140, speed: 20, radius: 19, houseDps: 12, fenceDps: 16, charge: true, shell: true, color: "#6a4a2a", accent: "#2a1a0a" },
+  cornBorer: { name: "Corn Borer", element: "chitinium", hp: 70, speed: 26, radius: 15, houseDps: 8, fenceDps: 20, dig: true, wood: true, color: "#c8b060", accent: "#5a4a20" },
+  cricket: { name: "Cricket Fiddler", element: "chitinium", hp: 80, speed: 18, radius: 15, houseDps: 5, fenceDps: 3, aura: true, color: "#5a7a2a", accent: "#2a3a10" },
+  katydid: { name: "Katydid", element: "chitinium", hp: 85, speed: 22, radius: 17, houseDps: 9, fenceDps: 5, leap: true, color: "#4a9a4a", accent: "#1a4a1a" },
+  mosquito: { name: "Mosquito Drifter", element: "swarmium", hp: 40, speed: 38, radius: 12, houseDps: 5, fenceDps: 0, flying: true, sip: true, heal: true, color: "#8a6a5a", accent: "#3a2018" },
+  earwig: { name: "Earwig", element: "carapacine", hp: 100, speed: 24, radius: 16, houseDps: 10, fenceDps: 12, pounce: true, color: "#7a3a2a", accent: "#2a1008" },
+  horsefly: { name: "Horsefly", element: "chitinium", hp: 60, speed: 46, radius: 13, houseDps: 10, fenceDps: 0, flying: true, color: "#3a3a4a", accent: "#8a9aa8" },
+  firefly: { name: "Firefly Bomber", element: "chitinium", hp: 45, speed: 32, radius: 13, houseDps: 8, fenceDps: 0, flying: true, pop: true, glow: true, color: "#d8d040", accent: "#6a6010" },
+  sunBeetle: { name: "Sun Beetle", element: "carapacine", hp: 130, speed: 18, radius: 19, houseDps: 11, fenceDps: 10, crystal: true, glow: true, color: "#e0a030", accent: "#6a4010" },
+  locust: { name: "Locust", element: "chitinium", hp: 70, speed: 34, radius: 14, houseDps: 7, fenceDps: 0, flying: true, split: true, color: "#8a9a3a", accent: "#3a4010" },
+  duneCrab: { name: "Dune Crab", element: "queenstone", queenCredits: 2500, hp: 620, speed: 18, radius: 30, houseDps: 16, fenceDps: 18, shell: true, charge: true, color: "#c89a60", accent: "#5a3a18" },
+  husk: { name: "Husk Colossus", element: "queenstone", queenCredits: 2500, hp: 720, speed: 16, radius: 32, houseDps: 16, fenceDps: 14, segment: true, color: "#b8a050", accent: "#4a3a10" },
+  floatBeetle: { name: "Float Beetle", element: "queenstone", queenCredits: 2500, hp: 680, speed: 12, radius: 30, houseDps: 8, fenceDps: 0, flying: true, hive: true, color: "#e87a9a", accent: "#6a2a3a" },
+  carousel: { name: "Carousel Beetle", element: "queenstone", queenCredits: 2500, hp: 780, speed: 14, radius: 32, houseDps: 14, fenceDps: 12, crystal: true, prism: true, color: "#e0b0e8", accent: "#6a3a78" },
+  stormMantis: { name: "Storm Mantis", element: "queenstone", queenCredits: 2500, hp: 820, speed: 22, radius: 30, houseDps: 16, fenceDps: 12, dash: true, crystal: true, color: "#6a7aa8", accent: "#d0e0ff" },
+  sandQueen: { name: "Sand Queen", element: "queenstone", queenCredits: 8000, hp: 1500, speed: 9, radius: 38, houseDps: 18, fenceDps: 14, boss: true, escort: "sandFlea", color: "#c8a060", accent: "#5a4020" },
+  thunderCicada: { name: "Thunder Cicada", element: "queenstone", queenCredits: 8000, hp: 1700, speed: 10, radius: 38, houseDps: 20, fenceDps: 14, boss: true, escort: "katydid", color: "#4a6a3a", accent: "#e0d040" },
+  matriarch: { name: "Mosquito Matriarch", element: "queenstone", queenCredits: 8000, hp: 1500, speed: 9, radius: 40, houseDps: 16, fenceDps: 0, flying: true, heal: true, boss: true, escort: "mosquito", color: "#8a5a6a", accent: "#2a1018" },
+  ringmaster: { name: "Ringmaster Roach", element: "queenstone", queenCredits: 8000, hp: 1900, speed: 10, radius: 40, houseDps: 20, fenceDps: 16, eggs: true, boss: true, escort: "firefly", color: "#a03a3a", accent: "#e8c040" },
+  weevil: { name: "Pumpkin Weevil", element: "carapacine", hp: 160, speed: 18, radius: 18, houseDps: 12, fenceDps: 12, shell: true, color: "#e08030", accent: "#5a2a08" },
+  mite: { name: "Harvest Mite", element: "swarmium", hp: 40, speed: 40, radius: 11, houseDps: 6, fenceDps: 5, pack: true, color: "#c83030", accent: "#4a0808" },
+  acorn: { name: "Acorn Roller", element: "carapacine", hp: 150, speed: 22, radius: 19, houseDps: 12, fenceDps: 18, charge: true, shell: true, color: "#9a6a30", accent: "#3a2008" },
+  leafMimic: { name: "Leaf Mimic", element: "chitinium", hp: 80, speed: 30, radius: 15, houseDps: 8, fenceDps: 0, flying: true, phase: true, color: "#d0702a", accent: "#6a2a08" },
+  woolly: { name: "Woolly Bear", element: "carapacine", hp: 140, speed: 20, radius: 18, houseDps: 10, fenceDps: 12, segment: true, color: "#6a3a18", accent: "#e09040" },
+  barkBeetle: { name: "Bark Beetle", element: "chitinium", hp: 90, speed: 24, radius: 15, houseDps: 8, fenceDps: 26, wood: true, dig: true, color: "#5a3a20", accent: "#2a1808" },
+  ciderWasp: { name: "Cider Wasp", element: "chitinium", hp: 75, speed: 44, radius: 13, houseDps: 12, fenceDps: 0, flying: true, dash: true, color: "#d8a020", accent: "#3a2008" },
+  ciderSlug: { name: "Cider Slug", element: "waxolith", hp: 110, speed: 14, radius: 19, houseDps: 7, fenceDps: 6, slime: true, heal: true, color: "#c89030", accent: "#5a3a10" },
+  batMoth: { name: "Bat Moth", element: "chitinium", hp: 85, speed: 34, radius: 17, houseDps: 8, fenceDps: 0, flying: true, color: "#3a2a3a", accent: "#8a6a8a" },
+  orbWeaver: { name: "Orb Weaver", element: "chitinium", hp: 100, speed: 22, radius: 17, houseDps: 8, fenceDps: 5, web: true, color: "#c8a030", accent: "#2a2008" },
+  frostGnat: { name: "Frost Gnat", element: "swarmium", hp: 70, speed: 32, radius: 17, houseDps: 6, fenceDps: 0, flying: true, color: "#b8d8e8", accent: "#3a5a6a" },
+  emberBeetle: { name: "Ember Beetle", element: "carapacine", hp: 130, speed: 24, radius: 17, houseDps: 12, fenceDps: 12, shell: true, glow: true, trail: true, color: "#c84020", accent: "#ffa040" },
+  gourdGuard: { name: "Gourd Guardian", element: "queenstone", queenCredits: 4000, hp: 900, speed: 16, radius: 32, houseDps: 18, fenceDps: 20, shell: true, charge: true, color: "#e07828", accent: "#4a2008" },
+  leafColossus: { name: "Leaf Colossus", element: "queenstone", queenCredits: 4000, hp: 1000, speed: 15, radius: 34, houseDps: 18, fenceDps: 16, segment: true, color: "#c86a20", accent: "#5a2a08" },
+  barnOwl: { name: "Barn Owl Moth", element: "queenstone", queenCredits: 4000, hp: 950, speed: 12, radius: 32, houseDps: 10, fenceDps: 0, flying: true, hive: true, color: "#c8a888", accent: "#4a3020" },
+  ciderVat: { name: "Cider Vat Beetle", element: "queenstone", queenCredits: 4000, hp: 1100, speed: 13, radius: 34, houseDps: 16, fenceDps: 14, crystal: true, prism: true, color: "#d89838", accent: "#5a3a10" },
+  frostStag: { name: "Frost Stag", element: "queenstone", queenCredits: 4000, hp: 1150, speed: 20, radius: 32, houseDps: 18, fenceDps: 20, charge: true, crystal: true, color: "#a8c8e0", accent: "#2a4a6a" },
+  gourdGolem: { name: "Gourd Golem", element: "queenstone", queenCredits: 12000, hp: 1500, speed: 8, radius: 42, houseDps: 22, fenceDps: 18, boss: true, escort: "sandFlea", color: "#e07020", accent: "#3a1808" },
+  scarecrowMantis: { name: "Scarecrow Mantis", element: "queenstone", queenCredits: 12000, hp: 1600, speed: 10, radius: 40, houseDps: 22, fenceDps: 16, dash: true, boss: true, escort: "mite", color: "#b09050", accent: "#3a2a10" },
+  batwing: { name: "Bat-wing Moth", element: "queenstone", queenCredits: 12000, hp: 1200, speed: 9, radius: 42, houseDps: 18, fenceDps: 0, flying: true, phase: true, boss: true, escort: "batMoth", color: "#2a1a2a", accent: "#a080a0" },
+  headlessStag: { name: "Headless Stag", element: "queenstone", queenCredits: 12000, hp: 1400, speed: 11, radius: 42, houseDps: 24, fenceDps: 22, boss: true, escort: "mite", color: "#4a3a2a", accent: "#c83020" },
+  frostWidow: { name: "Frost Widow", element: "queenstone", queenCredits: 12000, hp: 1700, speed: 8, radius: 44, houseDps: 22, fenceDps: 12, web: true, boss: true, escort: "frostGnat", color: "#c8e0f0", accent: "#2a4a6a" },
+  locustKing: { name: "Locust King", element: "queenstone", queenCredits: 8000, hp: 2300, speed: 9, radius: 42, houseDps: 22, fenceDps: 0, flying: true, boss: true, escort: "locust", color: "#6a7a20", accent: "#e8d060" },
 };
 
 /** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. `swarm` bugs are the closing rush. */
@@ -186,7 +279,7 @@ export const ECONOMY = {
 /** Damage from every yard defense, roof mount and tower, against the gun's full damage. */
 export const DEFENSE_POWER = 0.8;
 
-/** Every campaign and Year Two wave closes with a dense rush that drops no loot. */
+/** Every campaign and Spring Rematch wave closes with a dense rush that drops no loot. */
 export const FINAL_SWARM = {
   gap: 2.5,
   /** Seconds the whole rush takes to arrive. */
@@ -195,10 +288,10 @@ export const FINAL_SWARM = {
   perWave: 1.2,
   /** Late waves already carry a mid-wave swarm, so the closing rush stops growing here. */
   cap: 22,
-  /** Year Two rushes start here and grow per wave into it. */
-  yearTwoBase: 26,
-  yearTwoPerWave: 0.2,
-  yearTwoCap: 38,
+  /** Spring Rematch rushes start here and grow per wave into it. */
+  rematchBase: 26,
+  rematchPerWave: 0.2,
+  rematchCap: 38,
   /** Breather waves (11, 16, 21...) and boss waves close with a smaller rush. */
   light: 0.6,
   /** Seconds before the rush that the SWARM banner shows. */
@@ -628,7 +721,7 @@ export const LATE = {
   lanceAfter: 41,
   lanceHpPerWave: 0.22,
   lanceIronbackHpPerWave: 0.3,
-  /** The campaign's Ironback cap also grows past wave 41, since the Lance melts single targets. Year Two keeps the base cap. */
+  /** The campaign's Ironback cap also grows past wave 41, since the Lance melts single targets. Spring Rematch keeps the base cap. */
   lanceIronbacksPerWave: 1,
   /** Share of the Ironbacks that come along on a boss wave. */
   bossIronbacks: 0.4,
@@ -644,16 +737,17 @@ export const LATE = {
 
 /**
  * Waves 34-41 come before the Lance and were a wall for anyone not aiming hard; wave 48 opens on two
- * Spore Puffers. Their swarm and Ironbacks shrink by these shares so the climb stays smooth.
+ * Spore Puffers. Their swarm and Ironbacks shrink by these shares so the climb stays smooth. Wave 29 grows instead:
+ * with the Repair Bench and Lookout Bell built in, the Credits they cost buy enough to make it a walkover.
  */
-export const LATE_EASE: Record<number, number> = { 34: 0.92, 35: 0.9, 36: 0.85, 37: 0.78, 38: 0.88, 39: 0.88, 41: 0.92, 48: 0.8 };
-/** The same for Year Two, by the campaign wave it remixes: Phase Moths (87) and the Prism Beetle elite (95). */
-export const YEAR_TWO_EASE: Record<number, number> = { 37: 0.8, 45: 0.75 };
+export const LATE_EASE: Record<number, number> = { 29: 1.1, 34: 0.92, 35: 0.9, 36: 0.85, 37: 0.78, 38: 0.88, 39: 0.88, 41: 0.92, 48: 0.8 };
+/** The same for Spring Rematch, by the campaign wave it remixes: Phase Moths (87) and the Prism Beetle elite (95). */
+export const REMATCH_EASE: Record<number, number> = { 37: 0.8, 45: 0.75 };
 
 /** From wave 8 a few Ironbacks join before the late ramp, so leaning on the yard stops working early. */
 export const EARLY_IRONBACKS = { from: 8, every: 2 };
 
-/** What the campaign spawns. Year Two keeps remixing `WAVES`. */
+/** What the campaign spawns. Spring Rematch keeps remixing `WAVES`. */
 export const CAMPAIGN_WAVES: Spawn[][] = WAVES.map((plan, index) =>
   withFinalSwarm(withLateRamp(withEarlyIronbacks(plan, index + 1), index + 1), index + 1, finalSwarmSize(index + 1)),
 );
@@ -682,7 +776,7 @@ export function lightWave(waveNumber: number): boolean {
 export function finalSwarmSize(waveNumber: number): number {
   const full =
     waveNumber > MAX_WAVE
-      ? Math.min(FINAL_SWARM.yearTwoCap, FINAL_SWARM.yearTwoBase + (waveNumber - MAX_WAVE) * FINAL_SWARM.yearTwoPerWave)
+      ? Math.min(FINAL_SWARM.rematchCap, FINAL_SWARM.rematchBase + (waveNumber - MAX_WAVE) * FINAL_SWARM.rematchPerWave)
       : Math.min(FINAL_SWARM.cap, FINAL_SWARM.base + waveNumber * FINAL_SWARM.perWave);
   return Math.round(full * (lightWave(waveNumber) ? FINAL_SWARM.light : 1));
 }
@@ -715,8 +809,36 @@ function wave(rows: [number, BugKind, number][]): Spawn[] {
   return rows.map(([at, kind, x]) => ({ at, kind, x }));
 }
 
-function merge(...parts: Spawn[][]): Spawn[] {
+export function merge(...parts: Spawn[][]): Spawn[] {
   return parts.flat().sort((a, b) => a.at - b.at || a.x - b.x);
+}
+
+/* ---------- swarm patterns (Summer) ---------- */
+
+/** Two columns up the far edges at once, so a yard built down the middle leaks at both sides. */
+export function pincer(at: number, kind: BugKind, count = 6): Spawn[] {
+  return Array.from({ length: count }, (_, i) => ({ at: Number((at + Math.floor(i / 2) * 0.35).toFixed(2)), kind, x: i % 2 === 0 ? 48 : 342 }));
+}
+
+/** An armored lead with soft bugs in single file behind it: piercing shots clear the line. */
+export function shieldColumn(at: number, x: number, lead: BugKind, follower: BugKind, count = 8): Spawn[] {
+  return [{ at, kind: lead, x }, ...Array.from({ length: count }, (_, i) => ({ at: Number((at + 0.6 + i * 0.32).toFixed(2)), kind: follower, x }))];
+}
+
+/** Pulses of bugs across the whole lane a few seconds apart, so splash and burst weapons get their turn. */
+export function tide(at: number, kinds: BugKind[], pulses = 3, size = 8, gap = 6): Spawn[] {
+  const spawns: Spawn[] = [];
+  for (let p = 0; p < pulses; p++) {
+    for (let i = 0; i < size; i++) {
+      spawns.push({ at: Number((at + p * gap + i * 0.08).toFixed(2)), kind: kinds[(i + p) % kinds.length], x: 60 + Math.round((i / Math.max(1, size - 1)) * 270) });
+    }
+  }
+  return spawns;
+}
+
+/** A tight run of fast bugs down one lane, testing one fence stretch. */
+export function stampede(at: number, x: number, kind: BugKind, count = 14): Spawn[] {
+  return Array.from({ length: count }, (_, i) => ({ at: Number((at + i * 0.14).toFixed(2)), kind, x: x + ((i % 3) - 1) * 10 }));
 }
 
 function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spawn[] {
@@ -727,8 +849,8 @@ function dartLine(at: number, x: number, count = 5, kind: BugKind = "dart"): Spa
   }));
 }
 
-/** Squeezes the plan and adds a loot-free swarm plus Ironbacks. Year Two passes its own depth. */
-export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumber - LATE_AFTER): Spawn[] {
+/** Squeezes the plan and adds a loot-free swarm plus Ironbacks. Spring Rematch passes its own depth. */
+export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumber - LATE_AFTER, easeOverride?: number): Spawn[] {
   if (depth <= 0) return plan;
 
   const squeeze = Math.max(LATE.squeezeFloor, LATE.squeeze - depth * LATE.squeezePerWave);
@@ -738,7 +860,7 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
 
   // Breathers and boss waves get a thinner swarm; Ironbacks keep coming.
   const light = lightWave(waveNumber);
-  const ease = (waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] : YEAR_TWO_EASE[((waveNumber - 1) % MAX_WAVE) + 1]) ?? 1;
+  const ease = easeOverride ?? (waveNumber <= MAX_WAVE ? LATE_EASE[waveNumber] : REMATCH_EASE[((waveNumber - 1) % MAX_WAVE) + 1]) ?? 1;
   const swarmSize = Math.round((LATE.swarm + depth * LATE.swarmPerWave) * (light ? 0.6 : 1) * ease);
   const pool = plan.filter((spawn) => !BUGS[spawn.kind].boss && !BUGS[spawn.kind].queenCredits);
   const packs = Math.ceil(swarmSize / 5);
@@ -758,7 +880,7 @@ export function withLateRamp(plan: Spawn[], waveNumber: number, depth = waveNumb
   const bossShare = waveNumber % 10 === 0 && waveNumber % MAX_WAVE !== 0 ? LATE.bossIronbacks : 1;
   const lanceWaves = waveNumber > MAX_WAVE ? 0 : Math.max(0, waveNumber - LATE.lanceAfter);
   const cap = LATE.ironbackCap + lanceWaves * LATE.lanceIronbacksPerWave;
-  // Short waves (Year Two's remix of wave 1) would pack every Ironback into a few seconds.
+  // Short waves (Spring Rematch's remix of wave 1) would pack every Ironback into a few seconds.
   const count = Math.round(Math.min(cap, lastAt / LATE.ironbackSpacing, LATE.ironbacks + depth * LATE.ironbacksPerWave) * bossShare * ease);
   const ironbacks: Spawn[] = Array.from({ length: count }, (_, i) => ({
     at: Number((3 + (Math.floor(i / 2) / Math.ceil(count / 2)) * lastAt * 0.85 + (i % 2) * 0.6).toFixed(2)),
@@ -840,6 +962,7 @@ export const GUNS: Record<
   torch: { name: "Weed Torch", unlockWave: 27, price: 16500, damage: 7, interval: 0.2, burn: true, spread: 0.22 },
   firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
+  hail: { name: "Hail Cannon", unlockWave: 61, price: 48000, damage: 10, interval: 0.46, spread: 0.3, slow: true },
 };
 
 /** Every gun levels on its own, up to this. */
@@ -889,6 +1012,7 @@ export const PRICES = {
   homestead: 37500,
   stronghold: 57000,
   fortress: 84000,
+  villa: 300000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

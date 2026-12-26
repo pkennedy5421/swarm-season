@@ -88,7 +88,7 @@ const ALL_AUTUMN = ["queen", "pinch", "granny", "rumble", "lantern", "sandQueen"
   const price = evolvePrice("nail", 3, 2);
   const credits = state.credits;
   check(buy(state, "evolve:nail") === "Bought" && credits - state.credits === price && lineTier(state, "nail") === 4 && lineName(state, "nail") === "Rail Spire", "Rail Spire: Tier IV", price);
-  check(price === Math.round((PRICES.nail * 15.625 * 2) / 50) * 50 && TIER_POWER[3] === 4, "Tier IV prices and power");
+  check(price === Math.round((PRICES.nail * 18.75 * 2) / 50) * 50 && TIER_POWER[3] === 4, "Tier IV prices and power");
   check(buy(state, "evolve:nail") !== "Bought" && lineTier(state, "nail") === 4, "Tier IV is the top");
 }
 

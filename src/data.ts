@@ -309,7 +309,7 @@ export const BUGS: Record<BugKind, BugDef> = {
   pondSkater: { name: "Frozen Pond Skater", element: "queenstone", queenCredits: 18000, hp: 1700, speed: 12, radius: 42, houseDps: 22, fenceDps: 16, dash: true, boss: true, escort: "iceSkater", color: "#5a8ab8", accent: "#d8e8f8" },
   orchidMantis: { name: "Orchid Mantis", element: "queenstone", queenCredits: 18000, hp: 1800, speed: 10, radius: 42, houseDps: 22, fenceDps: 16, boss: true, escort: "orchidBee", color: "#e8a0d8", accent: "#4a1a40" },
   dustQueen: { name: "Dust Queen", element: "queenstone", queenCredits: 18000, hp: 1600, speed: 9, radius: 42, houseDps: 20, fenceDps: 0, flying: true, dust: true, boss: true, escort: "frostTick", color: "#a89888", accent: "#3a3028" },
-  hiveMother: { name: "The Hive Mother", element: "queenstone", queenCredits: 40000, hp: 2600, speed: 6, radius: 48, houseDps: 30, fenceDps: 24, eggs: true, heal: true, boss: true, escort: "hiveDrone", color: "#e0a018", accent: "#2a1008" },
+  hiveMother: { name: "The Hive Mother", element: "queenstone", queenCredits: 40000, hp: 2300, speed: 6, radius: 48, houseDps: 30, fenceDps: 24, eggs: true, heal: true, boss: true, escort: "hiveDrone", color: "#e0a018", accent: "#2a1008" },
   frostWidow: { name: "Frost Widow", element: "queenstone", queenCredits: 12000, hp: 1700, speed: 8, radius: 44, houseDps: 22, fenceDps: 12, web: true, boss: true, escort: "frostGnat", color: "#c8e0f0", accent: "#2a4a6a" },
   locustKing: { name: "Locust King", element: "queenstone", queenCredits: 8000, hp: 2300, speed: 9, radius: 42, houseDps: 22, fenceDps: 0, flying: true, boss: true, escort: "locust", color: "#6a7a20", accent: "#e8d060" },
 };
@@ -1015,7 +1015,7 @@ export const GUNS: Record<
   firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
   hail: { name: "Hail Cannon", unlockWave: 61, price: 48000, damage: 10, interval: 0.46, spread: 0.3, slow: true },
-  drone: { name: "Drone Controller", unlockWave: 151, price: 400000, damage: 18, interval: 0.22, pierce: true, seek: true },
+  drone: { name: "Drone Controller", unlockWave: 151, price: 500000, damage: 18, interval: 0.22, pierce: true, seek: true },
 };
 
 /** Every gun levels on its own, up to this. */
@@ -1073,7 +1073,7 @@ export const PRICES = {
   stronghold: 57000,
   fortress: 84000,
   villa: 300000,
-  lodge: 600000,
+  lodge: 1000000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

@@ -76,9 +76,12 @@ export function tierSeasonLock(tier = 2, state?: Pick<GameState, "season">): str
   return `Opens in ${seasonName(season)}: clear ${seasonName(season - 1)} first`;
 }
 
+/** Tier IV (and Mk IV) costs this many times Tier III: Winter pays the most, so its top step is the steepest. */
+export const TIER_IV_STEP = 3;
+
 /** Price factor for pieces bought at this tier. */
 export function tierPriceFactor(tier: number): number {
-  return Math.pow(TIER_PRICE_STEP, tier - 1);
+  return tier >= 4 ? Math.pow(TIER_PRICE_STEP, 2) * TIER_IV_STEP : Math.pow(TIER_PRICE_STEP, tier - 1);
 }
 
 /**

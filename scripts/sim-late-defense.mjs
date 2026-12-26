@@ -5,6 +5,7 @@
 import { BUGS, ECONOMY, ELEMENTS } from "../src/data.ts";
 import { buy, copiesOwned, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
+import { bugVisible } from "../src/night.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
 const TRIALS = Number(args.trials ?? 12);
@@ -14,7 +15,7 @@ const WAVE_LIST = args.waves ? args.waves.split(",").map(Number) : DEFAULT_WAVES
 const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress"];
 const YARD = [
   "glue", "snap", "popPots", "thumper", "nail", "sprinkler", "zapPole",
-  "lobPot", "yardLamp", "scarecrow", "beeBox", "burnerVent", "saltRing",
+  "lobPot", "yardLamp", "scarecrow", "beeBox", "burnerVent", "saltRing", "floodLight", "floodLight",
 ];
 const GUN_LIST = ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
 
@@ -30,7 +31,7 @@ const BUILDS = {
 
 /** What a sensible player buys first. `gun:N` means upgrade to level N. */
 const SHOPPING = [
-  "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
+  "nailGun", "fence", "spikes", "cabin", "floodLight", "glue", "gun:3", "zap", "snap", "plank", "cottage", "floodLight", "fence2", "gun:5",
   "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "steel", "lobPot",
   "brick", "fence3", "gun:9", "lance", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
   "homestead", "nail", "sprinkler", "gun:12", "stronghold",
@@ -132,7 +133,7 @@ const SHOOTERS = {
 };
 
 function aim(state, rand, spread) {
-  const living = state.bugs.filter((bug) => bug.alive && !bug.dug && !bug.faded && bug.y > 0);
+  const living = state.bugs.filter((bug) => bug.alive && !bug.dug && !bug.faded && bug.y > 0 && bugVisible(state, bug));
   if (!living.length) return;
   // Granny waits behind her bridges, so cut one when nothing is close.
   const bridge = state.bridges.find((item) => item.hp > 0);

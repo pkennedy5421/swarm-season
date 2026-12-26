@@ -75,12 +75,12 @@ function yard(houseTier = 2) {
 }
 
 /** A Nail Post on the top row fires at a bug held far out in the yard, or doesn't. */
-function postFires(state, x, y, wave) {
+function postFires(state, x, y, wave, age = 0) {
   state.wave = wave;
   startWave(state);
   state.time = 999;
   state.spawned = Number.MAX_SAFE_INTEGER;
-  state.bugs = [{ ...structuredClone(TEMPLATE), id: 1, x, y, hp: 1e6, maxHp: 1e6, alive: true, bonus: true, ironback: false }];
+  state.bugs = [{ ...structuredClone(TEMPLATE), id: 1, x, y, hp: 1e6, maxHp: 1e6, alive: true, bonus: true, ironback: false, spawnAt: state.time - age }];
   for (let i = 0; i < 60; i++) {
     state.bugs[0].x = x;
     state.bugs[0].y = y;
@@ -104,6 +104,7 @@ const TEMPLATE = (() => {
   check(postFires(state, farX, 220, day), "by day a Nail Post shoots a bug far out");
   check(!postFires(state, farX, 220, night), "at night it can't see that bug", revealLine(state));
   check(postFires(state, farX, revealLine(state) + 10, night), "at night it shoots bugs that reach the front fence");
+  check(postFires(state, farX, 220, night, NIGHT.adjust + 1), "a bug that lingers in the dark shows after a while, so a stand-off can't stall the wave");
   buy(state, "floodLight");
   check(floodBeams(state).length === 1 && floodBeams(state)[0].side === -1, "the left Flood Light lights the left side");
   check(postFires(state, farX, 220, night), "with a Flood Light on that side it shoots the far bug again");
@@ -112,7 +113,7 @@ const TEMPLATE = (() => {
   check(postFires(state, laneCenterX() + 140, 220, night), "a second Flood Light lights the right side");
   check(!postFires(state, farX, NIGHT.floodTop - 40, night), "the far edge of the yard stays dark even with both lights");
   state.wave = night;
-  check(bugVisible(state, { x: farX, y: 220 }) && !bugVisible(state, { x: farX, y: NIGHT.floodTop - 40 }), "bugVisible follows the beams");
+  check(bugVisible(state, { x: farX, y: 220, spawnAt: state.time }) && !bugVisible(state, { x: farX, y: NIGHT.floodTop - 40, spawnAt: state.time }), "bugVisible follows the beams");
 }
 {
   const night = campaign[1];

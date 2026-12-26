@@ -677,7 +677,7 @@ function draw(): void {
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
   for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
   const see = sight(state);
-  for (const bug of state.bugs) if (bug.alive && (!see || see(bug.x, bug.y))) drawBug(bug);
+  for (const bug of state.bugs) if (bug.alive && (!see || see(bug))) drawBug(bug);
   drawFenceChips(ctx, state.fenceChips);
   drawShots(ctx, state.shots, state.time);
   for (const flash of state.zapFlashes) drawZapFlash(flash);

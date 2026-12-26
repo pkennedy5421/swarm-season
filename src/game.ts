@@ -2873,7 +2873,7 @@ function nearestBugInRange(state: GameState, x: number, y: number, range: number
     if (auto && bug.ironback) continue;
     if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
     if (bug.faded) continue;
-    if (see && !see(bug.x, bug.y)) continue;
+    if (see && !see(bug)) continue;
     const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
     if (reach > range) continue;
     let d = reach;

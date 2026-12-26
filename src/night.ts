@@ -19,6 +19,8 @@ export const NIGHT = {
   floodTop: 60,
   /** How far past the lane's middle each Flood Light's beam reaches, in phone units. */
   floodOverlap: 40,
+  /** Seconds after it arrives that a bug lingering in the dark shows anyway, so one standing off out there can't stall a wave. */
+  adjust: 20,
   /** Light around each Yard Lamp at night. */
   lampRadius: 72,
   /** Extra clear pay on a night attack, on top of the usual clear bonus. */
@@ -95,21 +97,25 @@ export function lampPools(state: GameState): { x: number; y: number; r: number }
   return standingSpots(state, "yardLamp").map((spot) => ({ x: spot.x, y: spot.y, r: NIGHT.lampRadius }));
 }
 
+type Seen = { x: number; y: number; spawnAt?: number };
+
 /**
- * What the player and the yard's turrets can see on a night attack, as a test of (x, y), or null by day when
+ * What the player and the yard's turrets can see on a night attack, as a test of a bug, or null by day when
  * everything shows. Built once per frame or search, since the lights don't move mid-call.
  */
-export function sight(state: GameState): ((x: number, y: number) => boolean) | null {
+export function sight(state: GameState): ((bug: Seen) => boolean) | null {
   if (!nightAttack(state)) return null;
   const reveal = revealLine(state);
   const areas = floodBeams(state).map((beam) => beam.area);
   const pools = lampPools(state);
-  return (x, y) =>
+  const lingered = state.time - NIGHT.adjust;
+  return ({ x, y, spawnAt }) =>
     y >= reveal ||
+    (spawnAt !== undefined && spawnAt <= lingered) ||
     areas.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom) ||
     pools.some((pool) => laneDist(x, y, pool.x, pool.y) <= pool.r);
 }
 
-export function bugVisible(state: GameState, bug: { x: number; y: number }): boolean {
-  return sight(state)?.(bug.x, bug.y) ?? true;
+export function bugVisible(state: GameState, bug: Seen): boolean {
+  return sight(state)?.(bug) ?? true;
 }

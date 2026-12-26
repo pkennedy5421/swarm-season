@@ -24,7 +24,7 @@ export const NIGHT = {
   /** Light around each Yard Lamp at night. */
   lampRadius: 72,
   /** Extra clear pay on a night attack, on top of the usual clear bonus. */
-  clearBonus: 0.25,
+  clearBonus: 0.5,
   /** Last campaign wave the schedule is laid out for; later seasons extend it. */
   through: 400,
 };

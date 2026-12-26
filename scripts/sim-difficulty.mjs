@@ -5,7 +5,7 @@ import * as data from "../src/data.ts";
 import { buy, copiesOwned, copyPrice, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 import { roomFor } from "../src/arrange.ts";
 import { getWavePlan } from "../src/modes.ts";
-import { bugVisible } from "../src/night.ts";
+import { NIGHT, bugVisible, nightAttack } from "../src/night.ts";
 
 const { BUGS, ELEMENTS } = data;
 // main before this change had no ECONOMY export; these were its numbers.
@@ -72,7 +72,9 @@ function waveIncome(mode, wave) {
   }
   // The bounty counter carries between waves, so a wave earns its share of a crate.
   const bounty = (paying.length / ECONOMY.bountyEvery) * ECONOMY.bountyPerWave * wave;
-  return Math.floor(total + ECONOMY.clearBase + ECONOMY.clearPerWave * wave + bounty);
+  // A held night attack pays more on the clear.
+  const clear = (ECONOMY.clearBase + ECONOMY.clearPerWave * wave) * (nightAttack({ mode, wave }) ? 1 + NIGHT.clearBonus : 1);
+  return Math.floor(total + clear + bounty);
 }
 
 /** Everything earned before this wave, with no idle income. Long Night players are mid-campaign (wave 30). */

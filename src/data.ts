@@ -1007,7 +1007,7 @@ export const PRICES = {
   burnerVent: 7200,
   saltRing: 6600,
   /** One per house mount: a second lights the other half of the lane. */
-  floodLight: 3000,
+  floodLight: 1500,
   /** Each Watchtower past the one the Walled Homestead brings. */
   tower: 12000,
   nail: 1650,

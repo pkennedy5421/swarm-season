@@ -5,7 +5,7 @@
 import { BUGS, ECONOMY, ELEMENTS } from "../src/data.ts";
 import { buy, copiesOwned, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
-import { bugVisible } from "../src/night.ts";
+import { NIGHT, bugVisible, nightAttack } from "../src/night.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
 const TRIALS = Number(args.trials ?? 12);
@@ -46,7 +46,7 @@ function earnedBefore(wave) {
       const def = BUGS[kind];
       total += def.element === "queenstone" ? def.queenCredits ?? 1500 : ELEMENTS[def.element].credits;
     }
-    total += ECONOMY.clearBase + ECONOMY.clearPerWave * n + Math.floor((paying.length / ECONOMY.bountyEvery) * ECONOMY.bountyPerWave * n);
+    total += (ECONOMY.clearBase + ECONOMY.clearPerWave * n) * (nightAttack({ mode: "campaign", wave: n }) ? 1 + NIGHT.clearBonus : 1) + Math.floor((paying.length / ECONOMY.bountyEvery) * ECONOMY.bountyPerWave * n);
   }
   return total;
 }

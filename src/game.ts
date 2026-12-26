@@ -23,6 +23,7 @@ import {
   type FenceMaterial,
   type GunId,
 } from "./data";
+import { emptyLedger, migrateLedger, type StoreLedger } from "./monetization/ledger";
 import { emptyWear, fenceStages, segmentAt, segmentCenter, FENCE_SEGMENTS, type FenceRowId } from "./fenceWear";
 import {
   CAMPAIGN_MAX,
@@ -285,7 +286,9 @@ export interface GameState {
   message: string;
   paidOut: boolean;
   lastGain: number;
-  shedTab: "offense" | "defense" | "repairs" | "helpers";
+  shedTab: "offense" | "defense" | "repairs" | "helpers" | "store";
+  /** In-app purchases and ads (native builds). Kept across Start over. */
+  store: StoreLedger;
   guide: Record<BugKind, GuideEntry>;
   guideNews: BugKind[];
   familyBonus: string[];
@@ -443,6 +446,7 @@ export function newGame(): GameState {
     paidOut: false,
     lastGain: 0,
     shedTab: "offense",
+    store: emptyLedger(),
     guide: emptyGuide(),
     guideNews: [],
     familyBonus: [],
@@ -506,6 +510,8 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.rumbleMarks) merged.rumbleMarks = [];
   if (!merged.sporePatches) merged.sporePatches = [];
   if (!merged.shedTab) merged.shedTab = "offense";
+  // Added in v15; v13 and v14 saves start with an empty ledger.
+  merged.store = migrateLedger(raw.store);
   if (!merged.fenceMaterial) merged.fenceMaterial = "picket";
   if (merged.houseTier < 1) merged.houseTier = 1;
   if (merged.bugBombs == null) merged.bugBombs = 0;

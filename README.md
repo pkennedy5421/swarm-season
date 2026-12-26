@@ -21,6 +21,8 @@ After wave 50, **Year Two** keeps the house, forts, guns, and Field Guide under 
 
 Progress saves on this device, including a wave in progress.
 
-Android and iOS store builds wrap this web build with Capacitor (`android/`, `ios/`); see `docs/mobile-release.md`. `npm run android:build` makes a debug APK.
+Android and iOS store builds wrap this web build with Capacitor (`android/`, `ios/`); see `docs/mobile-release.md`. `npm run android:build` makes a debug APK. The apps add a Store tab in Dot's Shed (Credit packs, Remove ads, rewarded ads) that the web build hides; see `docs/monetization.md`, and `npx tsx scripts/sim-monetization.mjs` for its checks.
 
 Yard slots live in `src/layout.ts` and Arrange yard's rules in `src/arrange.ts`; `npx tsx scripts/sim-layout.mjs` fails if any slot, holding any piece it allows, reaches a fence, the house or the HUD, or if any arrangement overlaps. `npx tsx scripts/sim-arrange.mjs` checks moving, storing and the saved layout. `npx tsx scripts/debug-everything-save.mjs` prints a save with everything bought.
+
+Every Shed card has an (i) that opens what it does, its numbers and the bugs it suits; the descriptions live in `src/shedInfo.ts`. `npx tsx scripts/sim-shed-info.mjs` fails if a card has none or if a number they quote no longer matches `src/game.ts`.

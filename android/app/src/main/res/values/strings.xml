@@ -4,4 +4,6 @@
     <string name="title_activity_main">Swarm Season</string>
     <string name="package_name">com.pkennedy.swarmseason</string>
     <string name="custom_url_scheme">com.pkennedy.swarmseason</string>
+    <!-- Set from src/monetization/config.ts by npm run monetization:apply. -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

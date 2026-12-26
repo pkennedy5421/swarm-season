@@ -1,4 +1,4 @@
-import { MONETIZATION, allProductIds, creditPack } from "./config";
+import { MONETIZATION, allProductIds, formatUsd, usdOf } from "./config";
 import type { AdsBackend, StoreBackend } from "./controller";
 import type { CustomerInfoLike, TxLike } from "./ledger";
 
@@ -29,9 +29,9 @@ export function demoStore(offline = false): StoreBackend {
     },
     async products(ids) {
       await wait(150);
-      const prices: Record<string, string> = { [MONETIZATION.products.removeAds.productId]: MONETIZATION.products.removeAds.suggestedPrice };
-      for (const id of allProductIds()) prices[id] ??= creditPack(id)?.suggestedPrice ?? "";
-      return ids.map((identifier) => ({ identifier, priceString: prices[identifier] }));
+      return ids
+        .filter((identifier) => allProductIds().includes(identifier))
+        .map((identifier) => ({ identifier, priceString: formatUsd(usdOf(identifier) ?? 0), price: usdOf(identifier), currencyCode: "USD" }));
     },
     async purchase(productId) {
       await wait(300);

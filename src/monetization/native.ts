@@ -41,7 +41,12 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
     },
     async products(ids): Promise<ProductLike[]> {
       await fetchProducts(ids);
-      return [...products.values()].map((product) => ({ identifier: product.identifier, priceString: product.priceString }));
+      return [...products.values()].map((product) => ({
+        identifier: product.identifier,
+        priceString: product.priceString,
+        price: product.price,
+        currencyCode: product.currencyCode,
+      }));
     },
     async purchase(productId) {
       const { Purchases } = await sdk();

@@ -11,18 +11,39 @@ ads use Google's public test IDs, which only ever serve test ads.
 
 Dot's Shed gets a **Store** tab (native only):
 
-| Item | Type | Product ID | Suggested price | Gives |
-| --- | --- | --- | --- | --- |
-| Pocket of Credits | Consumable | `swarm_credits_small` | $0.99 | 2,500 Credits |
-| Crate of Credits | Consumable | `swarm_credits_medium` | $4.99 | 15,000 Credits |
-| Barn of Credits | Consumable | `swarm_credits_large` | $9.99 | 40,000 Credits |
-| Remove ads | Non-consumable, entitlement `no_ads` | `swarm_remove_ads` | $2.99 | No interstitials |
-| Watch an ad | Rewarded ad | — | — | 300 Credits, 5 per day (UTC) |
-| Restore purchases | Button | — | — | Brings back Remove ads |
-| Privacy choices | Button, only where Google's consent rules apply | — | — | Reopens the consent form |
+| Item | Type | Product ID | US price | Gives (Season 1) | Bonus |
+| --- | --- | --- | --- | --- | --- |
+| Pocket of Credits | Consumable | `swarm_credits_pocket` | $0.99 | 1,200 Credits × season | — |
+| Pouch of Credits | Consumable | `swarm_credits_pouch` | $4.99 | 6,600 Credits × season | +9% |
+| Crate of Credits | Consumable | `swarm_credits_crate` | $9.99 | 14,500 Credits × season | +20% |
+| Barrel of Credits | Consumable | `swarm_credits_barrel` | $19.99 | 31,500 Credits × season | +30% |
+| Barn of Credits | Consumable | `swarm_credits_barn` | $49.99 | 85,000 Credits × season | +40% |
+| Silo of Credits | Consumable | `swarm_credits_silo` | $99.99 | 180,000 Credits × season | +49% |
+| Starter Bundle | Non-consumable | `swarm_starter_bundle` | $2.99 | 5,000 Credits, 3 Bug Bombs, 3 Patch Kits, Dot's garden gnome | about 3× |
+| Remove ads | Non-consumable, entitlement `no_ads` | `swarm_remove_ads` | $2.99 | No interstitials | — |
+| Watch an ad | Rewarded ad | — | — | 300 × season, or 10% of the wave's clear bonus if more (rounded to 50); 5 per day (UTC) | — |
+| Restore purchases | Button | — | — | Brings back Remove ads and the gnome | — |
+| Privacy choices | Button, only where Google's consent rules apply | — | — | Reopens the consent form | — |
 
-Prices shown in the game come from the store (localized); the suggested prices above are only a starting
-point for the store listings.
+Bonus is against the base rate of 1,200 Credits for $0.99. Prices shown in the game come from the store
+(localized); the US prices above must be set in both stores (the game warns in the console when a store's
+US price differs).
+
+- **Seasons:** each pack grants its Season 1 amount × the season multiplier: Spring ×1, Summer ×2.5,
+  Autumn ×5, Winter ×8.5 (`seasonMultipliers` in the config). Seasons arrive in a later PR, so today every
+  player is in Spring (×1). The card always shows the exact number the purchase grants, and the Store says
+  "Credit packs scale with your season". A pending purchase grants the amount its card showed when it was
+  bought (`store.quotes`), even if the season changes before it clears. Use "Credits scale with your current
+  season" in each pack's store description.
+- **Confirm step:** packs at $19.99 and up (`confirmFromUsd`) need a second tap ("Confirm $19.99") before the
+  store sheet opens; any other action cancels it.
+- **Starter Bundle:** shows from campaign wave 4 (after wave 3 is cleared) and leaves when the player
+  reaches wave 15 or 72 hours after it first showed, whichever comes first. One per store account: it is
+  non-consumable, so the store refuses a second purchase. Its Credits and helpers come only with a purchase
+  made on this install; Restore on a new install brings back the gnome and hides the offer. The gnome is
+  recorded in the save (`store.cosmetics`); showing it in the yard needs art and comes in a later PR.
+- **Unlocks never depend on Credits:** a pack speeds up gear but can't open a yard, gun or house tier
+  early, so even the $99.99 pack can't skip content.
 
 - **Interstitials** play only after a wave ends, when the player presses a button that starts the next
   wave (Next wave, Retry, Retry wave / Next wave in the Shed): never during a wave, never on the resume
@@ -85,7 +106,11 @@ fake ads stand in for the plugins (dev server only; production builds don't incl
 
 - `npx tsx scripts/sim-monetization.mjs` checks granting, idempotency, pending and failed purchases,
   restore, Start over, save migration, rewarded caps, consent, interstitial timing, and the web no-op path
-  with both plugins replaced by fakes.
+  with both plugins replaced by fakes. It also checks the ladder (six standard price points, rising bonuses,
+  the plan's amounts), season scaling (card amount = grant), quoted amounts for pending purchases, the
+  $19.99+ confirm step, the Starter Bundle window and grants, rewarded scaling, and store price mismatches.
+- `npm run monetization:apply` (and so every sync and build script) refuses an invalid product list: a
+  price that isn't a standard .99 point, a ladder out of order, bonuses that don't rise, duplicate IDs.
 - On devices, use StoreKit sandbox testers (App Store Connect > Users and Access > Sandbox) and Play
   license testers (Play Console > Settings > License testing). Purchases by testers aren't charged.
 
@@ -102,8 +127,11 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
    person) and any others asked for.
 3. In Xcode, target App > Signing & Capabilities > **+ Capability > In-App Purchase**.
 4. Create the app record (bundle ID `com.pkennedy.swarmseason`), then **Monetization > In-App Purchases**:
-   - three **Consumable** items `swarm_credits_small`, `swarm_credits_medium`, `swarm_credits_large`;
-   - one **Non-Consumable** `swarm_remove_ads`;
+   - six **Consumable** items `swarm_credits_pocket` ($0.99), `swarm_credits_pouch` ($4.99),
+     `swarm_credits_crate` ($9.99), `swarm_credits_barrel` ($19.99), `swarm_credits_barn` ($49.99),
+     `swarm_credits_silo` ($99.99), each described with "Credits scale with your current season";
+   - two **Non-Consumable** items `swarm_starter_bundle` ($2.99) and `swarm_remove_ads` ($2.99);
+   - pick each price from Apple's price-point list with the US as the base storefront;
    - for each: price, display name and description, and a review screenshot of the Store tab. The first
      in-app purchases must be submitted together with an app version.
 5. **Users and Access > Integrations > In-App Purchase:** generate an **In-App Purchase key** (.p8) for
@@ -117,8 +145,8 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
    details. Without it, the app can't sell in-app products.
 2. Upload a build that includes the billing library (any build from this branch) to a testing track; Play
    enables in-app products only after that.
-3. **Monetize > Products > In-app products:** create `swarm_credits_small`, `swarm_credits_medium`,
-   `swarm_credits_large` and `swarm_remove_ads`, set prices, and **activate** them. Play doesn't mark
+3. **Monetize > Products > In-app products:** create the eight products from the table above with the same
+   IDs and US base prices (let Play convert other countries), and **activate** them. Play doesn't mark
    consumable vs non-consumable; that is set in RevenueCat (step 3.3), and it matters.
 4. **Settings > License testing:** add tester Google accounts.
 5. Give RevenueCat access: in Google Cloud, enable the **Google Play Android Developer API**, create a
@@ -132,14 +160,14 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 2. Add an **App Store app** (bundle ID, the In-App Purchase key .p8 with Issuer and Key IDs, and the App
    Store Connect API key) and a **Play Store app** (package `com.pkennedy.swarmseason`, the service account
    JSON).
-3. **Product catalog > Products:** import all four products on both apps, then set each product's type
-   **before the first test purchase**: the three Credit packs **Consumable**, `swarm_remove_ads`
-   **Non-consumable**. RevenueCat consumes any Play product not marked Non-consumable, and Play Billing
+3. **Product catalog > Products:** import all eight products on both apps, then set each product's type
+   **before the first test purchase**: the six Credit packs **Consumable**, `swarm_starter_bundle` and
+   `swarm_remove_ads` **Non-consumable**. RevenueCat consumes any Play product not marked Non-consumable, and Play Billing
    can't find consumed purchases, so with anonymous users a reinstall could never restore Remove ads.
-4. **Entitlements:** create `no_ads` and attach `swarm_remove_ads` from both stores. The Credit packs get
+4. **Entitlements:** create `no_ads` and attach `swarm_remove_ads` from both stores. The Starter Bundle and Credit packs get
    no entitlement.
 5. **Offerings:** optional (the game fetches products by ID). If you want one for the dashboard, make a
-   `default` offering with the four products.
+   `default` offering with the eight products.
 6. **API keys:** copy the public SDK keys (`appl_…` and `goog_…`) into `revenueCat.iosApiKey` and
    `revenueCat.androidApiKey` in `src/monetization/config.ts`. These are public keys and are fine to commit;
    never commit the secret (`sk_…`) key.
@@ -150,6 +178,7 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 2. **Apps > Add app** twice: Android and iOS ("not published yet" is fine; link the store listings after
    release).
 3. In each app create two ad units: **Rewarded** (reward 300, item "Credits"; the game grants its own
+   season-scaled
    amount from the config) and **Interstitial**.
 4. Put the two **app IDs** (`ca-app-pub-…~…`) and four **unit IDs** (`ca-app-pub-…/…`) in
    `src/monetization/config.ts`, run `npm run monetization:apply`, and set `admob.testing` to `false`

@@ -131,7 +131,8 @@ const ctx = canvas.getContext("2d")!;
 getPaintKit();
 void loadSprites();
 
-const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
+/** Keys 1-9 and 0 pick a gun. */
+const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"];
 const GUN_SHORT: Record<GunId, string> = {
   pellet: "Pellet",
   salt: "Salt",
@@ -142,6 +143,7 @@ const GUN_SHORT: Record<GunId, string> = {
   torch: "Torch",
   firework: "Firework",
   lance: "Lance",
+  hail: "Hail",
 };
 
 // Where the HUD choice lived before it moved into the save (v14).
@@ -220,7 +222,7 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "p" || event.key === "P") useHelper("kit");
   if (event.key === "o" || event.key === "O") useHelper("decoy");
   if ((event.key === "i" || event.key === "I") && state.phase === "play") toggleHud();
-  const gunIndex = Number(event.key) - 1;
+  const gunIndex = event.key === "0" ? 9 : Number(event.key) - 1;
   if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
     switchGun(GUN_KEYS[gunIndex]);
   }
@@ -1551,26 +1553,40 @@ function guideHtml(): string {
   </div>`;
 }
 
+/** What each season's last wave unlocks, for its "cleared" screen. */
+const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; button?: string }> = {
+  50: {
+    name: "Spring",
+    boss: "The Lantern Moth",
+    next: "You reached <strong>Summer</strong>: five new yards from the Beach Dunes to the Storm Front, and Tier II defenses and Mk II guns in Dot's Shed.",
+    button: "Start Summer",
+  },
+  100: {
+    name: "Summer",
+    boss: "The Locust King",
+    next: "You reached <strong>Autumn</strong>: five new yards from the Pumpkin Patch to the First Frost. Beat the Gourd Golem at wave 110 for the blueprint that opens Tier III.",
+    button: "Start Autumn",
+  },
+  150: {
+    name: "Autumn",
+    boss: "The Frost Widow",
+    next: "You reached <strong>Winter</strong>, which opens Tier IV. Its yards arrive in a coming update; until then, The Long Night and Spring Rematch are open.",
+  },
+};
+
 /** A season's last wave (or Spring Rematch's) is down: what opened, and where to go next. */
 function wonHtml(): string {
   const rematchDone = state.mode === "rematch";
-  const summerDone = !rematchDone && state.wave >= CAMPAIGN_LAST;
-  const title = rematchDone ? "Spring Rematch held" : summerDone ? "Summer is cleared" : "Spring is cleared";
+  const end = SEASON_ENDS[state.wave] ?? SEASON_ENDS[CAMPAIGN_LAST];
+  const title = rematchDone ? "Spring Rematch held" : `${end.name} is cleared`;
   const body = rematchDone
     ? `All ${REMATCH_MAX - CAMPAIGN_MAX} Rematch waves are clear. The house still stands under glow pressure.`
-    : summerDone
-      ? `The Locust King is down and all five Summer yards are clear through wave ${CAMPAIGN_LAST}.`
-      : `The Lantern Moth is down and all five Spring yards are clear through wave ${MAX_WAVE}.`;
-  const next = rematchDone
-    ? ""
-    : summerDone
-      ? `<p>You reached <strong>Autumn</strong>, which opens Tier III. Its yards arrive in a coming update; until then, The Long Night and Spring Rematch are open.</p>`
-      : `<p>You reached <strong>Summer</strong>: five new yards from the Beach Dunes to the Storm Front, and Tier II defenses and Mk II guns in Dot's Shed.</p>`;
-  const main = rematchDone || summerDone ? `<button data-act="long-night">The Long Night</button>` : `<button data-act="next">Start Summer</button>`;
+    : `${end.boss} is down and all five ${end.name} yards are clear through wave ${state.wave}.`;
+  const main = !rematchDone && end.button ? `<button data-act="next">${end.button}</button>` : `<button data-act="long-night">The Long Night</button>`;
   return `<div class="panel">
       <h1>${title}</h1>
       <p>${body}</p>
-      ${next}
+      ${rematchDone ? "" : `<p>${end.next}</p>`}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
       <div class="row panel-actions">
         ${main}
@@ -1681,6 +1697,13 @@ function offenseItems(gunCost: number): string {
       state.ownedGuns.includes("lance") ? "Owned" : !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0 ? "Locked" : `${GUNS.lance.price}`,
       state.ownedGuns.includes("lance") || !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0,
     ),
+    item(
+      "hail",
+      gunName(state, "hail"),
+      state.ownedGuns.includes("hail") ? ownedGunDetail("hail", 0) : !state.trophies.includes("sandQueen") ? "Needs Sand Queen Trophy (Summer)" : "Chilling fan of hail",
+      state.ownedGuns.includes("hail") ? "Owned" : !state.trophies.includes("sandQueen") ? "Locked" : `${GUNS.hail.price}`,
+      state.ownedGuns.includes("hail") || !state.trophies.includes("sandQueen"),
+    ),
     ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${gunName(state, gun as GunId)}`, `Level ${gunLevelOf(state, gun as GunId)} · ${state.gunId === gun ? "currently held" : "switch held gun"}`, state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
     ...state.ownedGuns.map((gun) => markItem(gun as GunId)),
   ].join("");
@@ -1699,7 +1722,7 @@ function evolveItem(line: LineId): string {
   const tier = lineTier(state, line);
   if (!copies || tier >= MAX_TIER) return "";
   const lock = evolveLock(state, line);
-  const detail = lock ?? `${LINES[line].evolve}, same spot${copies > 1 ? `, all ${copies}` : ""}`;
+  const detail = lock ?? `${LINES[line].evolve[tier - 1]}, same spot${copies > 1 ? `, all ${copies}` : ""}`;
   return item(`evolve:${line}`, `Evolve to ${LINES[line].names[tier]}`, detail, lock ? "Locked" : `${evolvePrice(line, tier, copies)}`, Boolean(lock));
 }
 
@@ -1765,6 +1788,7 @@ function defenseItems(): string {
     item("homestead", "Walled Homestead", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Needs Granny Longlegs Trophy" : "Watchtower and more health", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Locked" : `${PRICES.homestead}`, state.houseTier >= 6 || !state.trophies.includes("granny")),
     item("stronghold", "Stronghold", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Needs Rumblegut Trophy" : "Second roof mount", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Locked" : `${PRICES.stronghold}`, state.houseTier >= 7 || !state.trophies.includes("rumble")),
     item("fortress", "Fortress", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Needs Lantern Moth Trophy" : "Searchlights", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Locked" : `${PRICES.fortress}`, state.houseTier >= 8 || !state.trophies.includes("lantern")),
+    item("villa", "Summer Villa", state.houseTier >= 9 ? "Built" : !state.trophies.includes("thunderCicada") ? "Needs Thunder Cicada Trophy (Summer)" : "Tallest house yet", state.houseTier >= 9 ? "Built" : state.houseTier < 8 || !state.trophies.includes("thunderCicada") ? "Locked" : `${PRICES.villa}`, state.houseTier >= 9 || state.houseTier < 8 || !state.trophies.includes("thunderCicada")),
   ].join("");
 }
 

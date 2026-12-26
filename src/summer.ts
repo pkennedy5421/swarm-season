@@ -23,7 +23,7 @@ export const SUMMER_LAST = 100;
 
 type Pattern = "pincer" | "column" | "tide" | "stampede";
 
-interface Yard {
+export interface Yard {
   name: string;
   /** Introduced on the yard's waves 1, 2 and 3, in this order. */
   intros: BugKind[];
@@ -32,14 +32,29 @@ interface Yard {
   patterns: [Pattern, Pattern];
   /** Fast fodder for the patterns. */
   fodder: BugKind;
+  /** The armored lead of a Shield Column, and the runner of a Stampede. */
+  lead: BugKind;
+  runner: BugKind;
+}
+
+/** Everything a season's wave builder needs. */
+export interface SeasonWaves {
+  first: number;
+  yards: Yard[];
+  /** Earlier seasons' bugs that keep turning up. */
+  carry: BugKind[];
+  ramp: { depth: number; depthPerWave: number };
+  ease: Record<number, number>;
+  /** The mixed-in fodder of pressure packs. */
+  packs: BugKind[];
 }
 
 export const SUMMER_YARDS: Yard[] = [
-  { name: "Beach Dunes", intros: ["sandFlea", "strider", "dung"], elite: "duneCrab", boss: "sandQueen", patterns: ["pincer", "stampede"], fodder: "sandFlea" },
-  { name: "Cornfield", intros: ["cornBorer", "cricket", "katydid"], elite: "husk", boss: "thunderCicada", patterns: ["column", "pincer"], fodder: "sandFlea" },
-  { name: "Pool Deck", intros: ["mosquito", "earwig", "horsefly"], elite: "floatBeetle", boss: "matriarch", patterns: ["tide", "stampede"], fodder: "mosquito" },
-  { name: "Fairground", intros: ["firefly", "sunBeetle"], elite: "carousel", boss: "ringmaster", patterns: ["column", "tide"], fodder: "horsefly" },
-  { name: "Storm Front", intros: ["locust"], elite: "stormMantis", boss: "locustKing", patterns: ["tide", "pincer"], fodder: "strider" },
+  { name: "Beach Dunes", intros: ["sandFlea", "strider", "dung"], elite: "duneCrab", boss: "sandQueen", patterns: ["pincer", "stampede"], fodder: "sandFlea", lead: "dung", runner: "strider" },
+  { name: "Cornfield", intros: ["cornBorer", "cricket", "katydid"], elite: "husk", boss: "thunderCicada", patterns: ["column", "pincer"], fodder: "sandFlea", lead: "dung", runner: "strider" },
+  { name: "Pool Deck", intros: ["mosquito", "earwig", "horsefly"], elite: "floatBeetle", boss: "matriarch", patterns: ["tide", "stampede"], fodder: "mosquito", lead: "dung", runner: "strider" },
+  { name: "Fairground", intros: ["firefly", "sunBeetle"], elite: "carousel", boss: "ringmaster", patterns: ["column", "tide"], fodder: "horsefly", lead: "sunBeetle", runner: "strider" },
+  { name: "Storm Front", intros: ["locust"], elite: "stormMantis", boss: "locustKing", patterns: ["tide", "pincer"], fodder: "strider", lead: "sunBeetle", runner: "strider" },
 ];
 
 /** Spring's late bugs that keep turning up in Summer. */
@@ -63,18 +78,19 @@ export function summerYard(wave: number): Yard {
 function pattern(kind: Pattern, at: number, yard: Yard, wave: number): Spawn[] {
   const x = 80 + Math.round(hash(wave * 3 + at) * 230);
   if (kind === "pincer") return pincer(at, yard.fodder, 8);
-  if (kind === "column") return shieldColumn(at, x, wave >= 81 ? "sunBeetle" : "dung", yard.fodder, 8);
-  if (kind === "tide") return tide(at, [yard.fodder, "glowDart", "strider"], 3, 8, 6);
-  return stampede(at, x, "strider", 10);
+  if (kind === "column") return shieldColumn(at, x, yard.lead, yard.fodder, 8);
+  if (kind === "tide") return tide(at, [yard.fodder, "glowDart", yard.runner], 3, 8, 6);
+  return stampede(at, x, yard.runner, 10);
 }
 
-function build(wave: number): Spawn[] {
-  const yardIndex = Math.floor((wave - SUMMER_FIRST) / 10);
-  const yard = SUMMER_YARDS[yardIndex];
-  const chapter = wave - SUMMER_FIRST - yardIndex * 10 + 1;
-  const met = SUMMER_YARDS.slice(0, yardIndex).flatMap((item) => item.intros);
+/** One wave of a season built from its yard table: see the file comment. */
+export function buildSeasonWave(season: SeasonWaves, wave: number): Spawn[] {
+  const yardIndex = Math.floor((wave - season.first) / 10);
+  const yard = season.yards[yardIndex];
+  const chapter = wave - season.first - yardIndex * 10 + 1;
+  const met = season.yards.slice(0, yardIndex).flatMap((item) => item.intros);
   const fresh = yard.intros.slice(0, Math.min(yard.intros.length, chapter));
-  const pool: BugKind[] = [...SPRING_CARRY, ...met, ...fresh];
+  const pool: BugKind[] = [...season.carry, ...met, ...fresh];
   const breather = chapter === 1 || chapter === 6;
   const boss = chapter === 10;
   const count = boss ? 10 : breather ? 10 : 12 + chapter;
@@ -97,21 +113,22 @@ function build(wave: number): Spawn[] {
   // Pressure packs between beats, as Spring's late waves have.
   for (let t = 9; t < length - 4; t += breather ? 14 : 9) {
     for (let i = 0; i < (breather ? 3 : 5); i++) {
-      spawns.push({ at: Number((t + i * 0.2).toFixed(2)), kind: ([yard.fodder, "glowDart", "nibbler", "dart"] as BugKind[])[i % 4], x: 80 + ((i * 55 + wave * 11) % 230) });
+      spawns.push({ at: Number((t + i * 0.2).toFixed(2)), kind: [yard.fodder, ...season.packs][i % (season.packs.length + 1)], x: 80 + ((i * 55 + wave * 11) % 230) });
     }
   }
-  const index = wave - SUMMER_FIRST;
-  const ramped = withLateRamp(merge(spawns), wave, SUMMER_RAMP.depth + Math.floor(index * SUMMER_RAMP.depthPerWave), SUMMER_EASE[wave] ?? 1);
+  const index = wave - season.first;
+  const ramped = withLateRamp(merge(spawns), wave, season.ramp.depth + Math.floor(index * season.ramp.depthPerWave), season.ease[wave] ?? 1);
   return withFinalSwarm(ramped, wave, finalSwarmSize(wave));
 }
 
+const SUMMER: SeasonWaves = { first: SUMMER_FIRST, yards: SUMMER_YARDS, carry: SPRING_CARRY, ramp: SUMMER_RAMP, ease: SUMMER_EASE, packs: ["glowDart", "nibbler", "dart"] };
 const plans = new Map<number, Spawn[]>();
 
 /** The plan for campaign wave 51-100. Built once; plans are read every tick. */
 export function summerPlan(wave: number): Spawn[] {
   let plan = plans.get(wave);
   if (!plan) {
-    plan = build(Math.max(SUMMER_FIRST, Math.min(SUMMER_LAST, wave)));
+    plan = buildSeasonWave(SUMMER, Math.max(SUMMER_FIRST, Math.min(SUMMER_LAST, wave)));
     plans.set(wave, plan);
   }
   return plan;

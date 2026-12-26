@@ -31,6 +31,7 @@ import {
   gunName,
   lineName,
   lineTier,
+  tierNumeral,
   tierPower,
   type LineId,
 } from "./tiers";
@@ -99,7 +100,7 @@ export const SHED_NUMBERS = {
   decoyLife: 8,
   lanceGrowPerSecond: 1.4,
   lanceGrowCap: 3.5,
-  houseHp: [100, 140, 180, 220, 280, 340, 400, 480],
+  houseHp: [100, 140, 180, 220, 280, 340, 400, 480, 560],
 };
 
 export type ShedInfo = {
@@ -149,7 +150,7 @@ function copies(state: GameState, id: MultiPiece): string {
 /** For an evolved line: how much the Tier I numbers listed above are multiplied by. */
 function tierNote(state: GameState, line: LineId, what: string): string[] {
   const tier = lineTier(state, line);
-  return tier > 1 ? [`Tier ${tier === 2 ? "II" : tier} ${lineName(state, line)}: ×${num(TIER_POWER[tier - 1])} ${what} on the numbers above`] : [];
+  return tier > 1 ? [`Tier ${tierNumeral(tier)} ${lineName(state, line)}: ×${num(TIER_POWER[tier - 1])} ${what} on the numbers above`] : [];
 }
 
 function evolveInfo(state: GameState, line: LineId): ShedInfo | null {
@@ -247,6 +248,11 @@ const GUN_TEXT: Record<GunId, { what: string; good?: string; weak?: string; tip?
     weak: "One target at a time. Moving off the bug resets the build-up.",
     tip: /Glow Lance/,
   },
+  hail: {
+    what: "Fires a fan of three hailstones. Each one chills: chargers lose their wind-up, and the fan sweeps a crowd.",
+    good: "Summer's Dung Rollers and Dune Crabs, Water Strider stampedes, Locust swarms.",
+    tip: /Hail Cannon/,
+  },
 };
 
 function gunInfo(state: GameState, gun: GunId): ShedInfo {
@@ -287,7 +293,9 @@ function gunInfo(state: GameState, gun: GunId): ShedInfo {
       ? "Starter gun"
       : gun === "lance"
         ? `Clear wave ${g.unlockWave} and own the Rumblegut Trophy · ${g.price} Credits`
-        : `Clear wave ${g.unlockWave} · ${g.price} Credits`;
+        : gun === "hail"
+          ? `Needs the Sand Queen Trophy (Summer wave 60) · ${g.price} Credits`
+          : `Clear wave ${g.unlockWave} · ${g.price} Credits`;
   stats.push(lock);
   const weak = [text.weak, plainShot(gun) ? "Magnet Scarabs pull its shots; Rhino Plow mounds block them." : "", !g.pierce && gun !== "lance" && !text.weak?.includes("shell") ? `Only ${pct(N.shellShare)} damage into Shield Beetle shells.` : ""]
     .filter(Boolean)
@@ -541,6 +549,8 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
         stats: [`House health ${N.houseHp[6]} → ${N.houseHp[7]}`, "Needs the Lantern Moth Trophy"],
         good: "Phase Moths, everywhere in the yard.",
       };
+    case "villa":
+      return houseInfo(9, "Summer's house: the tallest walls in the yard, for a yard that has everything else.", "Needs the Fortress and the Thunder Cicada Trophy (Summer wave 70)");
     case "repair":
       return { what: "Fixes every fence, Nail Post, the scarecrow and the house back to full.", stats: ["Price grows with the damage"] };
     case "patch":

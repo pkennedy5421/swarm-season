@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 
@@ -79,9 +79,32 @@ export type BugKind =
   | "thunderCicada"
   | "matriarch"
   | "ringmaster"
-  | "locustKing";
+  | "locustKing"
+  // Autumn
+  | "weevil"
+  | "mite"
+  | "acorn"
+  | "leafMimic"
+  | "woolly"
+  | "barkBeetle"
+  | "ciderWasp"
+  | "ciderSlug"
+  | "batMoth"
+  | "orbWeaver"
+  | "frostGnat"
+  | "emberBeetle"
+  | "gourdGuard"
+  | "leafColossus"
+  | "barnOwl"
+  | "ciderVat"
+  | "frostStag"
+  | "gourdGolem"
+  | "scarecrowMantis"
+  | "batwing"
+  | "headlessStag"
+  | "frostWidow";
 
-export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance";
+export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance" | "hail";
 export type FenceMaterial = "picket" | "plank" | "stone" | "steel" | "glowglass";
 
 export const ELEMENTS: Record<ElementId, { name: string; credits: number; color: string }> = {
@@ -215,6 +238,28 @@ export const BUGS: Record<BugKind, BugDef> = {
   thunderCicada: { name: "Thunder Cicada", element: "queenstone", queenCredits: 8000, hp: 1700, speed: 10, radius: 38, houseDps: 20, fenceDps: 14, boss: true, escort: "katydid", color: "#4a6a3a", accent: "#e0d040" },
   matriarch: { name: "Mosquito Matriarch", element: "queenstone", queenCredits: 8000, hp: 1500, speed: 9, radius: 40, houseDps: 16, fenceDps: 0, flying: true, heal: true, boss: true, escort: "mosquito", color: "#8a5a6a", accent: "#2a1018" },
   ringmaster: { name: "Ringmaster Roach", element: "queenstone", queenCredits: 8000, hp: 1900, speed: 10, radius: 40, houseDps: 20, fenceDps: 16, eggs: true, boss: true, escort: "firefly", color: "#a03a3a", accent: "#e8c040" },
+  weevil: { name: "Pumpkin Weevil", element: "carapacine", hp: 160, speed: 18, radius: 18, houseDps: 12, fenceDps: 12, shell: true, color: "#e08030", accent: "#5a2a08" },
+  mite: { name: "Harvest Mite", element: "swarmium", hp: 40, speed: 40, radius: 11, houseDps: 6, fenceDps: 5, pack: true, color: "#c83030", accent: "#4a0808" },
+  acorn: { name: "Acorn Roller", element: "carapacine", hp: 150, speed: 22, radius: 19, houseDps: 12, fenceDps: 18, charge: true, shell: true, color: "#9a6a30", accent: "#3a2008" },
+  leafMimic: { name: "Leaf Mimic", element: "chitinium", hp: 80, speed: 30, radius: 15, houseDps: 8, fenceDps: 0, flying: true, phase: true, color: "#d0702a", accent: "#6a2a08" },
+  woolly: { name: "Woolly Bear", element: "carapacine", hp: 140, speed: 20, radius: 18, houseDps: 10, fenceDps: 12, segment: true, color: "#6a3a18", accent: "#e09040" },
+  barkBeetle: { name: "Bark Beetle", element: "chitinium", hp: 90, speed: 24, radius: 15, houseDps: 8, fenceDps: 26, wood: true, dig: true, color: "#5a3a20", accent: "#2a1808" },
+  ciderWasp: { name: "Cider Wasp", element: "chitinium", hp: 75, speed: 44, radius: 13, houseDps: 12, fenceDps: 0, flying: true, dash: true, color: "#d8a020", accent: "#3a2008" },
+  ciderSlug: { name: "Cider Slug", element: "waxolith", hp: 110, speed: 14, radius: 19, houseDps: 7, fenceDps: 6, slime: true, heal: true, color: "#c89030", accent: "#5a3a10" },
+  batMoth: { name: "Bat Moth", element: "chitinium", hp: 85, speed: 34, radius: 17, houseDps: 8, fenceDps: 0, flying: true, color: "#3a2a3a", accent: "#8a6a8a" },
+  orbWeaver: { name: "Orb Weaver", element: "chitinium", hp: 100, speed: 22, radius: 17, houseDps: 8, fenceDps: 5, web: true, color: "#c8a030", accent: "#2a2008" },
+  frostGnat: { name: "Frost Gnat", element: "swarmium", hp: 70, speed: 32, radius: 17, houseDps: 6, fenceDps: 0, flying: true, color: "#b8d8e8", accent: "#3a5a6a" },
+  emberBeetle: { name: "Ember Beetle", element: "carapacine", hp: 130, speed: 24, radius: 17, houseDps: 12, fenceDps: 12, shell: true, glow: true, trail: true, color: "#c84020", accent: "#ffa040" },
+  gourdGuard: { name: "Gourd Guardian", element: "queenstone", queenCredits: 4000, hp: 900, speed: 16, radius: 32, houseDps: 18, fenceDps: 20, shell: true, charge: true, color: "#e07828", accent: "#4a2008" },
+  leafColossus: { name: "Leaf Colossus", element: "queenstone", queenCredits: 4000, hp: 1000, speed: 15, radius: 34, houseDps: 18, fenceDps: 16, segment: true, color: "#c86a20", accent: "#5a2a08" },
+  barnOwl: { name: "Barn Owl Moth", element: "queenstone", queenCredits: 4000, hp: 950, speed: 12, radius: 32, houseDps: 10, fenceDps: 0, flying: true, hive: true, color: "#c8a888", accent: "#4a3020" },
+  ciderVat: { name: "Cider Vat Beetle", element: "queenstone", queenCredits: 4000, hp: 1100, speed: 13, radius: 34, houseDps: 16, fenceDps: 14, crystal: true, prism: true, color: "#d89838", accent: "#5a3a10" },
+  frostStag: { name: "Frost Stag", element: "queenstone", queenCredits: 4000, hp: 1150, speed: 20, radius: 32, houseDps: 18, fenceDps: 20, charge: true, crystal: true, color: "#a8c8e0", accent: "#2a4a6a" },
+  gourdGolem: { name: "Gourd Golem", element: "queenstone", queenCredits: 12000, hp: 1500, speed: 8, radius: 42, houseDps: 22, fenceDps: 18, boss: true, escort: "sandFlea", color: "#e07020", accent: "#3a1808" },
+  scarecrowMantis: { name: "Scarecrow Mantis", element: "queenstone", queenCredits: 12000, hp: 1600, speed: 10, radius: 40, houseDps: 22, fenceDps: 16, dash: true, boss: true, escort: "mite", color: "#b09050", accent: "#3a2a10" },
+  batwing: { name: "Bat-wing Moth", element: "queenstone", queenCredits: 12000, hp: 1200, speed: 9, radius: 42, houseDps: 18, fenceDps: 0, flying: true, phase: true, boss: true, escort: "batMoth", color: "#2a1a2a", accent: "#a080a0" },
+  headlessStag: { name: "Headless Stag", element: "queenstone", queenCredits: 12000, hp: 1400, speed: 11, radius: 42, houseDps: 24, fenceDps: 22, boss: true, escort: "mite", color: "#4a3a2a", accent: "#c83020" },
+  frostWidow: { name: "Frost Widow", element: "queenstone", queenCredits: 12000, hp: 1700, speed: 8, radius: 44, houseDps: 22, fenceDps: 12, web: true, boss: true, escort: "frostGnat", color: "#c8e0f0", accent: "#2a4a6a" },
   locustKing: { name: "Locust King", element: "queenstone", queenCredits: 8000, hp: 2300, speed: 9, radius: 42, houseDps: 22, fenceDps: 0, flying: true, boss: true, escort: "locust", color: "#6a7a20", accent: "#e8d060" },
 };
 
@@ -917,6 +962,7 @@ export const GUNS: Record<
   torch: { name: "Weed Torch", unlockWave: 27, price: 16500, damage: 7, interval: 0.2, burn: true, spread: 0.22 },
   firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
+  hail: { name: "Hail Cannon", unlockWave: 61, price: 48000, damage: 10, interval: 0.46, spread: 0.3, slow: true },
 };
 
 /** Every gun levels on its own, up to this. */
@@ -966,6 +1012,7 @@ export const PRICES = {
   homestead: 37500,
   stronghold: 57000,
   fortress: 84000,
+  villa: 150000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

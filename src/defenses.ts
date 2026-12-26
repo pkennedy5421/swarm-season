@@ -9,7 +9,7 @@ import { PIECE_ART, roofGun2At, roofGunAt, type PieceId } from "./layout";
 import { pieceCount, placedSpots, zapPoleReachSpots } from "./arrange";
 import { defenseScale, laneScale } from "./yard";
 import { houseArtRect } from "./sprites";
-import { LINE_IDS, lineTier, type LineId } from "./tiers";
+import { LINE_IDS, lineTier, tierNumeral, type LineId } from "./tiers";
 
 type G = CanvasRenderingContext2D;
 type Bar = (x: number, y: number, w: number, ratio: number, color: string) => void;
@@ -138,7 +138,7 @@ function drawTierMark(ctx: G, id: PieceId, x: number, ground: number, tier: numb
   ctx.font = "bold 8px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(tier === 2 ? "II" : String(tier), x, top - 1.5);
+  ctx.fillText(tierNumeral(tier), x, top - 1.5);
   ctx.restore();
 }
 

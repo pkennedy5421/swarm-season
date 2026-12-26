@@ -69,6 +69,8 @@ export const BUG_FAMILIES: { id: string; name: string; members: BugKind[] }[] = 
   { id: "crater", name: "Crater glow", members: ["magnet", "spore", "prism", "lantern", "glowDart", "glowHornet", "glowShield", "glowRammer"] },
   { id: "summerShore", name: "Summer shore", members: ["sandFlea", "strider", "dung", "duneCrab", "sandQueen", "mosquito", "earwig", "horsefly", "floatBeetle", "matriarch"] },
   { id: "summerFields", name: "Summer fields", members: ["cornBorer", "cricket", "katydid", "husk", "thunderCicada", "firefly", "sunBeetle", "carousel", "ringmaster", "locust", "stormMantis", "locustKing"] },
+  { id: "autumnHarvest", name: "Autumn harvest", members: ["weevil", "mite", "acorn", "gourdGuard", "gourdGolem", "leafMimic", "woolly", "barkBeetle", "leafColossus", "scarecrowMantis", "ciderWasp", "ciderSlug", "ciderVat"] },
+  { id: "autumnDusk", name: "Autumn dusk", members: ["batwing", "batMoth", "orbWeaver", "barnOwl", "headlessStag", "frostGnat", "emberBeetle", "frostStag", "frostWidow"] },
 ];
 
 export const GUIDE_TIPS: Record<BugKind, string> = {
@@ -143,6 +145,28 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   matriarch: "Boss: flies in high and heals with her Mosquitoes. Zap everything.",
   ringmaster: "Boss: lays eggs and calls Crickets. Kill the Crickets fast.",
   locustKing: "Boss: the Summer finale. Locusts split; keep splash on them.",
+  weevil: "A gourd for a shell. Nail Driver, Hail Cannon, or a Snap Trap.",
+  mite: "Bursts into spiderlings. Salt, Hail or the Sprinkler.",
+  acorn: "Shelled and charging. Chill the wind-up with Hail or the Soaker.",
+  leafMimic: "Drifts in faded like a leaf. The Yard Lamp keeps it lit.",
+  woolly: "Splits into a second Woolly Bear. Save a burst for it.",
+  barkBeetle: "Chews wood fences fast and digs. Stone and better, and the Thumper.",
+  ciderWasp: "Darts in erratically. Zap and Firework track it.",
+  ciderSlug: "Leaves sticky trails and heals its friends. Salt Ring dries it.",
+  batMoth: "Flits in with the Bat-wing Moth. Zap Pole and Bee Box.",
+  orbWeaver: "Webs your Nail Posts. Burn the webs off with the Weed Torch.",
+  frostGnat: "A cold flier. Zap Pole and Bee Box.",
+  emberBeetle: "Shelled, and leaves a burning trail. Pierce it before it reaches the fence.",
+  gourdGuard: "Elite: a charging shell. Pierce it and brace the fence.",
+  leafColossus: "Elite: splits once. Keep splash for the second half.",
+  barnOwl: "Elite: a flying hive. Aim up.",
+  ciderVat: "Elite: crystal armor that bends light. Strip it with fire.",
+  frostStag: "Elite: a crystal-armored charge. Slow it, then burn it.",
+  gourdGolem: "Boss: calls Sand Fleas. Its blueprint opens Tier III.",
+  scarecrowMantis: "Boss: dashes and calls Mite swarms.",
+  batwing: "Boss: fades in and out of sight with its Bat Moths. The Yard Lamp keeps it lit.",
+  headlessStag: "Boss: marches in with Harvest Mite swarms. Splash clears them.",
+  frostWidow: "Boss: the Autumn finale. Webs and Frost Gnats; keep chains on them.",
 };
 
 export function emptyGuide(): Record<BugKind, GuideEntry> {

@@ -9,30 +9,37 @@ import { seasonName, seasonReached } from "./seasons";
 
 export type LineId = "nail" | "zapPole" | "sprinkler" | "burnerVent" | "lobPot" | "snap" | "glue" | "beeBox" | "yardLamp" | "scarecrow" | "thumper";
 
-/** Highest tier the Shed sells. Tiers III and IV come with later seasons. */
-export const MAX_TIER = 2;
+/** Highest tier the Shed sells. Tier IV comes with Winter. */
+export const MAX_TIER = 3;
 /** Strength of a line's damage, slow, pull or health by tier, against Tier I. */
-export const TIER_POWER = [1, 1.6];
+export const TIER_POWER = [1, 1.6, 2.5];
 /** Each tier costs this many times the one before, per copy. */
 export const TIER_PRICE_STEP = 2.5;
 /** The season that opens each tier (index = tier). Tier II opens on reaching Summer, by clearing Spring's wave 50. */
 export const TIER_SEASON = [0, 1, 2, 3, 4];
+/** From Tier III on, a tier also needs its blueprint: the trophy of that season's first boss. */
+export const TIER_BLUEPRINT: (string | null)[] = [null, null, null, "gourdGolem", null];
 /** Mk II guns open with Tier II. */
 export const MARK_TIER = 2;
 
-export const LINES: Record<LineId, { names: [string, string]; evolve: string }> = {
-  nail: { names: ["Nail Post", "Rivet Turret"], evolve: "Heavier rivets" },
-  zapPole: { names: ["Zap Pole", "Tesla Coil"], evolve: "Stronger arcs" },
-  sprinkler: { names: ["Sprinkler", "Frost Mister"], evolve: "Icy spray" },
-  burnerVent: { names: ["Burner Vent", "Flame Jet"], evolve: "Hotter flame" },
-  lobPot: { names: ["Lob Pot", "Mortar Pot"], evolve: "Bigger shells" },
-  snap: { names: ["Snap Trap", "Bear Trap"], evolve: "Harder bite" },
-  glue: { names: ["Glue Patch", "Tar Pit"], evolve: "Thicker tar" },
-  beeBox: { names: ["Bee Box", "Hornet Hive"], evolve: "Hornets sting harder" },
-  yardLamp: { names: ["Yard Lamp", "Zapper Lamp"], evolve: "Brighter pull" },
-  scarecrow: { names: ["Scarecrow", "Straw Golem"], evolve: "Tougher decoy" },
-  thumper: { names: ["Thumper", "Seismic Post"], evolve: "Deeper pounding" },
+/** Each line's names by tier, and what the next evolve does (Tier II, then Tier III). */
+export const LINES: Record<LineId, { names: [string, string, string]; evolve: [string, string] }> = {
+  nail: { names: ["Nail Post", "Rivet Turret", "Bolt Cannon"], evolve: ["Heavier rivets", "Cannon bolts"] },
+  zapPole: { names: ["Zap Pole", "Tesla Coil", "Storm Mast"], evolve: ["Stronger arcs", "Storm arcs"] },
+  sprinkler: { names: ["Sprinkler", "Frost Mister", "Frost Fogger"], evolve: ["Icy spray", "Freezing fog"] },
+  burnerVent: { names: ["Burner Vent", "Flame Jet", "Magma Vent"], evolve: ["Hotter flame", "Molten flame"] },
+  lobPot: { names: ["Lob Pot", "Mortar Pot", "Cluster Mortar"], evolve: ["Bigger shells", "Cluster shells"] },
+  snap: { names: ["Snap Trap", "Bear Trap", "Crusher Plate"], evolve: ["Harder bite", "Crushing plate"] },
+  glue: { names: ["Glue Patch", "Tar Pit", "Amber Pool"], evolve: ["Thicker tar", "Amber that sets"] },
+  beeBox: { names: ["Bee Box", "Hornet Hive", "Drone Bay"], evolve: ["Hornets sting harder", "Drones"] },
+  yardLamp: { names: ["Yard Lamp", "Zapper Lamp", "Beacon"], evolve: ["Brighter pull", "A beacon's pull"] },
+  scarecrow: { names: ["Scarecrow", "Straw Golem", "Iron Sentinel"], evolve: ["Tougher decoy", "Iron decoy"] },
+  thumper: { names: ["Thumper", "Seismic Post", "Quake Drum"], evolve: ["Deeper pounding", "Quakes"] },
 };
+/** Roman numeral for a tier, as badges and Shed text show it. */
+export function tierNumeral(tier: number): string {
+  return ["", "I", "II", "III", "IV"][tier] ?? String(tier);
+}
 export const LINE_IDS = Object.keys(LINES) as LineId[];
 
 export function lineTier(state: Pick<GameState, "tiers">, line: LineId): number {
@@ -47,14 +54,18 @@ export function lineName(state: Pick<GameState, "tiers">, line: LineId): string 
   return LINES[line].names[lineTier(state, line) - 1];
 }
 
-/** Whether the season reached opens `tier` (Tier II by default). */
-export function tierUnlocked(state: Pick<GameState, "season">, tier = 2): boolean {
-  return seasonReached(state) >= TIER_SEASON[Math.min(tier, TIER_SEASON.length - 1)];
+/** Whether the season reached (and, from Tier III, the blueprint) opens `tier` (Tier II by default). */
+export function tierUnlocked(state: Pick<GameState, "season"> & Partial<Pick<GameState, "trophies">>, tier = 2): boolean {
+  const index = Math.min(tier, TIER_SEASON.length - 1);
+  const blueprint = TIER_BLUEPRINT[index];
+  return seasonReached(state) >= TIER_SEASON[index] && (!blueprint || Boolean(state.trophies?.includes(blueprint)));
 }
 
-/** Lock text for a tier the season doesn't open yet. */
-export function tierSeasonLock(tier = 2): string {
-  const season = TIER_SEASON[Math.min(tier, TIER_SEASON.length - 1)];
+/** Lock text for a tier the season or blueprint doesn't open yet. */
+export function tierSeasonLock(tier = 2, state?: Pick<GameState, "season">): string {
+  const index = Math.min(tier, TIER_SEASON.length - 1);
+  const season = TIER_SEASON[index];
+  if (state && seasonReached(state) >= season && TIER_BLUEPRINT[index] === "gourdGolem") return "Needs the Gourd Golem's blueprint (Autumn wave 110)";
   return `Opens in ${seasonName(season)}: clear ${seasonName(season - 1)} first`;
 }
 
@@ -80,6 +91,7 @@ export const GUN_MARK_NAMES: Record<GunId, string> = {
   torch: "Plasma Torch",
   firework: "Rocket Pod",
   lance: "Prism Lance",
+  hail: "Blizzard Cannon",
 };
 /** Damage of a Mk II gun against Mk I at the same level. */
 export const GUN_MARK_POWER = 1.35;

@@ -55,7 +55,7 @@ import {
   type GuideEntry,
 } from "./guide";
 import { FENCE_Y, FENCE2_Y, FENCE3_Y, MAX_COPIES, roofGun2At, roofGunAt, type MultiPiece } from "./layout";
-import { seasonAfterClearing, seasonReached } from "./seasons";
+import { SEASONS, seasonAfterClearing, seasonReached } from "./seasons";
 import {
   GUN_MARK_NAMES,
   LINES,
@@ -229,7 +229,7 @@ export interface GameState {
   gunMarks: Partial<Record<GunId, number>>;
   /** Tier of each yard line that has evolved past Tier I; every copy of the line shares it. */
   tiers: Partial<Record<LineId, number>>;
-  houseTier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  houseTier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   houseHp: number;
   houseMax: number;
   fenceOwned: boolean;
@@ -2148,6 +2148,8 @@ function killBug(state: GameState, bug: Bug): void {
   if (bug.kind === "granny" && !state.trophies.includes("granny")) state.trophies.push("granny");
   if (bug.kind === "rumble" && !state.trophies.includes("rumble")) state.trophies.push("rumble");
   if (bug.kind === "lantern" && !state.trophies.includes("lantern")) state.trophies.push("lantern");
+  // Summer and Autumn bosses leave a trophy too; some of them are blueprints and Shed unlocks.
+  if (def.escort && def.boss && !state.trophies.includes(bug.kind)) state.trophies.push(bug.kind);
 }
 
 function bumpDrops(state: GameState, dt: number): void {
@@ -2335,7 +2337,7 @@ function settle(state: GameState, lost: boolean): void {
     return;
   }
   // Each season's last wave ends on its own screen; the campaign goes on into the next season from there.
-  if (!lost && state.mode === "campaign" && (state.wave === MAX_WAVE || state.wave >= CAMPAIGN_LAST)) {
+  if (!lost && state.mode === "campaign" && (SEASONS.some((season) => season.last === state.wave) || state.wave >= CAMPAIGN_LAST)) {
     state.phase = "won";
     state.message = `Wave ${state.wave} done. +${gained} Credits.${news}`;
     return;
@@ -2402,7 +2404,7 @@ export function lineCopies(state: GameState, line: LineId): number {
 export function evolveLock(state: GameState, line: LineId): string | null {
   if (lineCopies(state, line) === 0) return `Buy the ${LINES[line].names[0]} first`;
   if (lineTier(state, line) >= MAX_TIER) return "Top tier for now";
-  if (!tierUnlocked(state, lineTier(state, line) + 1)) return tierSeasonLock(lineTier(state, line) + 1);
+  if (!tierUnlocked(state, lineTier(state, line) + 1)) return tierSeasonLock(lineTier(state, line) + 1, state);
   return null;
 }
 
@@ -2541,7 +2543,7 @@ function buyItem(state: GameState, item: string): string {
     if (!state.liveYard) syncLiveSlotsFromOwned(state);
     return state.liveYard ? "Live Yard on" : "Live Yard off";
   }
-  for (const gun of ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"] as GunId[]) {
+  for (const gun of ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"] as GunId[]) {
     if (item === gun && !state.ownedGuns.includes(gun)) {
       const need =
         gun === "salt"
@@ -2558,7 +2560,9 @@ function buyItem(state: GameState, item: string): string {
                     ? (state.stars[26] ?? 0) > 0
                     : gun === "firework"
                       ? (state.stars[32] ?? 0) > 0
-                      : (state.stars[40] ?? 0) > 0 && state.trophies.includes("rumble");
+                      : gun === "hail"
+                        ? state.trophies.includes("sandQueen")
+                        : (state.stars[40] ?? 0) > 0 && state.trophies.includes("rumble");
       if (!need) return "Locked";
       return pay(state, GUNS[gun].price, () => {
         state.gunLevels[gun] = newGunLevel(state);
@@ -2618,6 +2622,12 @@ function buyItem(state: GameState, item: string): string {
     state.houseMax = 480;
     state.houseHp = state.houseMax;
     state.searchlightsOwned = true;
+  });
+  // Summer's house: the season-only sink for a yard that has everything else.
+  if (item === "villa" && state.houseTier === 8 && state.trophies.includes("thunderCicada")) return pay(state, PRICES.villa, () => {
+    state.houseTier = 9;
+    state.houseMax = 560;
+    state.houseHp = state.houseMax;
   });
   if (item === "bugBomb") return pay(state, PRICES.bugBomb, () => {
     state.bugBombs += 1;

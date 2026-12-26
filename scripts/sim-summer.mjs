@@ -2,7 +2,7 @@
 // drop no loot; the campaign flows from Spring into Summer and ends at wave 100, reaching Autumn.
 import { BUGS, SAVE_VERSION } from "../src/data.ts";
 import { enterLongNight, enterRematch, leaveLongNight, migrateSave, newGame, resumeCampaign, startWave, tick } from "../src/game.ts";
-import { CAMPAIGN_LAST, chapterTitle, getWavePlan, modeLabel, waveCapLabel } from "../src/modes.ts";
+import { chapterTitle, getWavePlan, modeLabel, waveCapLabel } from "../src/modes.ts";
 import { SUMMER_FIRST, SUMMER_LAST, SUMMER_YARDS, summerPlan } from "../src/summer.ts";
 import { seasonReached } from "../src/seasons.ts";
 
@@ -54,7 +54,7 @@ state.campaignWave = 51;
 hold(state);
 check(state.phase === "result" && state.stars[50] > 0 && state.mode === "campaign", "wave 51 is a campaign wave with its own star", { phase: state.phase, mode: state.mode });
 state.stars = Array(99).fill(3);
-state.wave = CAMPAIGN_LAST;
+state.wave = SUMMER_LAST;
 hold(state);
 check(state.phase === "won" && seasonReached(state) === 3, "wave 100 ends Summer and reaches Autumn", { phase: state.phase, season: state.season });
 

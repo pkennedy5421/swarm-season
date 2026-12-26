@@ -12,13 +12,20 @@ in the system WebView. Gameplay code is the same as the web version.
   orientation, which Apple requires for iPad multitasking; landscape on iPad uses the wide yard.
   Android 16+ ignores the portrait lock on large screens (600dp+); the wide layout covers that too.
 - Full screen: status and navigation bars are hidden (`SystemBars.hidden` in `capacitor.config.ts`);
-  the HUD already pads for notches with `env(safe-area-inset-*)`.
+  the HUD already pads for notches with `env(safe-area-inset-*)`. On Android, `MainActivity` uses
+  immersive mode: an edge swipe shows the bars over the game for a moment, then they hide again,
+  and they're re-hidden whenever the app regains focus. Transient bars don't change the insets,
+  so the yard doesn't resize mid-wave.
+- Android Back (button or edge swipe), handled in `src/main.ts` with `@capacitor/app`: during a wave
+  it pauses ("Paused. Back again to leave"). In the Field Guide, Daily, Arrange yard, or a confirm
+  dialog, it goes back one step. Anywhere else, it sends the app to the background (the save is
+  already written). The web build doesn't register any of this.
 
 ## Requirements
 
 | For | You need |
 | --- | --- |
-| Android | Node 22+, JDK 21, Android SDK platform 36 (Android Studio installs both) |
+| Android | Node 22+, JDK 21, Android SDK platform 36 (Android Studio installs the JDK and the SDK) |
 | iOS | A Mac with Xcode 26 or newer. iOS can't be built on Linux or Windows. |
 
 ## Scripts
@@ -27,7 +34,7 @@ in the system WebView. Gameplay code is the same as the web version.
 | --- | --- |
 | `npm run cap:sync` | Web build, then copies it and the config into both native projects |
 | `npm run android:build` | Web build + sync + debug APK at `android/app/build/outputs/apk/debug/app-debug.apk` |
-| `npm run android:bundle` | Web build + sync + release AAB at `android/app/build/outputs/bundle/release/app-release.aab` (signed only if `android/keystore.properties` exists) |
+| `npm run android:bundle` | Web build + sync + signed release AAB at `android/app/build/outputs/bundle/release/app-release.aab`. Fails with a clear message if `android/keystore.properties` or its keystore is missing, since Play rejects unsigned bundles |
 | `npm run android:open` | Opens `android/` in Android Studio |
 | `npm run ios:sync` | Web build + sync into `ios/` |
 | `npm run ios:open` | Opens the Xcode project (Mac only) |
@@ -97,8 +104,8 @@ before they can publish to production. Organization accounts skip this but need 
 Both stores:
 
 - **Privacy policy URL** (required by both, even though the game collects nothing). It should say that
-  progress is saved only on the device, no account or personal data is collected, there are no ads or
-  analytics, and that the app loads its fonts from Google Fonts (which sees the device's IP address).
+  progress is saved only on the device, no account or personal data is collected, and there are no ads
+  or analytics. The app makes no network requests (fonts and art are bundled).
 - Support URL or email, app description, category (Games > Strategy or Casual), age rating questionnaire.
 - Screenshots of real gameplay.
 
@@ -121,9 +128,14 @@ App Store:
 - Progress is stored in WebView `localStorage`, which persists across launches and updates. The
   origin is `https://localhost` on Android and `capacitor://localhost` on iOS. **Don't change
   `server.hostname`, `androidScheme` or `iosScheme`**, or existing players lose their saves.
+- In the app, every save is also mirrored to native preferences with `@capacitor/preferences`
+  (UserDefaults on iOS, SharedPreferences on Android), because iOS may evict WebView storage. At
+  startup, `src/boot.ts` copies the mirror back into `localStorage` when the save there is missing,
+  before the game reads it. "Start over" clears the mirror too. The web build never touches it.
 - App saves are separate from the browser version at the published web URL; uninstalling deletes them.
-- All game art is bundled in the app and loads from the app's own origin, so the game works offline.
-  Only the two web fonts come from Google Fonts; offline, text falls back to system fonts.
+- All game art and both fonts (Fraunces and Source Sans 3, SIL OFL, in `public/fonts/`) are
+  bundled and load from the app's own origin, so the game works fully offline and first paint never
+  waits on the network.
 - The game has no audio today, so there's nothing platform-specific to unlock for sound.
 
 ## Icons and splash
@@ -132,3 +144,8 @@ App Store:
 generates every Android and iOS size with `@capacitor/assets`, then palette-compresses them
 (`scripts/compress-app-assets.mjs`) to keep the repo small for the web publish. Replace the art in
 `scripts/make-app-assets.mjs` and rerun to change them.
+
+Android 12 and later draw the launch splash from the theme, not from those splash images: the dark
+`#141a12` background (`windowSplashScreenBackground`, in `res/values/splash_colors.xml`) with the
+launcher foreground (the hornet) in the middle. See `AppTheme.NoActionBarLaunch` in
+`android/app/src/main/res/values/styles.xml`. The full splash images are used on Android 7 to 11 and on iOS.

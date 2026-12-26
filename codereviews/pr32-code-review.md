@@ -20,6 +20,15 @@ I couldn't build iOS, because that needs a Mac.
 
 ### 🟡 Important (fix before the first store submission)
 
+> **Status:** all five items below are fixed on the PR branch, in the commit after `aa4e073`:
+> 1. The fonts are self-hosted in `public/fonts/`.
+> 2. `bundleRelease` fails without a key or with a missing keystore file.
+> 3. The Android 12+ splash theme items are set.
+> 4. `@capacitor/app` handles Back, and `MainActivity` uses immersive mode with transient bars that hide again.
+> 5. Saves are mirrored to `@capacitor/preferences` on native, and `src/boot.ts` restores the mirror before the game loads.
+>
+> The minor items are unchanged, except that `sharp` is now a declared devDependency and the "installs both" doc nit is fixed.
+
 1. **Google Fonts blocks first paint, so the app can start blank.** `src/style.css:1` is `@import url("https://fonts.googleapis.com/...")`. A CSS `@import` blocks rendering, and `display=swap` doesn't help, because that only covers the font files and not the imported stylesheet. I measured first contentful paint on the built bundle at 390×844:
 
    | Fonts request | First paint |

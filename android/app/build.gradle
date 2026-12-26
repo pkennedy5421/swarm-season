@@ -8,6 +8,20 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
+// Play rejects unsigned bundles, so a release bundle without the upload key fails here instead.
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name == 'bundleRelease' }) {
+        if (!keystorePropertiesFile.exists()) {
+            throw new GradleException("android/keystore.properties is missing, so the release bundle would be unsigned. " +
+                "Create the upload key and keystore.properties first: see docs/mobile-release.md, \"Android (upload key)\".")
+        }
+        def storeFile = keystoreProperties['storeFile'] ? rootProject.file(keystoreProperties['storeFile']) : null
+        if (storeFile == null || !storeFile.exists()) {
+            throw new GradleException("storeFile in android/keystore.properties (${keystoreProperties['storeFile']}) doesn't point to an existing keystore.")
+        }
+    }
+}
+
 android {
     namespace = "com.pkennedy.swarmseason"
     compileSdk = rootProject.ext.compileSdkVersion

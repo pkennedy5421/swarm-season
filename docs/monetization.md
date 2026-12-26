@@ -29,6 +29,9 @@ point for the store listings.
   and 4 minutes.
 - **Remove ads** stops every interstitial. Rewarded ads stay available because the player chooses each
   one; an ad-free player isn't asked for ad consent until they tap Watch an ad.
+- **Android Back** on the Store tab returns to Offense. While a purchase sheet or an ad is open, the game
+  ignores Back (the native sheet or ad handles it) and waits for the result.
+- **Saves:** the purchase ledger is part of the save, so it is also kept in the app's native save mirror.
 - **Consent:** on launch (unless Remove ads is owned) the game shows Google's UMP consent form where
   required (EEA, UK, Switzerland), then Apple's App Tracking Transparency prompt on iOS, and starts the
   AdMob SDK only if ads may be requested.

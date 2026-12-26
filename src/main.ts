@@ -159,6 +159,8 @@ void createMonetization(shopHost).then((ready) => {
 });
 /** Buttons that start the next wave; an interstitial may play before them. */
 const WAVE_STARTS = new Set(["next", "retry", "back"]);
+/** Set while an interstitial plays before the next wave. */
+let adBeforeWave = false;
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
 /** A press on the yard in Arrange yard: where it started and the copy under it, if any. */
 let arrangePress: { id: number; x: number; y: number; key: string | null; moved: boolean } | null = null;
@@ -397,6 +399,8 @@ function onBack(): void {
   if (notice === "confirm-reset") return onAction("notice-close");
   if (notice === "confirm-replace") return onAction("notice-unreadable");
   if (notice) return leaveApp();
+  // A purchase sheet or ad is open natively (it handles its own Back); the game waits for its result.
+  if (adBeforeWave || shop.busy) return;
   if (state.phase === "play" && !paused) {
     pauseGame();
     toast = "Paused. Back again to leave";
@@ -406,6 +410,7 @@ function onBack(): void {
   if (state.phase === "arrange") return onAction("arrange-done");
   if (state.phase === "guide" && state.guideFocus) return onAction("guide-back");
   if (state.phase === "guide" || state.phase === "daily") return onAction("meta-back");
+  if (state.phase === "shed" && state.shedTab === "store") return onAction("tab:offense");
   persist();
   leaveApp();
 }
@@ -1731,7 +1736,11 @@ function runAction(act: string): void {
     overlay.querySelectorAll("button").forEach((button) => {
       button.disabled = true;
     });
-    void shop.beforeWave().finally(() => onAction(act));
+    adBeforeWave = true;
+    void shop.beforeWave().finally(() => {
+      adBeforeWave = false;
+      onAction(act);
+    });
     return;
   }
   onAction(act);

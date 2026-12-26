@@ -3,19 +3,28 @@ import type { AdsBackend, StoreBackend } from "./controller";
 import type { CustomerInfoLike, TxLike } from "./ledger";
 
 // Dev-server stand-in for the native plugins (`npm run dev`, then open /?store-demo) so the Store tab can be
-// tried and screenshotted in a browser. Never part of a production build.
+// tried and screenshotted in a browser. `?store-demo=offline` fails the first store connection, to try the
+// retry. Never part of a production build.
 
-export function demoStore(): StoreBackend {
+export function demoStore(offline = false): StoreBackend {
   const txs: TxLike[] = [];
+  const firstSeen = new Date().toISOString();
   let noAds = false;
   let seq = 0;
+  let failFirst = offline;
   const info = (): CustomerInfoLike => ({
     entitlements: { active: noAds ? { [MONETIZATION.revenueCat.noAdsEntitlement]: {} } : {} },
     nonSubscriptionTransactions: [...txs],
+    firstSeen,
   });
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   return {
     async start() {
+      await wait(150);
+      if (failFirst) {
+        failFirst = false;
+        throw new Error("demo: offline");
+      }
       return info();
     },
     async products(ids) {
@@ -27,10 +36,10 @@ export function demoStore(): StoreBackend {
     async purchase(productId) {
       await wait(300);
       seq += 1;
-      const tx = { transactionIdentifier: `demo-${Date.now()}-${seq}`, productIdentifier: productId, purchaseDate: new Date().toISOString() };
-      txs.push(tx);
+      const purchaseDate = new Date().toISOString();
+      txs.push({ transactionIdentifier: `rc_demo_${seq}`, productIdentifier: productId, purchaseDate });
       if (productId === MONETIZATION.products.removeAds.productId) noAds = true;
-      return { transaction: tx, customerInfo: info() };
+      return { transaction: { transactionIdentifier: `GPA.demo-${seq}`, productIdentifier: productId, purchaseDate }, customerInfo: info() };
     },
     async restore() {
       await wait(300);
@@ -53,6 +62,8 @@ export function demoAds(): AdsBackend {
       return true;
     },
     async preloadInterstitial() {},
-    async showInterstitial() {},
+    async showInterstitial() {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    },
   };
 }

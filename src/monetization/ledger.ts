@@ -2,9 +2,14 @@ import { MONETIZATION, creditPack } from "./config";
 
 /** Purchase and ad bookkeeping kept in the save. It survives Start over so purchases are never granted twice. */
 export interface StoreLedger {
-  /** When this save first had a ledger; earlier consumable transactions belong to another install. */
+  /**
+   * Start of this install's purchase history: the device time when the ledger was made, replaced by
+   * RevenueCat's `firstSeen` (server clock) once known. Earlier consumable transactions belong to another install.
+   */
   since: number;
-  /** Store transaction IDs already turned into Credits. */
+  /** True once `since` comes from RevenueCat's `firstSeen`. */
+  sinceFromServer: boolean;
+  /** RevenueCat transaction IDs (from CustomerInfo) already turned into Credits. */
   grantedTx: string[];
   /** Last known Remove ads entitlement, so an offline launch stays ad-free. */
   adsRemoved: boolean;
@@ -32,11 +37,14 @@ export interface TxLike {
 export interface CustomerInfoLike {
   entitlements: { active: Record<string, unknown> };
   nonSubscriptionTransactions: TxLike[];
+  /** When RevenueCat first saw this (anonymous, per-install) user, by the server's clock. */
+  firstSeen?: string | null;
 }
 
 export function emptyLedger(now = Date.now()): StoreLedger {
   return {
     since: now,
+    sinceFromServer: false,
     grantedTx: [],
     adsRemoved: false,
     adDay: "",
@@ -56,12 +64,14 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     ...raw,
     grantedTx: Array.isArray(raw.grantedTx) ? raw.grantedTx.filter((id) => typeof id === "string") : [],
     since: typeof raw.since === "number" && raw.since > 0 ? raw.since : now,
+    sinceFromServer: raw.sinceFromServer === true,
   };
 }
 
 /**
- * Credits one consumable transaction. Returns the Credits added: 0 when the transaction was already
- * granted, has no ID, or isn't a credit pack.
+ * Credits one consumable transaction from CustomerInfo. Returns the Credits added: 0 when the transaction
+ * was already granted, has no ID, or isn't a credit pack. Only pass RevenueCat's IDs (CustomerInfo), never
+ * a purchase result's store ID: the same purchase has a different ID there and would be granted twice.
  */
 export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undefined): number {
   if (!tx?.transactionIdentifier) return 0;
@@ -81,11 +91,17 @@ export interface ReconcileResult {
 }
 
 /**
- * Applies what RevenueCat knows: the Remove ads entitlement, and any credit pack bought on this install
- * that never got granted (app closed mid-purchase, or a pending purchase that cleared later).
+ * Applies what RevenueCat knows: the Remove ads entitlement, and every credit pack bought on this install
+ * that isn't granted yet. This is the only path that grants packs: new purchases, an app closed
+ * mid-purchase, and pending purchases that clear later all arrive here.
  */
 export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | undefined): ReconcileResult {
   if (!info) return { granted: 0, adsRemoved: holder.store.adsRemoved, adsChanged: false };
+  const firstSeen = info.firstSeen ? Date.parse(info.firstSeen) : NaN;
+  if (Number.isFinite(firstSeen) && !holder.store.sinceFromServer) {
+    holder.store.since = firstSeen;
+    holder.store.sinceFromServer = true;
+  }
   const owned = Boolean(info.entitlements?.active?.[MONETIZATION.revenueCat.noAdsEntitlement]);
   const adsChanged = owned !== holder.store.adsRemoved;
   holder.store.adsRemoved = owned;
@@ -105,7 +121,10 @@ export function dayKey(now: number): string {
 }
 
 export function rewardedLeft(ledger: StoreLedger, now = Date.now()): number {
-  const views = ledger.adDay === dayKey(now) ? ledger.adViews : 0;
+  const today = dayKey(now);
+  // A clock wound back after watching "tomorrow" doesn't reopen the cap.
+  if (today < ledger.adDay) return 0;
+  const views = ledger.adDay === today ? ledger.adViews : 0;
   return Math.max(0, MONETIZATION.rewarded.perDay - views);
 }
 
@@ -123,8 +142,10 @@ export function grantRewarded(holder: LedgerHolder, now = Date.now()): number {
 }
 
 /** Counts a finished wave toward the next interstitial. */
-export function noteWaveFinished(ledger: StoreLedger): void {
+export function noteWaveFinished(ledger: StoreLedger, now = Date.now()): void {
   ledger.wavesSinceInterstitial += 1;
+  // A clock wound back would otherwise hold off interstitials until real time caught up.
+  if (ledger.lastInterstitialAt > now) ledger.lastInterstitialAt = now;
 }
 
 /**

@@ -1,7 +1,6 @@
-import { allProductIds, creditPack } from "./config";
+import { MONETIZATION, allProductIds, creditPack } from "./config";
 import {
   grantRewarded,
-  grantTransaction,
   interstitialDue,
   noteInterstitialShown,
   noteWaveFinished,
@@ -62,18 +61,29 @@ export interface GameHost {
 
 export type Busy = "" | "restore" | "ad" | "privacy" | string;
 
+export interface MonetizationOptions {
+  /** Longest the next wave waits for an interstitial to load, show and close. */
+  beforeWaveTimeoutMs?: number;
+}
+
+const STORE_DOWN = "The store isn't available right now. Try again later.";
+
 export class Monetization {
   prices: Record<string, string> = {};
   storeState: "off" | "loading" | "ready" | "error" = "off";
   busy: Busy = "";
   note = "";
   consent: AdConsent | null = null;
+  /** True while an interstitial plays before the next wave; the game ignores input meanwhile. */
+  adBeforeWave = false;
   private consentTask: Promise<AdConsent> | null = null;
+  private storeTask: Promise<void> | null = null;
 
   constructor(
     private readonly host: GameHost,
     private readonly store: StoreBackend | null,
     private readonly ads: AdsBackend | null,
+    private readonly options: MonetizationOptions = {},
   ) {}
 
   /** True when the platform has a store (native builds only). The web build hides the Store tab. */
@@ -94,20 +104,39 @@ export class Monetization {
   }
 
   async start(): Promise<void> {
-    if (this.store) {
-      this.storeState = "loading";
-      try {
-        const info = await this.store.start((update) => this.applyInfo(update));
-        this.applyInfo(info);
-        await this.loadPrices();
-      } catch (error) {
-        this.storeState = "error";
-        this.note = `Store unavailable: ${describe(error)}`;
-        this.host.changed();
-      }
-    }
+    await this.startStore();
     // Players who bought Remove ads only see the consent prompts if they choose a rewarded ad.
     if (this.ads && !this.adsRemoved) void this.prepareAds();
+  }
+
+  /** Connects to the store and loads prices. Overlapping calls share one attempt. */
+  startStore(): Promise<void> {
+    if (!this.store) return Promise.resolve();
+    if (!this.storeTask) {
+      const store = this.store;
+      this.storeTask = (async () => {
+        this.storeState = "loading";
+        try {
+          const info = await store.start((update) => this.applyInfo(update));
+          this.applyInfo(info);
+          await this.loadPrices();
+          if (this.note === STORE_DOWN) this.note = "";
+        } catch (error) {
+          this.storeState = "error";
+          this.note = STORE_DOWN;
+          console.warn("Store unavailable:", describe(error));
+        } finally {
+          this.storeTask = null;
+          this.host.changed();
+        }
+      })();
+    }
+    return this.storeTask;
+  }
+
+  /** After an offline launch: tries the store again (Store tab opened, app resumed). */
+  retryStore(): void {
+    if (this.storeState === "error") void this.startStore();
   }
 
   async loadPrices(): Promise<void> {
@@ -144,11 +173,12 @@ export class Monetization {
     this.host.changed();
     const holder = this.host.state();
     const pack = creditPack(productId);
+    // The update listener may grant this purchase before the purchase call returns, so count both.
+    const boughtBefore = holder.store.boughtCredits;
     try {
       const result = await this.store.purchase(productId);
-      const direct = grantTransaction(holder, result.transaction);
-      const later = reconcile(holder, result.customerInfo).granted;
-      const added = direct + later;
+      reconcile(holder, result.customerInfo);
+      const added = holder.store.boughtCredits - boughtBefore;
       if (pack) {
         this.note = added > 0 ? `+${added.toLocaleString("en-US")} Credits added. Thank you!` : "That purchase was already credited.";
       } else {
@@ -182,7 +212,8 @@ export class Monetization {
       this.note = parts.length ? `Restored: ${parts.join(", ")}.` : "Nothing to restore for this store account. Credit packs are used up once added.";
     } catch (error) {
       const kind = error instanceof StoreError ? error.kind : "error";
-      this.note = kind === "network" ? "No connection to the store. Try again." : `Restore failed: ${describe(error)}`;
+      this.note = kind === "network" ? "No connection to the store. Try again." : "Restore didn't work this time. Try again later.";
+      if (kind !== "network") console.warn("Restore failed:", describe(error));
     } finally {
       this.busy = "";
       this.host.changed();
@@ -225,7 +256,9 @@ export class Monetization {
     this.busy = "privacy";
     this.host.changed();
     try {
-      this.consent = await this.ads.showPrivacyOptions();
+      const consent = await this.ads.showPrivacyOptions();
+      this.consent = consent;
+      this.consentTask = Promise.resolve(consent);
     } catch {
       this.note = "Privacy choices couldn't open. Try again later.";
     } finally {
@@ -237,7 +270,7 @@ export class Monetization {
   /** Call when a wave ends (won or lost). Loads an interstitial early if one will be due. */
   waveFinished(): void {
     const state = this.host.state();
-    noteWaveFinished(state.store);
+    noteWaveFinished(state.store, this.now());
     this.host.changed();
     if (!this.ads || state.store.adsRemoved || !this.consent?.canRequestAds) return;
     if (interstitialDue(state.store, { phase: "result", wave: state.wave }, this.now())) void this.ads.preloadInterstitial().catch(() => {});
@@ -248,15 +281,38 @@ export class Monetization {
     return interstitialDue(this.host.state().store, this.host.state(), this.now());
   }
 
+  /**
+   * Starts the next wave, after an interstitial when one is due. While the ad loads or shows, further
+   * calls are ignored; afterwards `start` runs only if `stillValid()` (the screen hasn't changed).
+   * Returns true when it took over the tap (ad pending or already running).
+   */
+  gateWaveStart(start: () => void, stillValid: () => boolean): boolean {
+    if (this.adBeforeWave) return true;
+    if (!this.interstitialDue()) return false;
+    this.adBeforeWave = true;
+    void this.beforeWave().finally(() => {
+      this.adBeforeWave = false;
+      if (stillValid()) start();
+      else this.host.changed();
+    });
+    return true;
+  }
+
   /** Shows an interstitial between waves when one is due; resolves when the next wave may start. */
   async beforeWave(): Promise<void> {
     if (!this.ads || !this.interstitialDue()) return;
     noteInterstitialShown(this.host.state().store, this.now());
     this.host.changed();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, this.options.beforeWaveTimeoutMs ?? MONETIZATION.interstitial.maxWaitMs);
+    });
     try {
-      await this.ads.showInterstitial();
+      await Promise.race([this.ads.showInterstitial(), limit]);
     } catch {
       // No fill or a load error: the wave just starts.
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -287,7 +343,8 @@ function failureNote(kind: StoreFailure, error: unknown, pack: boolean): string 
     case "unavailable":
       return "That item isn't available in the store yet.";
     default:
-      return `The store had a problem: ${describe(error)}`;
+      console.warn("Purchase failed:", describe(error));
+      return "Something went wrong with the store. Try again later.";
   }
 }
 

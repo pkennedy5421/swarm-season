@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4173",
     "build": "tsc --noEmit && vite build",
@@ -10,11 +13,12 @@
     "cap:sync": "npm run monetization:apply && npm run build && cap sync",
     "cap:assets": "node scripts/make-app-assets.mjs && capacitor-assets generate --android --ios --iconBackgroundColor '#24301c' --iconBackgroundColorDark '#24301c' --splashBackgroundColor '#141a12' --splashBackgroundColorDark '#141a12' && node scripts/compress-app-assets.mjs",
     "android:build": "npm run monetization:apply && npm run build && cap sync android && cd android && ./gradlew assembleDebug",
-    "android:bundle": "npm run monetization:apply && npm run build && cap sync android && cd android && ./gradlew bundleRelease",
+    "android:bundle": "node scripts/apply-monetization-config.mjs --release && npm run build && cap sync android && cd android && ./gradlew bundleRelease",
     "android:open": "cap open android",
     "ios:sync": "npm run monetization:apply && npm run build && cap sync ios",
     "ios:open": "cap open ios",
     "monetization:apply": "node scripts/apply-monetization-config.mjs",
+    "monetization:release-check": "node scripts/apply-monetization-config.mjs --release",
     "test:monetization": "npx tsx scripts/sim-monetization.mjs"
   },
   "devDependencies": {

@@ -55,6 +55,8 @@ export const MONETIZATION = {
     /** Waves finished between interstitials. */
     everyWaves: 4,
     minGapMs: 4 * 60 * 1000,
+    /** Longest the next wave waits for one to load, show and close; then it starts anyway. */
+    maxWaitMs: 135 * 1000,
   },
   /**
    * Consumable purchases RevenueCat reports that are older than the save's ledger (minus this slack for

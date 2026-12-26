@@ -24,31 +24,41 @@ Dot's Shed gets a **Store** tab (native only):
 Prices shown in the game come from the store (localized); the suggested prices above are only a starting
 point for the store listings.
 
-- **Interstitials** play only after a wave ends, when the player presses Next wave / Retry: never during a
-  wave and never on the resume screen. The first can come after wave 6, then at most one every 4 waves
-  and 4 minutes.
+- **Interstitials** play only after a wave ends, when the player presses a button that starts the next
+  wave (Next wave, Retry, Retry wave / Next wave in the Shed): never during a wave, never on the resume
+  screen, and not before "Repair first" or "Done". The first can come after wave 6, then at most one every
+  4 waves and 4 minutes. While one loads or shows, every button is off and taps are ignored; the wave
+  starts once it closes (or after 10 s without a fill, or 135 s at most). Ads are capped at the
+  Parental Guidance content rating.
 - **Remove ads** stops every interstitial. Rewarded ads stay available because the player chooses each
   one; an ad-free player isn't asked for ad consent until they tap Watch an ad.
 - **Android Back** on the Store tab returns to Offense. While a purchase sheet or an ad is open, the game
   ignores Back (the native sheet or ad handles it) and waits for the result.
 - **Saves:** the purchase ledger is part of the save, so it is also kept in the app's native save mirror.
 - **Consent:** on launch (unless Remove ads is owned) the game shows Google's UMP consent form where
-  required (EEA, UK, Switzerland), then Apple's App Tracking Transparency prompt on iOS, and starts the
-  AdMob SDK only if ads may be requested.
+  required (EEA, UK, Switzerland), then, only if ads may be requested, Apple's App Tracking Transparency
+  prompt on iOS and the AdMob SDK.
+- **Offline launch:** the Store tab says "The store isn't available right now" (details go to the
+  console, never to players) and tries again when the tab is opened or the app comes back to the
+  foreground.
 
 ## How purchases are granted
 
-- Credits are added from the purchase's store transaction ID, and every granted ID is stored in the save
-  (`store.grantedTx`, save version 15). Retries, the RevenueCat update listener, launches and Restore
-  all replay the same history, and an ID already in the list adds nothing.
+- Credits are added only from RevenueCat's purchase history (`CustomerInfo.nonSubscriptionTransactions`),
+  keyed by **RevenueCat's** transaction ID, and every granted ID is stored in the save (`store.grantedTx`,
+  save version 15). The purchase call's own transaction carries the store's ID (Google order ID or
+  StoreKit ID) for the same purchase, so it is never used for granting. Retries, the update listener,
+  launches and Restore all replay the same history, and an ID already in the list adds nothing.
 - If the app closes after paying but before adding Credits, or a purchase was **pending** (Ask to Buy,
   slow card), the Credits arrive at the next launch or as soon as RevenueCat reports the cleared
   transaction.
-- Credit packs bought on another install aren't granted again: only transactions newer than the save's
-  ledger (with an hour of clock slack) are reconciled. Apple and Google treat consumables as used once
-  delivered, so Restore brings back Remove ads only.
+- Credit packs bought on another install aren't granted again: only transactions newer than this
+  install's start are reconciled. That start is RevenueCat's `firstSeen` for the install's anonymous
+  user (server clock, so a phone clock set ahead or behind doesn't matter), with an hour of slack; until
+  RevenueCat has answered once, the ledger's creation time stands in. Apple and Google treat consumables as
+  used once delivered, so Restore brings back Remove ads only.
 - **Start over** keeps the ledger and Remove ads; Credits from packs go with the old yard, and the confirm
-  dialog says so.
+  dialog says so. "Start a new save" after an unreadable save carries the ledger over from its backup.
 - Remove ads mirrors the RevenueCat entitlement, cached in the save so an offline launch stays ad-free.
 
 ## Configuration
@@ -62,7 +72,10 @@ and `ios/App/App/Info.plist`). `npm run monetization:apply` copies them there fr
 fails if they drift.
 
 `admob.testing` must stay `true` until real ad unit IDs are in place, and should only be set to `false`
-for a release build. Clicking your own live ads can get the AdMob account suspended; add your phones to
+for a release build. `npm run monetization:release-check` (run by `android:bundle`; run it yourself before
+an iOS archive) fails while any RevenueCat key is a placeholder, any AdMob ID is Google's test ID, or
+`admob.testing` is on. For a test-track build with test ads, set `ALLOW_TEST_MONETIZATION=1`.
+The scripts need Node 22.18 or newer (`engines` in `package.json`). Clicking your own live ads can get the AdMob account suspended; add your phones to
 `admob.testDevices` (the ID is printed in the device log on the first ad request).
 
 Try the Store tab in a browser with `npm run dev` and `http://127.0.0.1:4173/?store-demo`: a fake store and
@@ -105,8 +118,8 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 2. Upload a build that includes the billing library (any build from this branch) to a testing track; Play
    enables in-app products only after that.
 3. **Monetize > Products > In-app products:** create `swarm_credits_small`, `swarm_credits_medium`,
-   `swarm_credits_large` and `swarm_remove_ads`, set prices, and **activate** them. (Play doesn't mark
-   consumable vs one-time; RevenueCat consumes the Credit packs.)
+   `swarm_credits_large` and `swarm_remove_ads`, set prices, and **activate** them. Play doesn't mark
+   consumable vs non-consumable; that is set in RevenueCat (step 3.3), and it matters.
 4. **Settings > License testing:** add tester Google accounts.
 5. Give RevenueCat access: in Google Cloud, enable the **Google Play Android Developer API**, create a
    **service account** with a JSON key, then in Play Console **Users and permissions** invite it with
@@ -119,7 +132,10 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 2. Add an **App Store app** (bundle ID, the In-App Purchase key .p8 with Issuer and Key IDs, and the App
    Store Connect API key) and a **Play Store app** (package `com.pkennedy.swarmseason`, the service account
    JSON).
-3. **Product catalog > Products:** import all four products on both apps.
+3. **Product catalog > Products:** import all four products on both apps, then set each product's type
+   **before the first test purchase**: the three Credit packs **Consumable**, `swarm_remove_ads`
+   **Non-consumable**. RevenueCat consumes any Play product not marked Non-consumable, and Play Billing
+   can't find consumed purchases, so with anonymous users a reinstall could never restore Remove ads.
 4. **Entitlements:** create `no_ads` and attach `swarm_remove_ads` from both stores. The Credit packs get
    no entitlement.
 5. **Offerings:** optional (the game fetches products by ID). If you want one for the dashboard, make a
@@ -149,8 +165,7 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 
 ### 5. Privacy policy, labels and forms
 
-The current policy text in `docs/mobile-release.md` ("no ads or analytics") is no longer true. Update it to
-say:
+The privacy policy must say:
 
 - AdMob shows ads and may collect device identifiers (IDFA/advertising ID), IP address and approximate
   location, and ad interaction data, for advertising, analytics and fraud prevention; personalized ads
@@ -182,4 +197,6 @@ App Store age rating: mark "In-App Purchases" and keep the rest as before.
 
 - Buy each pack and Remove ads with sandbox/license testers, kill the app mid-purchase once, test Restore on
   a second device, and check an EEA VPN shows the consent form.
-- Replace the test IDs, set `admob.testing` to `false`, bump the app versions, and rebuild.
+- On Android, buy Remove ads, uninstall, reinstall, and tap Restore purchases: ads must stay off.
+- Replace the test IDs, set `admob.testing` to `false`, run `npm run monetization:release-check`, bump the
+  app versions, and rebuild.

@@ -94,6 +94,7 @@ import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { Monetization, createMonetization } from "./monetization";
 import { MONETIZATION } from "./monetization/config";
+import { migrateLedger } from "./monetization/ledger";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -146,7 +147,8 @@ const shopHost = {
   state: () => state,
   changed: () => {
     persist();
-    if (state.phase === "shed" && !notice) renderUi();
+    // While an interstitial is pending, the screen stays as runAction left it (buttons off).
+    if (state.phase === "shed" && !notice && !shop.adBeforeWave) renderUi();
   },
 };
 // Disabled until the platform check finishes; stays disabled on the web.
@@ -157,10 +159,8 @@ void createMonetization(shopHost).then((ready) => {
   void shop.start();
   if (state.phase === "shed") renderUi();
 });
-/** Buttons that start the next wave; an interstitial may play before them. */
+/** Buttons that can start the next wave; an interstitial may play before them. */
 const WAVE_STARTS = new Set(["next", "retry", "back"]);
-/** Set while an interstitial plays before the next wave. */
-let adBeforeWave = false;
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
 /** A press on the yard in Arrange yard: where it started and the copy under it, if any. */
 let arrangePress: { id: number; x: number; y: number; key: string | null; moved: boolean } | null = null;
@@ -211,7 +211,10 @@ hud.addEventListener("click", (event) => {
   if (event.detail === 0) onHudPress(target);
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) return;
+  if (!document.hidden) {
+    shop.retryStore();
+    return;
+  }
   pauseGame();
   persist();
 });
@@ -400,7 +403,7 @@ function onBack(): void {
   if (notice === "confirm-replace") return onAction("notice-unreadable");
   if (notice) return leaveApp();
   // A purchase sheet or ad is open natively (it handles its own Back); the game waits for its result.
-  if (adBeforeWave || shop.busy) return;
+  if (shop.adBeforeWave || shop.busy) return;
   if (state.phase === "play" && !paused) {
     pauseGame();
     toast = "Paused. Back again to leave";
@@ -1343,6 +1346,7 @@ function renderUi(): void {
   }
   overlay.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => runAction(button.getAttribute("data-act") || ""));
+    if (shop.adBeforeWave) button.disabled = true;
   });
   // Destructive buttons arm after a beat so a double tap on the button underneath can't hit them.
   overlay.querySelectorAll<HTMLButtonElement>("button[data-arm]").forEach((button) => {
@@ -1732,18 +1736,34 @@ function item(id: string, title: string, detail: string, label: string, disabled
 }
 
 function runAction(act: string): void {
-  if (WAVE_STARTS.has(act) && shop.interstitialDue()) {
-    overlay.querySelectorAll("button").forEach((button) => {
-      button.disabled = true;
-    });
-    adBeforeWave = true;
-    void shop.beforeWave().finally(() => {
-      adBeforeWave = false;
-      onAction(act);
-    });
-    return;
+  // An interstitial is loading or showing before the next wave: nothing else may start meanwhile.
+  if (shop.adBeforeWave) return;
+  if (startsWave(act)) {
+    const phase = state.phase;
+    const wave = state.wave;
+    const gated = shop.gateWaveStart(
+      () => onAction(act),
+      () => state.phase === phase && state.wave === wave && !notice,
+    );
+    if (gated) {
+      overlay.querySelectorAll("button").forEach((button) => {
+        button.disabled = true;
+      });
+      return;
+    }
   }
   onAction(act);
+}
+
+/** Whether this button starts a wave now. "Repair first" opens Repairs and "Done" opens the win screen. */
+function startsWave(act: string): boolean {
+  if (!WAVE_STARTS.has(act)) return false;
+  if (act === "next") return true;
+  if (state.houseHp <= 0) return false;
+  if (act !== "back") return true;
+  const campaignDone = state.mode === "campaign" && state.wave >= MAX_WAVE && (state.stars[MAX_WAVE - 1] ?? 0) > 0;
+  const yearTwoDone = state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX && (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0;
+  return !campaignDone && !yearTwoDone;
 }
 
 function onAction(act: string): void {
@@ -1769,6 +1789,7 @@ function onAction(act: string): void {
   }
   if (act.startsWith("tab:")) {
     state.shedTab = act.slice(4) as GameState["shedTab"];
+    if (state.shedTab === "store") shop.retryStore();
     renderUi();
     return;
   }
@@ -1987,6 +2008,9 @@ function onAction(act: string): void {
     return;
   }
   if (act === "replace-confirm") {
+    // Purchases already granted to the unreadable save must not be granted again to the new one.
+    const ledger = loadProblem ? ledgerFromBackup(loadProblem.backupKey) : null;
+    if (ledger) state.store = ledger;
     allowSaves();
     notice = null;
     persist();
@@ -1995,6 +2019,16 @@ function onAction(act: string): void {
   }
   if (act === "reload") {
     window.location.reload();
+  }
+}
+
+function ledgerFromBackup(key: string | null): GameState["store"] | null {
+  if (!key) return null;
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? "null") as { store?: Partial<GameState["store"]> } | null;
+    return raw?.store ? migrateLedger(raw.store) : null;
+  } catch {
+    return null;
   }
 }
 

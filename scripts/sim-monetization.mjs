@@ -7,6 +7,9 @@ import { MONETIZATION } from "../src/monetization/config.ts";
 import { Monetization, StoreError } from "../src/monetization/controller.ts";
 import { emptyLedger, grantTransaction, interstitialDue, reconcile } from "../src/monetization/ledger.ts";
 
+const warnings = [];
+console.warn = (...args) => warnings.push(args.join(" "));
+
 let failures = 0;
 function check(ok, label, detail) {
   if (!ok) {
@@ -21,10 +24,19 @@ const NO_ADS = MONETIZATION.products.removeAds.productId;
 const ENT = MONETIZATION.revenueCat.noAdsEntitlement;
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Fake RevenueCat: keeps a transaction history like CustomerInfo.nonSubscriptionTransactions. */
+/**
+ * Fake RevenueCat. Like the real SDK, one purchase has two IDs: the purchase result carries the store's ID
+ * (Google order ID / StoreKit ID) while CustomerInfo.nonSubscriptionTransactions uses RevenueCat's own ID.
+ * `serverNow` is the store's clock, which can differ from the device clock (`clock.now`).
+ */
 class FakeStore {
   constructor(clock) {
     this.clock = clock;
+    this.serverNow = clock.now;
+    this.firstSeen = clock.now;
+    this.failStart = false;
+    this.starts = 0;
+    this.listeners = 0;
     this.txs = [];
     this.noAds = false;
     this.next = null;
@@ -36,16 +48,20 @@ class FakeStore {
     return {
       entitlements: { active: this.noAds ? { [ENT]: { identifier: ENT } } : {} },
       nonSubscriptionTransactions: this.txs.map((tx) => ({ ...tx })),
+      firstSeen: new Date(this.firstSeen).toISOString(),
     };
   }
-  record(productId, at = this.clock.now) {
+  /** Records a purchase in RevenueCat's history; returns the store-side transaction. */
+  record(productId, at = this.serverNow) {
     this.seq += 1;
-    const tx = { transactionIdentifier: `tx-${this.seq}`, productIdentifier: productId, purchaseDate: new Date(at).toISOString() };
-    this.txs.push(tx);
+    this.txs.push({ transactionIdentifier: `rc_${this.seq}`, productIdentifier: productId, purchaseDate: new Date(at).toISOString() });
     if (productId === NO_ADS) this.noAds = true;
-    return tx;
+    return { transactionIdentifier: `GPA.3301-${this.seq}`, productIdentifier: productId, purchaseDate: new Date(at).toISOString() };
   }
   async start(onInfo) {
+    this.starts += 1;
+    if (this.failStart) throw new Error("Unable to resolve host api.revenuecat.com");
+    if (!this.listener) this.listeners += 1;
     this.listener = onInfo;
     return this.info();
   }
@@ -67,6 +83,8 @@ class FakeStore {
 
 class FakeAds {
   constructor() {
+    this.interstitialDelay = 0;
+    this.interstitialHangs = false;
     this.consent = { canRequestAds: true, privacyOptionsRequired: false };
     this.prepared = 0;
     this.rewarded = [];
@@ -89,6 +107,8 @@ class FakeAds {
   async preloadInterstitial() {}
   async showInterstitial() {
     this.interstitials += 1;
+    if (this.interstitialHangs) return new Promise(() => {});
+    if (this.interstitialDelay) await new Promise((resolve) => setTimeout(resolve, this.interstitialDelay));
   }
 }
 
@@ -100,7 +120,7 @@ function setup(options = {}) {
   const host = { state: () => state, changed: () => (saves += 1), now: () => clock.now };
   const store = options.noStore ? null : new FakeStore(clock);
   const ads = options.noAds ? null : new FakeAds();
-  const shop = new Monetization(host, store, ads);
+  const shop = new Monetization(host, store, ads, { beforeWaveTimeoutMs: options.timeoutMs ?? 200 });
   return { clock, state, store, ads, shop, saves: () => saves };
 }
 
@@ -110,8 +130,9 @@ function setup(options = {}) {
   await shop.start();
   const before = state.credits;
   await shop.buy(SMALL.productId);
-  check(state.credits === before + SMALL.credits, "pack adds credits", state.credits - before);
-  check(state.store.grantedTx.length === 1, "pack tx recorded", state.store.grantedTx);
+  check(state.credits === before + SMALL.credits, "pack adds credits once (store ID and RevenueCat ID differ)", state.credits - before);
+  check(state.store.grantedTx.length === 1 && state.store.grantedTx[0].startsWith("rc_"), "RevenueCat tx recorded", state.store.grantedTx);
+  check(new RegExp(`\\+${SMALL.credits.toLocaleString("en-US")} Credits`).test(shop.note), "note shows one pack", shop.note);
   check(state.store.boughtCredits === SMALL.credits, "boughtCredits counts the pack");
   check(saves() > 0, "purchase saves");
   check(shop.busy === "", "busy cleared after purchase");
@@ -123,6 +144,50 @@ function setup(options = {}) {
   check(again.granted === 0, "reconcile after grant adds nothing");
   // Same transaction offered directly again.
   check(grantTransaction(state, store.txs[0]) === 0, "grantTransaction is idempotent");
+}
+
+// The update listener reports the purchase before purchaseStoreProduct returns: still one grant, right note.
+{
+  const { state, store, shop } = setup();
+  await shop.start();
+  const purchase = store.purchase.bind(store);
+  store.purchase = async (productId) => {
+    const result = await purchase(productId);
+    store.listener(store.info());
+    return result;
+  };
+  const before = state.credits;
+  await shop.buy(LARGE.productId);
+  check(state.credits === before + LARGE.credits, "listener-first purchase granted once", state.credits - before);
+  check(/Credits added/.test(shop.note), "listener-first purchase still says added", shop.note);
+}
+
+// Device clock far ahead at first launch: the cutoff follows RevenueCat's firstSeen, so a pending
+// purchase that clears later still arrives.
+{
+  const { clock, state, store, shop } = setup();
+  clock.now += 5 * 60 * 60 * 1000;
+  state.store.since = clock.now;
+  await shop.start();
+  check(state.store.sinceFromServer && state.store.since === store.firstSeen, "since anchored on firstSeen", state.store);
+  store.next = "pending";
+  await shop.buy(SMALL.productId);
+  const before = state.credits;
+  store.serverNow += 60_000;
+  store.record(SMALL.productId);
+  store.listener(store.info());
+  check(state.credits === before + SMALL.credits, "skewed clock: pending purchase still credited", state.credits - before);
+}
+
+// Device clock far behind: firstSeen still excludes another install's older history.
+{
+  const { clock, state, store, shop } = setup();
+  store.record(SMALL.productId, store.serverNow - 3 * DAY);
+  store.firstSeen = store.serverNow;
+  state.store.since = clock.now - 30 * DAY;
+  const before = state.credits;
+  await shop.start();
+  check(state.credits === before, "clock behind: older history not granted", state.credits - before);
 }
 
 // Idempotency survives a save round trip, and the save is the new version.
@@ -331,6 +396,118 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   check(ads.interstitials === 1, "no interstitial shown with Remove ads");
 }
 
+// Wave start from the Shed with a slow interstitial: taps during the ad are ignored, the wave starts once
+// after the ad, and not at all if the screen changed meanwhile.
+{
+  const { state, ads, shop } = setup();
+  await shop.start();
+  state.wave = 30;
+  state.phase = "shed";
+  state.store.wavesSinceInterstitial = 99;
+  ads.interstitialDelay = 50;
+  let starts = 0;
+  const start = () => (starts += 1);
+  check(shop.gateWaveStart(start, () => state.phase === "shed"), "first tap waits for the ad");
+  check(shop.adBeforeWave, "ad pending flag set");
+  check(shop.gateWaveStart(start, () => true), "second tap during the ad is swallowed");
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  check(starts === 1 && !shop.adBeforeWave, "wave starts exactly once after the ad", starts);
+  check(ads.interstitials === 1, "one interstitial", ads.interstitials);
+
+  state.store.wavesSinceInterstitial = 99;
+  state.store.lastInterstitialAt = 0;
+  let late = 0;
+  shop.gateWaveStart(() => (late += 1), () => state.phase === "shed");
+  state.phase = "result";
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  check(late === 0, "no wave start if the screen changed during the ad", late);
+
+  check(!shop.gateWaveStart(start, () => true), "no ad due: caller starts the wave itself");
+}
+
+// An interstitial that never closes (or never loads) doesn't hold the wave forever.
+{
+  const { state, ads, shop } = setup({ timeoutMs: 60 });
+  await shop.start();
+  state.wave = 30;
+  state.phase = "result";
+  state.store.wavesSinceInterstitial = 99;
+  ads.interstitialHangs = true;
+  let starts = 0;
+  shop.gateWaveStart(() => (starts += 1), () => true);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  check(starts === 1 && !shop.adBeforeWave, "hung interstitial times out and the wave starts", starts);
+}
+
+// Offline launch: the store shows a neutral message, retries when asked, and registers one listener.
+{
+  const { store, shop } = setup();
+  store.failStart = true;
+  warnings.length = 0;
+  await shop.start();
+  check(shop.storeState === "error", "offline launch: store in error");
+  check(shop.note === "The store isn't available right now. Try again later.", "offline: neutral player text", shop.note);
+  check(warnings.some((line) => line.includes("api.revenuecat.com")), "offline: detail goes to console.warn");
+  store.failStart = false;
+  shop.retryStore();
+  shop.retryStore();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  check(shop.storeState === "ready" && shop.note === "", "retry recovers the store", shop.storeState);
+  check(store.starts === 2, "overlapping retries share one attempt", store.starts);
+  shop.retryStore();
+  check(store.starts === 2, "no retry once ready");
+  check(store.listeners === 1, "one update listener", store.listeners);
+}
+
+// Generic store errors never show developer text.
+{
+  const { store, shop } = setup();
+  await shop.start();
+  store.purchase = async () => {
+    throw new Error("PurchasesError(code=23, underlyingErrorMessage=BillingClient)");
+  };
+  await shop.buy(SMALL.productId);
+  check(!/BillingClient|code=/.test(shop.note), "purchase error text is neutral", shop.note);
+  store.restore = async () => {
+    throw new StoreError("error", "Invalid API key");
+  };
+  await shop.restore();
+  check(!/API key/.test(shop.note), "restore error text is neutral", shop.note);
+}
+
+// Clock tricks: winding back after watching "tomorrow" keeps the cap; a future interstitial time is clamped.
+{
+  const { clock, state, shop } = setup();
+  await shop.start();
+  clock.now += DAY;
+  for (let i = 0; i < MONETIZATION.rewarded.perDay; i++) await shop.watchRewarded();
+  clock.now -= DAY;
+  check(shop.rewardedLeft() === 0, "clock wound back: rewarded cap holds", shop.rewardedLeft());
+  const before = state.credits;
+  await shop.watchRewarded();
+  check(state.credits === before, "clock wound back: no extra rewards");
+
+  state.store.lastInterstitialAt = clock.now + 10 * DAY;
+  state.wave = 30;
+  state.phase = "result";
+  for (let i = 0; i < MONETIZATION.interstitial.everyWaves; i++) shop.waveFinished();
+  clock.now += MONETIZATION.interstitial.minGapMs;
+  check(shop.interstitialDue(), "future interstitial time clamped to now", state.store.lastInterstitialAt);
+}
+
+// Privacy choices replace the launch consent for later rewarded ads.
+{
+  const { state, ads, shop } = setup();
+  ads.consent = { canRequestAds: false, privacyOptionsRequired: true };
+  await shop.start();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  ads.consent = { canRequestAds: true, privacyOptionsRequired: true };
+  await shop.privacyChoices();
+  const before = state.credits;
+  await shop.watchRewarded();
+  check(state.credits === before + MONETIZATION.rewarded.credits, "rewarded uses consent from Privacy choices", shop.note);
+}
+
 // Web build: no plugins, the store is disabled and every action is a safe no-op.
 {
   const { state, shop } = setup({ noStore: true, noAds: true });
@@ -352,10 +529,29 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
 }
 
 // Native files carry the AdMob app IDs from the config file.
+const applyScript = new URL("./apply-monetization-config.mjs", import.meta.url).pathname;
 try {
-  execFileSync(process.execPath, [new URL("./apply-monetization-config.mjs", import.meta.url).pathname, "--check"], { stdio: "pipe" });
+  execFileSync(process.execPath, [applyScript, "--check"], { stdio: "pipe" });
 } catch (error) {
   check(false, "native AdMob IDs match config", String(error.stderr ?? error));
+}
+
+// The release check refuses placeholder keys, test ad IDs and testing mode (the config ships with all three).
+{
+  const env = { ...process.env };
+  delete env.ALLOW_TEST_MONETIZATION;
+  let refused = "";
+  try {
+    execFileSync(process.execPath, [applyScript, "--check", "--release"], { stdio: "pipe", env });
+  } catch (error) {
+    refused = String(error.stderr);
+  }
+  check(/iosApiKey is a placeholder/.test(refused) && /test ID/.test(refused) && /testing is true/.test(refused), "release check refuses placeholders", refused);
+  try {
+    execFileSync(process.execPath, [applyScript, "--check", "--release"], { stdio: "pipe", env: { ...env, ALLOW_TEST_MONETIZATION: "1" } });
+  } catch (error) {
+    check(false, "ALLOW_TEST_MONETIZATION lets a test build through", String(error.stderr));
+  }
 }
 
 if (failures) {

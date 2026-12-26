@@ -76,7 +76,9 @@ keyAlias=upload
 keyPassword=...
 ```
 
-`npm run android:bundle` now produces a signed `app-release.aab` to upload in Play Console.
+`npm run android:bundle` now produces a signed `app-release.aab` to upload in Play Console. It refuses to
+build while `src/monetization/config.ts` has placeholder keys or Google's test ads; set
+`ALLOW_TEST_MONETIZATION=1` for a test-track build.
 If the upload key is lost, Play support can reset it; the app signing key stays with Google.
 
 ### iOS
@@ -85,7 +87,9 @@ If the upload key is lost, Play support can reset it; the app signing key stays 
 2. On the Mac: `npm ci && npm run ios:sync && npm run ios:open`.
 3. In Xcode, target App > Signing & Capabilities: pick your Team and keep "Automatically manage signing".
    Change the Bundle Identifier here too if you changed the app ID.
-4. Choose "Any iOS Device", then Product > Archive, then Distribute App > App Store Connect.
+4. Run `npm run monetization:release-check` (placeholder keys or test ads fail it; see
+   [monetization.md](monetization.md#configuration)), then choose "Any iOS Device", Product > Archive, and
+   Distribute App > App Store Connect.
 5. The build shows up in App Store Connect / TestFlight after processing. `ITSAppUsesNonExemptEncryption`
    is already set to false (the game uses no encryption), so uploads skip the export question.
 

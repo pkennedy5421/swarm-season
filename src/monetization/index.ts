@@ -12,7 +12,8 @@ export async function createMonetization(host: GameHost): Promise<Monetization> 
   }
   if (import.meta.env.DEV && new URLSearchParams(location.search).has("store-demo")) {
     const demo = await import("./demo");
-    return new Monetization(host, demo.demoStore(), demo.demoAds());
+    const offline = new URLSearchParams(location.search).get("store-demo") === "offline";
+    return new Monetization(host, demo.demoStore(offline), demo.demoAds());
   }
   return new Monetization(host, null, null);
 }

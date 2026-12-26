@@ -1,9 +1,43 @@
 // Copies the AdMob app IDs from src/monetization/config.ts into the native projects, which read them
-// before any JavaScript runs. `--check` only reports drift (exit 1) without writing.
+// before any JavaScript runs. `--check` only reports drift (exit 1) without writing. `--release` also
+// fails while the config still has placeholder RevenueCat keys, Google's test ad IDs, or testing on
+// (set ALLOW_TEST_MONETIZATION=1 to build a test release anyway).
 import { readFileSync, writeFileSync } from "node:fs";
 import { MONETIZATION } from "../src/monetization/config.ts";
 
 const check = process.argv.includes("--check");
+const release = process.argv.includes("--release");
+
+/** Reasons a store build isn't ready to earn money; empty when it is. */
+function releaseProblems(config) {
+  const problems = [];
+  const { revenueCat, admob } = config;
+  for (const [name, key] of [["iosApiKey", revenueCat.iosApiKey], ["androidApiKey", revenueCat.androidApiKey]]) {
+    if (key.includes("REPLACE")) problems.push(`revenueCat.${name} is a placeholder`);
+  }
+  const ids = { ...prefix("appId", admob.appId), ...prefix("rewardedUnit", admob.rewardedUnit), ...prefix("interstitialUnit", admob.interstitialUnit) };
+  for (const [name, id] of Object.entries(ids)) {
+    if (id.startsWith("ca-app-pub-3940256099942544")) problems.push(`admob.${name} is Google's test ID`);
+  }
+  if (admob.testing) problems.push("admob.testing is true");
+  return problems;
+}
+
+function prefix(group, byPlatform) {
+  return Object.fromEntries(Object.entries(byPlatform).map(([platform, id]) => [`${group}.${platform}`, id]));
+}
+
+if (release) {
+  const problems = releaseProblems(MONETIZATION);
+  if (problems.length) {
+    const allowed = process.env.ALLOW_TEST_MONETIZATION === "1";
+    console.error(`${allowed ? "Warning" : "Not a store-ready build"}: src/monetization/config.ts\n  - ${problems.join("\n  - ")}`);
+    if (!allowed) {
+      console.error("Fill in the real IDs (docs/monetization.md), or set ALLOW_TEST_MONETIZATION=1 for a test build.");
+      process.exit(1);
+    }
+  }
+}
 const root = new URL("../", import.meta.url);
 
 const targets = [

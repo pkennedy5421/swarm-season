@@ -113,3 +113,48 @@ I couldn't build or run iOS, because that needs a Mac, and I couldn't make real 
 - `docs/monetization.md` is a thorough setup runbook. The agreements, banking, keys, consent messages and app-ads.txt steps are all there, and they're in the right order.
 
 I made no code changes besides this file. The Android SDK I installed is at `~/android-sdk`, and a Vite dev server for the PR head is still running in the tmux session `pr34-dev` (port 4173, open `/?store-demo`) from a scratch worktree at `/tmp/pr34`. The Playwright script is `/tmp/pw/interstitial-double.mjs`.
+
+## Status
+
+Addressed on the branch after `7a23c63`. Tests for each fix are in `scripts/sim-monetization.mjs`, whose fake store now gives one purchase two different ID shapes, like the real SDK: the purchase result has `GPA.3301-…`, and `CustomerInfo` has `rc_…`.
+
+**Blocking**
+
+1. ✅ **Fixed.** Credit packs are granted only through `reconcile(customerInfo)`, keyed by RevenueCat's transaction ID. `buy()` no longer grants `result.transaction`. The "+N Credits added" note counts `boughtCredits` across the purchase call, so it stays right when the update listener grants first. The docs now say "RevenueCat transaction ID".
+2. ✅ **Fixed.** `Monetization.gateWaveStart()` owns the `adBeforeWave` flag. While it is set:
+   - `runAction` ignores every tap.
+   - `renderUi` renders every overlay button disabled.
+   - `shopHost.changed` skips re-rendering.
+   - Back is ignored, as before.
+
+   After the ad, the wave starts only if the phase, the wave and the notice are unchanged. `beforeWave()` races the ad against one 135 s limit, and each ad load (interstitial and rewarded) has its own 10 s timeout. In the browser demo, with a 2.5 s fake interstitial started from the Shed, every button is disabled, a second tap does nothing, and the wave starts once. Recording: `media/monetization/phone-interstitial-gate.webm`.
+
+**Important**
+
+3. ✅ **Fixed (docs).** RevenueCat step 3.3 now says to set the Credit packs to Consumable and `swarm_remove_ads` to Non-consumable before the first test purchase, and explains why. The Play step's wording is fixed, and "uninstall, reinstall, Restore on Android" is on the release checklist.
+4. ✅ **Fixed.** `CustomerInfoLike.firstSeen` sets `store.since` (server clock) the first time RevenueCat answers. The new `sinceFromServer` field defaults to false, so no save-version bump is needed. Sim cases cover a device clock 5 h ahead (a pending purchase still arrives) and a clock 30 days behind (older history is still excluded).
+5. ✅ **Fixed.**
+   - `scripts/apply-monetization-config.mjs --release` (`npm run monetization:release-check`) exits 1 for placeholder RevenueCat keys, Google test app or unit IDs, or `admob.testing`. `ALLOW_TEST_MONETIZATION=1` overrides it for a test-track build.
+   - `android:bundle` runs the check, and the iOS archive steps list it.
+   - Players see "The store isn't available right now. Try again later." or "Something went wrong with the store. Try again later." The detail goes to `console.warn`.
+6. ✅ **Fixed.** `retryStore()` runs again after a failed start when the Store tab opens or the app becomes visible. Overlapping calls share one attempt, and the RevenueCat update listener is registered only once.
+
+**Minor**
+
+- ✅ **Rewarded cap and clock.** If `dayKey(now) < adDay`, the cap stays at 0. A `lastInterstitialAt` in the future is clamped to now in `noteWaveFinished`.
+- ✅ **Privacy choices.** `consentTask` is replaced with the new consent.
+- ✅ **No interstitial before non-wave buttons.** `startsWave()` skips "Repair first" (house at 0 HP) and "Done" (wave 50 or 100 cleared).
+- ✅ **ATT.** The prompt now appears only when UMP says ads can be requested.
+- ✅ **Ad content rating.** `maxAdContentRating: ParentalGuidance` is set.
+- ✅ **Preload expiry.** A preloaded interstitial expires after 55 minutes.
+- ✅ **"Start a new save" after an unreadable save.** It carries the ledger over from the backup.
+- ✅ **Doc and tooling nits.** The stale "no ads or analytics" line is removed, and `engines.node >=22.18` is added.
+- ⏭️ **Skipped: Start over deletes bought Credits.** This is the player's choice, and the confirm dialog says so. Keeping pack Credits through a reset would undo the reset, so I left it as designed.
+- ⏭️ **Skipped: APK size.** The review said no action is needed.
+- ⏭️ **Skipped: full SKAdNetwork list.** It must come from Google's current list when Peter sets up AdMob, and it's already a step in the setup docs. I didn't want to commit a copy that may be stale.
+
+**Checks:**
+
+- `tsc --noEmit` and `npm run build` pass, and `sim-monetization` passes.
+- 20 of the other 21 sims pass; `sim-difficulty` is still running (see the PR comment for its result).
+- Screenshots: `media/monetization/*-5-store-offline.png`, `*-6-store-retried.png` and `*-7-ad-before-wave-locked.png`, on the `cursor/screenshots-monetization-dda8` branch at `f3f7610`.

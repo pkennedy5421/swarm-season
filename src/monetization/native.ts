@@ -10,6 +10,7 @@ type AdMobModule = typeof import("@capacitor-community/admob");
 export function revenueCatBackend(platform: NativePlatform): StoreBackend {
   const apiKey = platform === "ios" ? MONETIZATION.revenueCat.iosApiKey : MONETIZATION.revenueCat.androidApiKey;
   let rc: RevenueCat | null = null;
+  let listening = false;
   const products = new Map<string, import("@revenuecat/purchases-capacitor").PurchasesStoreProduct>();
 
   async function sdk(): Promise<RevenueCat> {
@@ -30,7 +31,11 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
   return {
     async start(onInfo) {
       const { Purchases } = await sdk();
-      await Purchases.addCustomerInfoUpdateListener((info) => onInfo(info as CustomerInfoLike));
+      // start() runs again after an offline launch; one listener is enough.
+      if (!listening) {
+        await Purchases.addCustomerInfoUpdateListener((info) => onInfo(info as CustomerInfoLike));
+        listening = true;
+      }
       const { customerInfo } = await Purchases.getCustomerInfo();
       return customerInfo as CustomerInfoLike;
     },
@@ -76,11 +81,31 @@ function toStoreError(rc: RevenueCat, error: unknown): StoreError {
 }
 
 const INTERSTITIAL_TIMEOUT_MS = 120_000;
+const AD_LOAD_TIMEOUT_MS = 10_000;
+/** AdMob ads expire an hour after loading. */
+const PRELOAD_LIFE_MS = 55 * 60 * 1000;
+
+function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timed out")), ms);
+    task.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 export function admobBackend(platform: NativePlatform): AdsBackend {
   const ids = MONETIZATION.admob;
   let started = false;
-  let interstitialLoaded = false;
+  let interstitialLoadedAt = 0;
+  const interstitialFresh = () => interstitialLoadedAt > 0 && Date.now() - interstitialLoadedAt < PRELOAD_LIFE_MS;
 
   const load = (): Promise<AdMobModule> => import("@capacitor-community/admob");
 
@@ -90,7 +115,11 @@ export function admobBackend(platform: NativePlatform): AdsBackend {
 
   async function startSdk(admob: AdMobModule, consent: AdConsent): Promise<void> {
     if (started || !consent.canRequestAds) return;
-    await admob.AdMob.initialize({ initializeForTesting: ids.testing, testingDevices: [...ids.testDevices] });
+    await admob.AdMob.initialize({
+      initializeForTesting: ids.testing,
+      testingDevices: [...ids.testDevices],
+      maxAdContentRating: admob.MaxAdContentRating.ParentalGuidance,
+    });
     started = true;
   }
 
@@ -100,8 +129,9 @@ export function admobBackend(platform: NativePlatform): AdsBackend {
       const { AdMob, AdmobConsentStatus } = admob;
       let info = await AdMob.requestConsentInfo({ testDeviceIdentifiers: [...ids.testDevices] });
       if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) info = await AdMob.showConsentForm();
-      // Apple's prompt comes after Google's consent message, which can explain why it's asked.
-      if (platform === "ios") {
+      // Apple's prompt comes after Google's consent message, which can explain why it's asked,
+      // and only when ads may be requested at all.
+      if (platform === "ios" && info.canRequestAds) {
         const tracking = await AdMob.trackingAuthorizationStatus();
         if (tracking.status === "notDetermined") await AdMob.requestTrackingAuthorization();
       }
@@ -118,7 +148,7 @@ export function admobBackend(platform: NativePlatform): AdsBackend {
     },
     async showRewarded() {
       const { AdMob } = await load();
-      await AdMob.prepareRewardVideoAd({ adId: ids.rewardedUnit[platform], isTesting: ids.testing });
+      await withTimeout(AdMob.prepareRewardVideoAd({ adId: ids.rewardedUnit[platform], isTesting: ids.testing }), AD_LOAD_TIMEOUT_MS);
       try {
         await AdMob.showRewardVideoAd();
         return true;
@@ -128,15 +158,17 @@ export function admobBackend(platform: NativePlatform): AdsBackend {
       }
     },
     async preloadInterstitial() {
-      if (interstitialLoaded) return;
+      if (interstitialFresh()) return;
       const { AdMob } = await load();
-      await AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing });
-      interstitialLoaded = true;
+      await withTimeout(AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing }), AD_LOAD_TIMEOUT_MS);
+      interstitialLoadedAt = Date.now();
     },
     async showInterstitial() {
       const { AdMob, InterstitialAdPluginEvents } = await load();
-      if (!interstitialLoaded) await AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing });
-      interstitialLoaded = false;
+      if (!interstitialFresh()) {
+        await withTimeout(AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing }), AD_LOAD_TIMEOUT_MS);
+      }
+      interstitialLoadedAt = 0;
       // showInterstitial resolves when the ad appears; the next wave waits until it is closed.
       await new Promise<void>((resolve) => {
         const handles: Promise<{ remove: () => Promise<void> }>[] = [];

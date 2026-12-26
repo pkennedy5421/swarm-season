@@ -10,6 +10,7 @@ import {
   W,
   LATE,
   BURNER_COPY_STEP,
+  COPY_PAST_CAP_JUMP,
   COPY_PRICE_GROWTH,
   COPY_PRICE_STEP,
   LINEAR_COPIES,
@@ -2250,13 +2251,14 @@ export function copiesOwned(state: GameState, id: PieceId): number {
 }
 
 /**
- * Each extra copy costs more than the last: a gentle step up to the copies the yard used to cap at, then
- * `COPY_PRICE_GROWTH` times more for every copy past that, so filling the yard with one piece stays dear.
+ * Each extra copy costs more than the last: a gentle step up to the copies the yard used to cap at, then a jump
+ * and a steep climb past that, so a yard full of extras stays a late-game spend.
  */
 export function copyPrice(id: PieceId, owned: number): number {
   const step = id === "burnerVent" ? BURNER_COPY_STEP : COPY_PRICE_STEP;
   const past = Math.max(0, owned + 1 - (LINEAR_COPIES[id] ?? 1));
-  return Math.round((PRICES[id] * (1 + step * owned) * COPY_PRICE_GROWTH ** past) / 50) * 50;
+  const climb = past > 0 ? COPY_PAST_CAP_JUMP * COPY_PRICE_GROWTH ** (past - 1) : 1;
+  return Math.round((PRICES[id] * (1 + step * owned) * climb) / 50) * 50;
 }
 
 /** Why the Shed can't sell `piece` yet, or null. Copies are never capped: past the yard's free cells they wait in the shed. */

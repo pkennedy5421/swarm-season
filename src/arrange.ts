@@ -133,7 +133,7 @@ const lawnRow = (row: number) => MIDDLE_OUT.map((col) => `L${row}-${col}`);
 const homeRows = Array.from({ length: HOME_ROWS }, (_, row) => Array.from({ length: HOME_COLS }, (_, col) => [`HL${row}-${col}`, `HR${row}-${col}`]).flat()).flat();
 const ALL_LAWN = Array.from({ length: LAWN_ROWS }, (_, row) => row);
 
-/** Where a new copy looks for a free cell: fence pieces by the fence, turrets up the lawn, helpers by the house. */
+/** Where a new copy looks for a free cell: fence pieces by the fence, shooters up the lawn, the rest by the house. */
 const PREFERENCE: Record<"fence" | "turret" | "patch" | "home", SlotId[]> = {
   fence: [...ALL_LAWN.flatMap(lawnRow), ...homeRows],
   turret: [...[...ALL_LAWN].reverse().flatMap(lawnRow), ...homeRows],
@@ -149,9 +149,10 @@ const PIECE_PREFERENCE: Record<PieceId, keyof typeof PREFERENCE> = {
   saltRing: "fence",
   glue: "patch",
   nail: "turret",
-  zapPole: "turret",
   lobPot: "turret",
-  tower: "turret",
+  // Zap Poles and the Watchtower started beside the house before the grid, where a pole covers the wall.
+  zapPole: "home",
+  tower: "home",
   scarecrow: "home",
   yardLamp: "home",
   beeBox: "home",

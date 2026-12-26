@@ -848,8 +848,9 @@ export const COPY_PRICE_STEP = 0.5;
 export const BURNER_COPY_STEP = 1;
 /** Copies sold at the gentle step above: what the yard used to hold of each (plus the Homestead's free Watchtower). Pieces not listed had one. */
 export const LINEAR_COPIES: Record<string, number> = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3, tower: 2 };
-/** Past those, every copy also costs this many times more than the one before. */
-export const COPY_PRICE_GROWTH = 1.35;
+/** The first copy past those costs this many times its stepped price, and each one after `COPY_PRICE_GROWTH` times more again. */
+export const COPY_PAST_CAP_JUMP = 4;
+export const COPY_PRICE_GROWTH = 1.6;
 
 export const PRICES = {
   fence: 900,

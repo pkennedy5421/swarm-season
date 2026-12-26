@@ -60,7 +60,8 @@ for (const piece of ARRANGE_PIECES) {
 const state = stocked();
 check(storedCopies(state).length === 0, "a bought yard stands in the grid", storedCopies(state));
 check(slotOf(state, "snap:0").startsWith("L0-") && slotOf(state, "sprinkler:0").startsWith("L0-"), "fence pieces start on the fence-line row", [slotOf(state, "snap:0"), slotOf(state, "sprinkler:0")]);
-check(slotOf(state, "nail:0").startsWith("L2-") && slotOf(state, "zapPole:0").startsWith("L2-"), "turrets start on the top row", [slotOf(state, "nail:0"), slotOf(state, "zapPole:0")]);
+check(slotOf(state, "nail:0").startsWith("L2-") && slotOf(state, "lobPot:0").startsWith("L2-"), "shooters start on the top row", [slotOf(state, "nail:0"), slotOf(state, "lobPot:0")]);
+check(slotOf(state, "zapPole:0").startsWith("H") && slotOf(state, "tower:0").startsWith("H"), "Zap Poles and the Watchtower start beside the house, as before the grid", [slotOf(state, "zapPole:0"), slotOf(state, "tower:0")]);
 check(slotOf(state, "scarecrow:0").startsWith("H") && slotOf(state, "beeBox:0").startsWith("H"), "helpers start beside the house", [slotOf(state, "scarecrow:0"), slotOf(state, "beeBox:0")]);
 
 // --- Unlimited copies, each dearer, and a full yard sends the rest to the shed. ---
@@ -83,8 +84,9 @@ check(buy(many, "zapPole") === "Bought" && storedCopies(many).length === before 
 const snaps = stocked();
 buy(snaps, "snap");
 check(placeCopy(snaps, "snap:0", "L2-1") && placeCopy(snaps, "snap:1", "L2-6"), "Snap Traps move up to the top row");
-const sprung = holdBugsAt(snaps, placedSpots(snaps, "snap").map((at) => ({ x: at.x, y: 452 - 30 })), 0.5);
-check(sprung.every((bug) => bug.hp < 900 - 30), "each Snap Trap springs on the bug chewing the fence in its column", sprung.map((bug) => bug.hp));
+// Held against the outer fence (row 3, y 452), so they chew it; a spring takes 36.
+const sprung = holdBugsAt(snaps, placedSpots(snaps, "snap").map((at) => ({ x: at.x, y: 452 - 10 })), 0.5);
+check(sprung.every((bug) => bug.hp <= 900 - 36), "each Snap Trap springs on the bug chewing the fence in its column", sprung.map((bug) => bug.hp));
 
 // --- Remove: stored, not sold, and its effect stops. ---
 const credits = state.credits;

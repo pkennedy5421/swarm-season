@@ -109,6 +109,15 @@ function backups(store) {
   check(none.nailHps.length === 0 && none.zapPoleCds.length === 0 && none.sprinklers === 0, "v11 without them: none owned");
 }
 
+// v14 keeps the wave info choice in the save, hidden by default; older saves start hidden.
+{
+  check(newGame().hudOpen === false, "new game: wave info hidden");
+  const old = { ...newGame(), version: 13 };
+  delete old.hudOpen;
+  check(migrateSave(old).hudOpen === false, "v13 save: wave info hidden");
+  check(migrateSave({ ...newGame(), hudOpen: true }).hudOpen === true, "v14 save: shown choice kept");
+}
+
 // Unreadable saves: backed up, never overwritten, reason reported.
 const cases = [
   { label: "bad JSON", raw: '{"version":10,"credits":5', reason: "corrupt" },
@@ -206,4 +215,4 @@ if (failures) {
   console.error(`save sim: ${failures} failure(s)`);
   process.exit(1);
 }
-console.log("save sim OK: empty, valid, corrupt, newer, v12 mid-wave restart, v12 copies, migrate, storage-denied, quota, replace, clear");
+console.log("save sim OK: empty, valid, corrupt, newer, v12 mid-wave restart, v12 copies, v14 wave info, migrate, storage-denied, quota, replace, clear");

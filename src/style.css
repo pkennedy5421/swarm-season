@@ -333,6 +333,21 @@ button.danger {
   border-color: var(--gold-deep);
   box-shadow: inset 0 1px 0 #fff8, 0 0 0 1px var(--gold-deep);
 }
+.store-item.starter {
+  border-color: var(--gold-deep);
+  background:
+    linear-gradient(180deg, #fff4d8ee 0%, #f3dfaeee 100%),
+    url("/sprites/woodpanel.png") center / cover no-repeat;
+}
+.store-item.confirming button {
+  background: var(--wood-deep);
+  color: #fff8e8;
+}
+.store-season {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+}
 .store-note {
   grid-column: 1 / -1;
   margin: 0;

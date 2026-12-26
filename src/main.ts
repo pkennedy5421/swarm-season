@@ -95,8 +95,8 @@ import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
 import { Monetization, createMonetization } from "./monetization";
-import { MONETIZATION } from "./monetization/config";
-import { migrateLedger } from "./monetization/ledger";
+import { MONETIZATION, packBonus, packCredits, seasonMultiplier, seasonOf } from "./monetization/config";
+import { migrateLedger, rewardedCredits } from "./monetization/ledger";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -1736,7 +1736,7 @@ function helperItems(): string {
 }
 
 function storeItems(): string {
-  const { creditPacks, removeAds } = MONETIZATION.products;
+  const { creditPacks, removeAds, starterBundle } = MONETIZATION.products;
   const busy = Boolean(shop.busy);
   const ready = shop.storeState === "ready";
   const owned = state.store.adsRemoved;
@@ -1744,10 +1744,38 @@ function storeItems(): string {
   const label = (act: string, idle: string) => (shop.busy && act.endsWith(shop.busy) ? "…" : idle);
   const rows: string[] = [];
   if (shop.note) rows.push(`<p class="store-note">${escapeHtml(shop.note)}</p>`);
+  if (shop.starterOffered()) {
+    const act = `iap:${starterBundle.productId}`;
+    rows.push(
+      storeRow(
+        act,
+        starterBundle.title,
+        `+${starterBundle.credits.toLocaleString("en-US")} Credits, ${starterBundle.bugBombs} Bug Bombs, ${starterBundle.patchKits} Patch Kits and Dot's garden gnome · once only, ${starterLeft()}`,
+        label(act, price(starterBundle.productId)),
+        !ready || !shop.prices[starterBundle.productId] || busy,
+        "starter",
+      ),
+    );
+  }
+  const season = seasonOf(state);
   for (const pack of creditPacks) {
     const act = `iap:${pack.productId}`;
-    rows.push(storeRow(act, pack.title, `+${pack.credits.toLocaleString("en-US")} Credits`, label(act, price(pack.productId)), !ready || !shop.prices[pack.productId] || busy));
+    const bonus = packBonus(pack);
+    const confirm = shop.confirming === pack.productId;
+    rows.push(
+      storeRow(
+        act,
+        pack.title,
+        `+${packCredits(pack, season).toLocaleString("en-US")} Credits${bonus > 0 ? ` · ${bonus}% bonus` : ""}`,
+        confirm ? `Confirm ${price(pack.productId)}` : label(act, price(pack.productId)),
+        !ready || !shop.prices[pack.productId] || busy,
+        confirm ? "confirming" : "",
+      ),
+    );
   }
+  rows.push(
+    `<p class="store-season muted">Credit packs scale with your season: ${MONETIZATION.seasonNames[season - 1]} ×${seasonMultiplier(season)}. Each card shows exactly what you get.</p>`,
+  );
   const adsAct = `iap:${removeAds.productId}`;
   rows.push(
     storeRow(
@@ -1766,17 +1794,26 @@ function storeItems(): string {
       storeRow(
         "ad-reward",
         "Watch an ad",
-        left > 0 ? `+${MONETIZATION.rewarded.credits} Credits · ${left} of ${per} left today` : "All watched for today. More tomorrow.",
+        left > 0 ? `+${rewardedCredits(state).toLocaleString("en-US")} Credits · ${left} of ${per} left today` : "All watched for today. More tomorrow.",
         shop.busy === "ad" ? "…" : left > 0 ? "Watch" : "Done",
         left <= 0 || busy,
       ),
     );
   }
-  rows.push(storeRow("iap-restore", "Restore purchases", "Reinstalled or on a new device? Get Remove ads back.", shop.busy === "restore" ? "…" : "Restore", busy, "", "secondary"));
+  rows.push(storeRow("iap-restore", "Restore purchases", "Reinstalled or on a new device? Get Remove ads and the Starter Bundle gnome back.", shop.busy === "restore" ? "…" : "Restore", busy, "", "secondary"));
   if (shop.consent?.privacyOptionsRequired) {
     rows.push(storeRow("ad-privacy", "Privacy choices", "Change how ads may use your data", "Open", busy, "", "secondary"));
   }
   return rows.join("");
+}
+
+/** Time left on the Starter Bundle offer, or the waves left when those run out first. */
+function starterLeft(): string {
+  const rule = MONETIZATION.products.starterBundle;
+  const hours = Math.max(0, rule.hours - (Date.now() - state.store.starterOfferedAt) / 3_600_000);
+  const waves = rule.untilWave - state.campaignWave;
+  if (waves <= 3) return `until wave ${rule.untilWave}`;
+  return hours >= 24 ? `${Math.floor(hours / 24)}d ${Math.floor(hours % 24)}h left` : `${Math.max(1, Math.floor(hours))}h left`;
 }
 
 function storeRow(act: string, title: string, detail: string, label: string, disabled: boolean, extra = "", buttonClass = ""): string {
@@ -1824,6 +1861,7 @@ function refundButton(id: string): string {
 function runAction(act: string): void {
   // An interstitial is loading or showing before the next wave: nothing else may start meanwhile.
   if (shop.adBeforeWave) return;
+  if (shop.confirming && act !== `iap:${shop.confirming}`) shop.cancelConfirm();
   if (startsWave(act)) {
     const phase = state.phase;
     const wave = state.wave;

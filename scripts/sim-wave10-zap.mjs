@@ -1,4 +1,4 @@
-import { buy, newGame, startWave, tick } from "../src/game.ts";
+import { buy, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 
 function setup() {
   const state = newGame();
@@ -9,7 +9,7 @@ function setup() {
   buy(state, "zapPole");
   // What a wave 10 player who has been shooting can afford: the Nail Driver at level 3.
   buy(state, "nailGun");
-  while (state.gunLevel < 3) buy(state, "gun");
+  while (gunLevelOf(state) < 3) buy(state, "gun");
   state.wave = 10;
   startWave(state);
   return state;

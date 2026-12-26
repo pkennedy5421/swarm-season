@@ -3,7 +3,7 @@
 // npx tsx scripts/sim-late-defense.mjs [--trials=12] [--waves=16,30,50] [--report]
 // --report prints the numbers without failing on the targets.
 import { BUGS, ECONOMY, ELEMENTS } from "../src/data.ts";
-import { buy, newGame, startWave, tick } from "../src/game.ts";
+import { buy, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
@@ -58,10 +58,10 @@ function shop(state, wave) {
       buy(state, name);
       continue;
     }
-    while (state.gunLevel < Number(level)) {
-      const reached = state.gunLevel;
+    while (gunLevelOf(state) < Number(level)) {
+      const reached = gunLevelOf(state);
       buy(state, name);
-      if (state.gunLevel === reached) break;
+      if (gunLevelOf(state) === reached) break;
     }
   }
 }
@@ -76,7 +76,10 @@ function gearUp(state, wave, build) {
     for (const item of [...build.houses, ...build.fences, ...build.yard, ...GUN_LIST]) buy(state, item);
     // Every extra copy too. Burner Vents first, so all three stand and the lawn has no room left for Nail Posts 7 and 8.
     for (let i = 0; i < 8; i++) for (const item of ["burnerVent", "nail", "zapPole", "sprinkler"]) buy(state, item);
-    while (state.gunLevel < build.gunLevel) buy(state, "gun");
+    for (const gun of state.ownedGuns) {
+      state.gunId = gun;
+      while (gunLevelOf(state) < build.gunLevel) buy(state, "gun");
+    }
   } else {
     shop(state, wave);
   }

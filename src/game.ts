@@ -2,6 +2,7 @@ import {
   BUGS,
   ELEMENTS,
   GUNS,
+  MAX_GUN_LEVEL,
   MAX_WAVE,
   PRICES,
   SAVE_VERSION,
@@ -189,9 +190,12 @@ export interface GameState {
   pending: Record<ElementId, number>;
   kills: number;
   bounty: number;
+  /** Bounty crates opened this wave; paid with the clear bonus, so a lost wave keeps only its drops. */
+  bountyPay: number;
   gunId: GunId;
   ownedGuns: GunId[];
-  gunLevel: number;
+  /** Level of each owned gun. */
+  gunLevels: Partial<Record<GunId, number>>;
   houseTier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   houseHp: number;
   houseMax: number;
@@ -349,9 +353,10 @@ export function newGame(): GameState {
     pending: emptyPending(),
     kills: 0,
     bounty: 0,
+    bountyPay: 0,
     gunId: "pellet",
     ownedGuns: ["pellet"],
-    gunLevel: 1,
+    gunLevels: { pellet: 1 },
     houseTier: 1,
     houseHp: 100,
     houseMax: 100,
@@ -485,6 +490,12 @@ export function migrateSave(raw: GameState): GameState {
   const merged = { ...base, ...raw, version: SAVE_VERSION };
   if (!merged.ownedGuns?.length) merged.ownedGuns = ["pellet"];
   if (!merged.gunId || !(merged.gunId in GUNS)) merged.gunId = "pellet";
+  // Before v15 one level was shared by every gun; each owned gun keeps it.
+  const shared = (raw as Partial<GameState> & { gunLevel?: number }).gunLevel;
+  if (!raw.gunLevels || typeof raw.gunLevels !== "object") {
+    merged.gunLevels = Object.fromEntries(merged.ownedGuns.map((gun) => [gun, Math.max(1, Math.min(MAX_GUN_LEVEL, shared ?? 1))]));
+  } else merged.gunLevels = { ...raw.gunLevels };
+  delete (merged as Partial<GameState> & { gunLevel?: number }).gunLevel;
   if (!merged.clouds) merged.clouds = [];
   if (!merged.zapFlashes) merged.zapFlashes = [];
   if (!merged.fenceChips) merged.fenceChips = [];
@@ -501,6 +512,7 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.patchKits == null) merged.patchKits = 0;
   if (merged.picnicDecoys == null) merged.picnicDecoys = 0;
   if (merged.lanceHold == null) merged.lanceHold = 0;
+  if (merged.bountyPay == null) merged.bountyPay = 0;
   if (merged.lanceTargetId == null) merged.lanceTargetId = 0;
   if (merged.decoyLife == null) merged.decoyLife = 0;
   if (!merged.guide) merged.guide = emptyGuide();
@@ -727,6 +739,7 @@ export function startWave(state: GameState): void {
   state.nailWebbed = 0;
   state.dustTimer = 0;
   state.pending = emptyPending();
+  state.bountyPay = 0;
   state.message = "";
   if (defenseActive(state, "scarecrow")) state.scarecrowHp = 90;
 }
@@ -740,7 +753,8 @@ export function swarmCue(state: GameState): number {
   return Math.min(1, shown / 0.3, (end - shown) / 0.5);
 }
 
-export function convertPending(state: GameState): number {
+/** Credits for the wave's drops, plus the clear bonus and bounty crates when the wave was held. */
+export function convertPending(state: GameState, cleared = true): number {
   let gained = 0;
   (Object.keys(state.pending) as ElementId[]).forEach((id) => {
     const count = state.pending[id];
@@ -750,8 +764,8 @@ export function convertPending(state: GameState): number {
     state.pending[id] = 0;
   });
   const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
-  const clear = ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum;
-  gained += clear;
+  if (cleared) gained += ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum + state.bountyPay;
+  state.bountyPay = 0;
   state.credits += gained;
   return gained;
 }
@@ -1282,7 +1296,7 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
   state.fireCd -= dt;
   if (!fireHeldGun) return;
   if (state.fireCd > 0) return;
-  const stats = gunStats(state.gunId, state.gunLevel);
+  const stats = gunStats(state.gunId, gunLevelOf(state));
   state.fireCd = stats.interval;
   const ox = laneCenterX();
   const oy = 668;
@@ -1329,7 +1343,7 @@ function bridgeAt(state: GameState, x: number, y: number): Bridge | null {
 }
 
 function fireLance(state: GameState, dt: number, fireHeldGun: boolean): void {
-  const stats = gunStats("lance", state.gunLevel);
+  const stats = gunStats("lance", gunLevelOf(state, "lance"));
   state.fireCd -= dt;
   if (!fireHeldGun) return;
   if (state.fireCd > 0) return;
@@ -1420,7 +1434,7 @@ function fireRoof(state: GameState, dt: number): void {
         y: roof.y,
         vx: (dx / len) * 360,
         vy: (dy / len) * 360,
-        damage: gunStats(state.gunId, state.gunLevel).damage * (state.houseTier >= 6 ? 0.7 : 0.5),
+        damage: gunStats(state.gunId, gunLevelOf(state)).damage * (state.houseTier >= 6 ? 0.7 : 0.5),
         from: "roof",
         pierce: 0,
         splash: 0,
@@ -1448,7 +1462,7 @@ function fireRoof(state: GameState, dt: number): void {
           y: roof2.y,
           vx: (dx / len) * 380,
           vy: (dy / len) * 380,
-          damage: gunStats(state.gunId, state.gunLevel).damage * 0.55,
+          damage: gunStats(state.gunId, gunLevelOf(state)).damage * 0.55,
           from: "roof",
           pierce: 0,
           splash: 0,
@@ -2022,8 +2036,9 @@ function killBug(state: GameState, bug: Bug): void {
   }
   if (state.bounty >= ECONOMY.bountyEvery) {
     state.bounty -= ECONOMY.bountyEvery;
-    state.credits += ECONOMY.bountyPerWave * (state.mode === "longNight" ? state.longNightWave : state.wave);
-    state.message = "Bounty crate";
+    const crate = ECONOMY.bountyPerWave * (state.mode === "longNight" ? state.longNightWave : state.wave);
+    state.bountyPay += crate;
+    state.message = `Bounty crate: +${crate} if the house holds`;
   }
   if (bug.kind === "queen" && !state.trophies.includes("queen")) state.trophies.push("queen");
   if (bug.kind === "pinch" && !state.trophies.includes("pinch")) state.trophies.push("pinch");
@@ -2170,7 +2185,7 @@ function checkEnd(state: GameState): void {
 
 function settle(state: GameState, lost: boolean): void {
   if (state.paidOut) return;
-  const gained = convertPending(state);
+  const gained = convertPending(state, !lost);
   state.paidOut = true;
   state.lastGain = gained;
   if (!lost) {
@@ -2184,7 +2199,7 @@ function settle(state: GameState, lost: boolean): void {
   if (state.mode === "longNight") {
     state.phase = "result";
     state.message = lost
-      ? `The Long Night ends on night ${state.longNightWave}. Kept ${gained} Credits. Best ${state.longNightBest}.${news}`
+      ? `The Long Night ends on night ${state.longNightWave}. Kept ${gained} Credits from drops. Best ${state.longNightBest}.${news}`
       : `Night ${state.longNightWave} held. +${gained} Credits. Best ${Math.max(state.longNightBest, state.longNightWave)}.${news}`;
     return;
   }
@@ -2203,8 +2218,13 @@ function settle(state: GameState, lost: boolean): void {
     ? " Ironbacks walk past your defenses: only your gun and Bug Bombs hurt them."
     : "";
   state.message = lost
-    ? `The house fell. Kept ${gained} Credits.${ironTip}${news}`
+    ? `The house fell. Kept ${gained} Credits from drops; the clear bonus and bounty crates pay only when the house holds.${ironTip}${news}`
     : `Wave ${state.wave} done. +${gained} Credits.${news}`;
+}
+
+/** The level of `gun`, or of the held gun. */
+export function gunLevelOf(state: { gunId: GunId; gunLevels: Partial<Record<GunId, number>> }, gun: GunId = state.gunId): number {
+  return state.gunLevels[gun] ?? 1;
 }
 
 export function copiesOwned(state: GameState, id: MultiPiece): number {
@@ -2356,6 +2376,7 @@ function buyItem(state: GameState, item: string): string {
       if (!need) return "Locked";
       return pay(state, GUNS[gun].price, () => {
         state.ownedGuns.push(gun);
+        state.gunLevels[gun] = 1;
         state.gunId = gun;
       });
     }
@@ -2367,10 +2388,11 @@ function buyItem(state: GameState, item: string): string {
       return "Equipped";
     }
   }
-  if (item === "gun" && state.gunLevel < 12) {
-    const cost = PRICES.gunLevel(state.gunLevel + 1);
+  if (item === "gun" && gunLevelOf(state) < MAX_GUN_LEVEL) {
+    const gun = state.gunId;
+    const cost = PRICES.gunLevel(gunLevelOf(state, gun) + 1);
     return pay(state, cost, () => {
-      state.gunLevel += 1;
+      state.gunLevels[gun] = gunLevelOf(state, gun) + 1;
     });
   }
   if (item === "cabin" && state.houseTier === 1 && (state.stars[4] ?? 0) > 0) return pay(state, PRICES.cabin, () => {

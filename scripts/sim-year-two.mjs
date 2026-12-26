@@ -32,7 +32,6 @@ state.credits = 200000;
 state.stars = Array(50).fill(3);
 state.trophies = ["queen", "pinch", "granny", "rumble", "lantern"];
 state.houseTier = 8;
-state.gunLevel = 12;
 for (const gun of ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"]) {
   buy(state, gun);
 }
@@ -42,6 +41,7 @@ for (const item of [
 ]) {
   buy(state, item);
 }
+for (const gun of state.ownedGuns) state.gunLevels[gun] = 12;
 
 if (!yearTwoUnlocked(state)) {
   console.error("year two should unlock after wave 50 stars");

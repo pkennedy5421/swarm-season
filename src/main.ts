@@ -48,6 +48,7 @@ import {
   tick,
   toggleLiveSlot,
   useBugBomb,
+  bombClearedWave,
   usePatchKit,
   usePicnicDecoy,
   rematchUnlocked,
@@ -85,7 +86,7 @@ import {
   threatNote,
   touchActivity,
 } from "./guide";
-import { blastShake, bombBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
+import { blastShake, bombBlast, holdForBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import { leaveApp, onBackButton } from "./native";
@@ -106,6 +107,8 @@ import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
+import { suggestPurchase } from "./suggestions";
+import { revealSuggestion, suggestionHtml } from "./suggestionView";
 import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
 import {
   MAX_MARK,
@@ -196,6 +199,19 @@ ensureDaily(state);
 if (saved) phaseAfterLoad(state);
 else touchActivity(state);
 let paused = false;
+/** The wave a Bug Bomb cleared, before its drops finish and the rewards settle. */
+let bombCleared: GameState | null = null;
+/** A settled wave whose yard stays on screen until the explosion ends. Rewards are already saved. */
+let bombEnding: GameState | null = null;
+
+function showingBombClear(): boolean {
+  return bombEnding === state && (state.phase === "result" || state.phase === "won");
+}
+
+/** The yard and its HUD are still the active view, including a finishing bomb explosion. */
+function inWaveView(): boolean {
+  return state.phase === "play" || showingBombClear();
+}
 let countdown = 0;
 let acc = 0;
 let last = performance.now();
@@ -262,7 +278,7 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "b" || event.key === "B") useHelper("bomb");
   if (event.key === "p" || event.key === "P") useHelper("kit");
   if (event.key === "o" || event.key === "O") useHelper("decoy");
-  if ((event.key === "i" || event.key === "I") && state.phase === "play") toggleHud();
+  if ((event.key === "i" || event.key === "I") && inWaveView()) toggleHud();
   const gunIndex = event.key === "0" ? 9 : event.key === "-" ? 10 : Number(event.key) - 1;
   if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
     switchGun(GUN_KEYS[gunIndex]);
@@ -321,7 +337,8 @@ function frame(now: number): void {
     countdown -= dt;
     if (countdown <= 0) {
       countdown = 0;
-      state.phase = "play";
+      // Resuming a finished wave must keep its settled result.
+      if (!showingBombClear()) state.phase = "play";
       renderUi();
     }
   } else if (!paused && state.phase === "play") {
@@ -329,8 +346,23 @@ function frame(now: number): void {
     while (acc >= STEP) {
       tick(state, STEP, gunShouldFire());
       acc -= STEP;
+      // A spore patch can bring new bugs into a yard the bomb had emptied.
+      if (bombCleared && state.bugs.some((bug) => bug.alive)) bombCleared = null;
     }
     if (state.phase !== "play") {
+      const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
+      const lost = state.houseHp <= 0 && waveNum > 3;
+      if (
+        bombCleared === state &&
+        !lost &&
+        (state.phase === "result" || state.phase === "won") &&
+        holdForBlast()
+      ) {
+        bombEnding = state;
+        dragging = false;
+        pointerId = null;
+      }
+      bombCleared = null;
       if (state.phase === "result" || state.phase === "won") shop.waveFinished();
       persist();
       renderUi();
@@ -338,6 +370,11 @@ function frame(now: number): void {
   }
   // The blast freezes with the yard while paused, counting down, or behind a notice.
   if (!notice && !paused && countdown <= 0) stepBlasts(dt);
+  if (bombEnding && !showingBombClear()) bombEnding = null;
+  if (bombEnding && !notice && !paused && countdown <= 0 && !holdForBlast()) {
+    bombEnding = null;
+    renderUi();
+  }
   saveTimer += dt;
   if (saveTimer >= 2) {
     saveTimer = 0;
@@ -448,7 +485,7 @@ function setTouchPlay(on: boolean): void {
 }
 
 function pauseGame(): void {
-  if (state.phase !== "play" || paused) return;
+  if (!inWaveView() || paused) return;
   paused = true;
   countdown = 0;
   dragging = false;
@@ -457,7 +494,7 @@ function pauseGame(): void {
 }
 
 function resumeGame(): void {
-  if (state.phase !== "play" || !paused) return;
+  if (!inWaveView() || !paused) return;
   paused = false;
   countdown = 3;
   updateHud();
@@ -475,7 +512,7 @@ function onBack(): void {
   if (notice) return leaveApp();
   // A purchase sheet or ad is open natively (it handles its own Back); the game waits for its result.
   if (shop.adBeforeWave || shop.busy) return;
-  if (state.phase === "play" && !paused) {
+  if (inWaveView() && !paused) {
     pauseGame();
     toast = "Paused. Back again to leave";
     toastLife = 2.5;
@@ -538,7 +575,10 @@ function useHelper(kind: "bomb" | "kit" | "decoy"): void {
     const before = state.bugs.filter((bug) => bug.alive).map((bug) => ({ ...bug }));
     const spent = state.bugBombs;
     toast = useBugBomb(state);
-    if (state.bugBombs < spent) bombBlast(before, state.bugs);
+    if (state.bugBombs < spent) {
+      bombBlast(before, state.bugs);
+      if (bombClearedWave(state, before)) bombCleared = state;
+    }
   } else {
     toast = kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
   }
@@ -665,7 +705,7 @@ function draw(): void {
   const swarm = swarmCue(state);
   if (swarm > 0) drawSwarmBanner(swarm);
 
-  if (paused && state.phase === "play") {
+  if (paused && inWaveView()) {
     ctx.fillStyle = "#1a221488";
     ctx.fillRect(0, 0, viewW, H);
     ctx.fillStyle = "#f6f0e4";
@@ -1029,7 +1069,7 @@ function bar(x: number, y: number, w: number, ratio: number, color: string): voi
 }
 
 function drawHud(): void {
-  if (state.phase !== "play") {
+  if (!inWaveView()) {
     hud.innerHTML = "";
     hudSig = "";
     return;
@@ -1095,7 +1135,7 @@ function setText(el: Element | null, text: string): void {
 }
 
 function updateHud(): void {
-  if (state.phase !== "play" || !hud.firstElementChild) return;
+  if (!inWaveView() || !hud.firstElementChild) return;
   const pending = (Object.keys(state.pending) as ElementId[])
     .filter((id) => state.pending[id] > 0)
     .map((id) => `${ELEMENTS[id].name} ${state.pending[id]}`)
@@ -1378,7 +1418,7 @@ function sellNoticeHtml(): string {
 function renderUi(): void {
   if (notice) {
     overlay.innerHTML = noticeHtml(notice);
-  } else if (state.phase === "play") {
+  } else if (inWaveView()) {
     overlay.innerHTML = "";
     return;
   } else if (state.phase === "catch") {
@@ -1422,6 +1462,7 @@ function renderUi(): void {
       <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
       ${news}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
+      ${suggestionHtml(state)}
       <div class="panel-actions">
         <div class="row">
           <button data-act="${lost ? "retry" : "next"}">${nextLabel}</button>
@@ -1571,7 +1612,7 @@ function shedHtml(): string {
         ${shop.enabled ? `<button class="${tab === "store" ? "" : "secondary"}" data-act="tab:store">Store</button>` : ""}
       </div>
     </div>
-    ${undoBarHtml()}
+    <div class="shed-advice">${suggestionHtml(state)}${undoBarHtml()}</div>
     <div class="shop">
       ${tab === "offense" ? offenseItems(gunCost) : ""}
       ${tab === "defense" ? defenseItems() : ""}
@@ -1670,6 +1711,7 @@ function wonHtml(): string {
       <p>${body}</p>
       ${rematchDone ? "" : `<p>${end.next}</p>`}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
+      ${suggestionHtml(state)}
       <div class="row panel-actions">
         ${main}
         <button class="secondary" data-act="shed">Dot's Shed</button>
@@ -2074,6 +2116,17 @@ function onAction(act: string): void {
   }
   if (act === "arrange" || act.startsWith("arrange-")) {
     onArrangeAction(act);
+    return;
+  }
+  if (act.startsWith("suggest:")) {
+    if (state.phase !== "result" && state.phase !== "won" && state.phase !== "shed") return;
+    const suggestion = suggestPurchase(state);
+    if (!suggestion) return;
+    state.phase = "shed";
+    state.shedTab = suggestion.tab;
+    persist();
+    renderUi();
+    revealSuggestion(overlay, suggestion.id);
     return;
   }
   if (act.startsWith("tab:")) {

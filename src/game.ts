@@ -58,7 +58,7 @@ import {
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
-import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, decoyPosition, fenceRow, roofGun2At, roofGunAt, type PieceId } from "./layout";
 import { SEASONS, seasonAfterClearing, seasonReached } from "./seasons";
 import {
   GUN_MARK_NAMES,
@@ -946,7 +946,13 @@ export function tick(state: GameState, dt: number, fireHeldGun = true): void {
   bumpClouds(state, dt);
   bumpSlime(state, dt);
   bumpSpores(state, dt);
-  if (state.decoyLife > 0) state.decoyLife -= dt;
+  if (state.decoyLife > 0) {
+    // Saved or resized decoys also stay clear of the house.
+    const decoy = decoyPosition(state.houseTier, fenceRow(state), state.decoyX, state.decoyY);
+    state.decoyX = decoy.x;
+    state.decoyY = decoy.y;
+    state.decoyLife -= dt;
+  }
   mendFences(state, dt);
   bossLogic(state, dt);
   checkEnd(state);
@@ -1587,7 +1593,7 @@ function fireRoof(state: GameState, dt: number): void {
   if (state.houseTier < 4) return;
   state.roofCd -= dt;
   if (state.roofCd <= 0) {
-    const roof = roofGunAt();
+    const roof = roofGunAt(state.houseTier);
     const target = nearestBug(state, roof.x, roof.y, true, true);
     if (target) {
       state.roofCd = state.houseTier >= 6 ? 0.42 : 0.55;
@@ -1615,7 +1621,7 @@ function fireRoof(state: GameState, dt: number): void {
   if (state.roof2Owned) {
     state.roof2Cd -= dt;
     if (state.roof2Cd <= 0) {
-      const roof2 = roofGun2At();
+      const roof2 = roofGun2At(state.houseTier);
       const target = nearestBug(state, roof2.x, roof2.y, true, true);
       if (target) {
         state.roof2Cd = 0.4;
@@ -2796,6 +2802,14 @@ export function useBugBomb(state: GameState): string {
   return "Boom";
 }
 
+/** Whether a Bug Bomb just killed the last bugs of the wave, in any mode. */
+export function bombClearedWave(state: GameState, before: readonly { id: number }[]): boolean {
+  if (state.phase !== "play" || state.spawned < getWavePlan(state).length) return false;
+  const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
+  if (state.houseHp <= 0 && waveNum > 3) return false;
+  return before.length > 0 && !state.bugs.some((bug) => bug.alive);
+}
+
 export function usePatchKit(state: GameState): string {
   if (state.phase !== "play") return "Only during a wave";
   if (state.patchKits <= 0) return "No Patch Kits";
@@ -2810,8 +2824,9 @@ export function usePicnicDecoy(state: GameState): string {
   if (state.phase !== "play") return "Only during a wave";
   if (state.picnicDecoys <= 0) return "No Picnic Decoys";
   state.picnicDecoys -= 1;
-  state.decoyX = state.aimX;
-  state.decoyY = state.aimY;
+  const decoy = decoyPosition(state.houseTier, fenceRow(state), state.aimX, state.aimY);
+  state.decoyX = decoy.x;
+  state.decoyY = decoy.y;
   state.decoyLife = 8;
   return "Picnic set";
 }

@@ -6,7 +6,6 @@ import {
   FENCE_ART,
   FENCE_Y,
   FLAT_PIECES,
-  HOME_COLS,
   HOME_ROWS,
   LAWN_COLS,
   LAWN_ROWS,
@@ -130,7 +129,8 @@ export function storeCopy(state: GameState, key: string): boolean {
 /** Lawn columns from the middle out, so a few pieces sit centred on the lane. */
 const MIDDLE_OUT = Array.from({ length: LAWN_COLS }, (_, i) => (i % 2 === 0 ? LAWN_COLS / 2 - 1 - i / 2 : LAWN_COLS / 2 + (i - 1) / 2));
 const lawnRow = (row: number) => MIDDLE_OUT.map((col) => `L${row}-${col}`);
-const homeRows = Array.from({ length: HOME_ROWS }, (_, row) => Array.from({ length: HOME_COLS }, (_, col) => [`HL${row}-${col}`, `HR${row}-${col}`]).flat()).flat();
+// New copies fill the original two columns beside the house first, as before the third column was added.
+const homeRows = [[0, 1], [2]].flatMap((cols) => Array.from({ length: HOME_ROWS }, (_, row) => cols.flatMap((col) => [`HL${row}-${col}`, `HR${row}-${col}`])).flat());
 const ALL_LAWN = Array.from({ length: LAWN_ROWS }, (_, row) => row);
 
 /** Where a new copy looks for a free cell: fence pieces by the fence, shooters up the lawn, the rest by the house. */

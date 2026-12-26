@@ -2784,6 +2784,14 @@ export function useBugBomb(state: GameState): string {
   return "Boom";
 }
 
+/** Whether a Bug Bomb just killed the last bugs of the wave, in any mode. */
+export function bombClearedWave(state: GameState, before: readonly { id: number }[]): boolean {
+  if (state.phase !== "play" || state.spawned < getWavePlan(state).length) return false;
+  const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
+  if (state.houseHp <= 0 && waveNum > 3) return false;
+  return before.length > 0 && !state.bugs.some((bug) => bug.alive);
+}
+
 export function usePatchKit(state: GameState): string {
   if (state.phase !== "play") return "Only during a wave";
   if (state.patchKits <= 0) return "No Patch Kits";

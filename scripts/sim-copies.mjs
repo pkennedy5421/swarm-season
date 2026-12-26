@@ -1,4 +1,4 @@
-// Up to 8 Nail Posts, 2 Zap Poles, 3 Sprinklers and 3 Burner Vents: the Shed stops at the cap, each copy costs
+// Up to 8 Nail Posts, 3 Zap Poles, 3 Sprinklers and 3 Burner Vents: the Shed stops at the cap, each copy costs
 // more, and every copy works from its own spot in a wave.
 import { PRICES } from "../src/data.ts";
 import { burnerSpots, buy, copiesOwned, copyPrice, newGame, nailPostSpots, sprinklerSpots, startWave, tick } from "../src/game.ts";

@@ -53,6 +53,8 @@ import {
   usePicnicDecoy,
   rematchUnlocked,
   resumeCampaign,
+  campaignResumeWave,
+  waveLost,
   waveStar,
   type GameState,
 } from "./game";
@@ -131,6 +133,7 @@ import {
 import { Monetization, createMonetization } from "./monetization";
 import { MONETIZATION, packBonus, packCredits, seasonMultiplier, seasonOf } from "./monetization/config";
 import { migrateLedger, rewardedCredits } from "./monetization/ledger";
+import { unavailableSaveNote } from "./monetization/controller";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -171,7 +174,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
   150: {
     name: "Autumn",
     boss: "The Frost Widow",
-    next: "You reached <strong>Winter</strong>, which opens Tier IV. Its yards arrive in a coming update; until then, The Long Night and Spring Rematch are open.",
+    next: "You reached <strong>Winter</strong>. Tier IV is coming with the Winter update, along with Winter's yards; until then, The Long Night and Spring Rematch are open.",
   },
 };
 
@@ -218,8 +221,13 @@ let hudSig = "";
 const shopHost = {
   state: () => state,
   changed: () => {
-    persist();
+    const result = persist();
     // While an interstitial is pending, the screen stays as runAction left it (buttons off).
+    if (state.phase === "shed" && !notice && !shop.adBeforeWave) renderUi();
+    return result;
+  },
+  saveStatus: (): WriteResult => (savesBlocked() ? "blocked" : lastWrite),
+  redraw: () => {
     if (state.phase === "shed" && !notice && !shop.adBeforeWave) renderUi();
   },
 };
@@ -377,7 +385,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
-function persist(): void {
+function persist(): WriteResult {
   // Keep the overnight window intact until Collect is pressed.
   if (!(state.phase === "catch" && state.pendingCatch > 0)) {
     touchActivity(state);
@@ -387,10 +395,11 @@ function persist(): void {
     toast = "Save failed";
     toastLife = 2.5;
   }
-  if (result !== lastWrite) {
-    lastWrite = result;
-    if (state.phase === "shed") renderUi();
-  }
+  const changed = result !== lastWrite;
+  lastWrite = result;
+  const recovered = shop.noteSave(result);
+  if ((changed || recovered) && state.phase === "shed") renderUi();
+  return result;
 }
 
 function onPointerDown(event: PointerEvent): void {
@@ -500,6 +509,7 @@ function togglePause(): void {
 /** Android Back: a running wave pauses first, sub-screens go back, and only then the app leaves. */
 function onBack(): void {
   if (notice === "confirm-reset") return onAction("notice-close");
+  if (notice === "confirm-sell") return onAction("sell-cancel");
   if (notice === "confirm-replace") return onAction("notice-unreadable");
   if (notice) return leaveApp();
   // A purchase sheet or ad is open natively (it handles its own Back); the game waits for its result.
@@ -581,6 +591,7 @@ function useHelper(kind: "bomb" | "kit" | "decoy"): void {
 
 function beginResume(): void {
   state.phase = "play";
+  state.uiReturn = "shed";
   countdown = 3;
   paused = false;
   renderUi();
@@ -1407,6 +1418,16 @@ function sellNoticeHtml(): string {
   </div>`;
 }
 
+function lossText(): string {
+  const message = state.message;
+  if (message.startsWith("The house fell") || message.startsWith("The Long Night ends")) return message;
+  const loss =
+    state.mode === "longNight"
+      ? `The Long Night ends on night ${state.longNightWave}. Kept ${state.lastGain} Credits from drops.`
+      : `The house fell. Kept ${state.lastGain} Credits from drops; the clear bonus pays only when the house holds.`;
+  return message ? `${loss} ${message}${/[.!?]$/.test(message) ? "" : "."}` : loss;
+}
+
 function renderUi(): void {
   if (notice) {
     overlay.innerHTML = noticeHtml(notice);
@@ -1437,7 +1458,7 @@ function renderUi(): void {
       beginResume();
     });
   } else if (state.phase === "result") {
-    const lost = state.message.startsWith("The house fell") || state.message.startsWith("The Long Night ends");
+    const lost = waveLost(state);
     const night = state.mode === "longNight";
     const news = state.guideNews.length
       ? `<p class="guide-news">New: ${state.guideNews.map((kind) => BUGS[kind].name).join(", ")}</p>`
@@ -1451,7 +1472,7 @@ function renderUi(): void {
         : "Next wave";
     overlay.innerHTML = `<div class="panel">
       <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${displayWave(state)} done`}</h1>
-      <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
+      <p>${lost ? lossText() : `+${state.lastGain} Credits from this wave.`}</p>
       ${news}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
       ${suggestionHtml(state)}
@@ -1482,13 +1503,13 @@ function renderUi(): void {
   }
   overlay.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => runAction(button.getAttribute("data-act") || ""));
-    if (shop.adBeforeWave) button.disabled = true;
+    if (shop.adBeforeWave || blockedByStore(button.getAttribute("data-act") || "")) button.disabled = true;
   });
   // Destructive buttons arm after a beat so a double tap on the button underneath can't hit them.
   overlay.querySelector<HTMLButtonElement>("button[data-focus]")?.focus();
   overlay.querySelectorAll<HTMLButtonElement>("button[data-arm]").forEach((button) => {
     window.setTimeout(() => {
-      button.disabled = false;
+      button.disabled = shop.adBeforeWave || blockedByStore(button.getAttribute("data-act") || "");
     }, 700);
   });
   if (!notice && state.phase === "shed") decorateShed(overlay, state);
@@ -1715,12 +1736,19 @@ function wonHtml(): string {
 /** Every season: its yards, how far the player is, and Spring Rematch. Later seasons show locked until they ship. */
 function seasonsHtml(): string {
   const reached = seasonReached(state);
+  const resumeWave = campaignResumeWave(state);
   const cards = SEASONS.map((season) => {
     const open = season.id <= reached;
     let button = `<button disabled>${open ? "Soon" : "Locked"}</button>`;
     if (season.id > 1 && open && season.playable) {
       const here = state.mode === "campaign" && state.wave >= season.first && state.wave <= season.last;
-      button = here ? `<button disabled>Playing</button>` : `<button data-act="campaign">Play ${season.name}</button>`;
+      const cleared = seasonStatus(state, season) === "Cleared";
+      if (here) button = `<button disabled>Playing</button>`;
+      else if (cleared) button = `<button disabled>Cleared</button>`;
+      else if (resumeWave >= season.first && resumeWave <= season.last) {
+        const started = state.stars.slice(season.first - 1, season.last).some((stars) => stars > 0);
+        button = `<button data-act="campaign:${season.id}">${started ? "Continue" : "Play"} ${season.name}</button>`;
+      } else button = `<button disabled>Locked</button>`;
     }
     if (season.id === 1) {
       button = state.mode === "rematch"
@@ -1729,18 +1757,29 @@ function seasonsHtml(): string {
           ? `<button data-act="rematch">Spring Rematch</button>`
           : `<button disabled>Playing</button>`;
     }
-    const tier = season.id > 1 ? ` · Opens Tier ${["", "I", "II", "III", "IV"][season.id]}${season.id === 2 ? " and Mk II guns" : ""}` : "";
+    const tier =
+      season.id > 1
+        ? season.playable
+          ? ` · Opens Tier ${["", "I", "II", "III", "IV"][season.id]}${season.id === 2 ? " and Mk II guns" : ""}`
+          : ` · Tier ${["", "I", "II", "III", "IV"][season.id]} is coming with the ${season.name} update`
+        : "";
     return `<div class="item season-card ${open ? "" : "locked"}"><div><strong>${season.name} · waves ${season.first}–${season.last}</strong>
       <small>${season.yards.join(" · ")}</small><small>${seasonStatus(state, season)}${tier}</small></div>${button}</div>`;
   }).join("");
   const night = `<div class="item season-card ${longNightUnlocked(state) ? "" : "locked"}"><div><strong>The Long Night</strong>
       <small>Endless nights from every yard you've met</small><small>${longNightUnlocked(state) ? `Best night ${state.longNightBest}` : `Clear wave ${LONG_NIGHT_UNLOCK_WAVE} to open it`}</small></div>
       ${longNightUnlocked(state) ? `<button data-act="long-night">Play</button>` : `<button disabled>Locked</button>`}</div>`;
+  const resumeSeason = SEASONS.find((season) => resumeWave >= season.first && resumeWave <= season.last);
+  const fallback =
+    state.mode !== "campaign" && resumeSeason && (resumeSeason.id === 1 || seasonStatus(state, resumeSeason) === "Cleared")
+      ? `<button data-act="campaign">Continue ${resumeSeason.name}</button>`
+      : "";
   return `<div class="panel">
     <h1>Seasons</h1>
     <p class="muted">Season reached: ${seasonName(reached)} · ${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}</p>
     <div class="shop">${cards}${night}</div>
     <div class="row panel-actions">
+      ${fallback}
       <button data-act="meta-back">Back</button>
     </div>
   </div>`;
@@ -1930,11 +1969,15 @@ function storeItems(): string {
   const { creditPacks, removeAds, starterBundle } = MONETIZATION.products;
   const busy = Boolean(shop.busy);
   const ready = shop.storeState === "ready";
+  const saveStatus: WriteResult = savesBlocked() ? "blocked" : lastWrite;
+  const unsaved = saveStatus !== "saved";
   const owned = state.store.adsRemoved;
   const price = (id: string) => shop.prices[id] ?? (shop.storeState === "loading" ? "…" : "Unavailable");
   const label = (act: string, idle: string) => (shop.busy && act.endsWith(shop.busy) ? "…" : idle);
   const rows: string[] = [];
-  if (shop.note) rows.push(`<p class="store-note">${escapeHtml(shop.note)}</p>`);
+  if (shop.saveRecovery) rows.push(`<p class="store-note save-warn" role="status">${escapeHtml(shop.saveRecovery)}</p>`);
+  if (unsaved && !shop.saveRecovery) rows.push(`<p class="store-note save-warn" role="status">${escapeHtml(unavailableSaveNote(saveStatus))}</p>`);
+  if (shop.note && !(unsaved && shop.note === unavailableSaveNote(saveStatus))) rows.push(`<p class="store-note">${escapeHtml(shop.note)}</p>`);
   if (shop.starterOffered()) {
     const act = `iap:${starterBundle.productId}`;
     rows.push(
@@ -1943,7 +1986,7 @@ function storeItems(): string {
         starterBundle.title,
         `+${starterBundle.credits.toLocaleString("en-US")} Credits, ${starterBundle.bugBombs} Bug Bombs, ${starterBundle.patchKits} Patch Kits and Dot's garden gnome · once only, ${starterLeft()}`,
         label(act, price(starterBundle.productId)),
-        !ready || !shop.prices[starterBundle.productId] || busy,
+        !ready || !shop.prices[starterBundle.productId] || busy || unsaved,
         "starter",
       ),
     );
@@ -1959,7 +2002,7 @@ function storeItems(): string {
         pack.title,
         `+${packCredits(pack, season).toLocaleString("en-US")} Credits${bonus > 0 ? ` · ${bonus}% bonus` : ""}`,
         confirm ? `Confirm ${price(pack.productId)}` : label(act, price(pack.productId)),
-        !ready || !shop.prices[pack.productId] || busy,
+        !ready || !shop.prices[pack.productId] || busy || unsaved,
         confirm ? "confirming" : "",
       ),
     );
@@ -1974,7 +2017,7 @@ function storeItems(): string {
       owned ? "Ad-free yard" : removeAds.title,
       owned ? "No ads between waves. Thanks for the support!" : "No ads between waves, ever. Ad rewards stay optional.",
       owned ? "Owned" : label(adsAct, price(removeAds.productId)),
-      owned || !ready || !shop.prices[removeAds.productId] || busy,
+      owned || !ready || !shop.prices[removeAds.productId] || busy || unsaved,
       owned ? "owned" : "",
     ),
   );
@@ -2037,7 +2080,10 @@ function item(id: string, title: string, detail: string, label: string, disabled
 
 /** Undo on the card just bought; otherwise Sell for anything owned that can go. */
 function refundButton(id: string): string {
-  if (lastPurchase(state)?.item === id) return `<button class="secondary refund" data-act="undo">Undo</button>`;
+  const last = lastPurchase(state);
+  const key = id === "gun" ? `gun:${state.gunId}` : id;
+  const lastKey = last ? last.ledger ?? (last.item === "gun" ? `gun:${last.gunId}` : last.item) : null;
+  if (last && lastKey === key) return `<button class="secondary refund" data-act="undo">Undo</button>`;
   const quote = sellQuote(state, id);
   // The gun card shows the next level; its Sell takes the current one.
   const text = id === "gun" ? `Sell L${gunLevelOf(state)}` : "Sell";
@@ -2049,9 +2095,27 @@ function refundButton(id: string): string {
   return "";
 }
 
+/** Resetting or starting a wave waits until an open checkout, restore or rewarded ad finishes. */
+function blockedByStore(act: string): boolean {
+  if (!shop.busy) return false;
+  return (
+    act === "reset" ||
+    act === "reset-confirm" ||
+    act === "replace-save" ||
+    act === "replace-confirm" ||
+    act === "next" ||
+    act === "retry" ||
+    act === "back" ||
+    act === "campaign" ||
+    act.startsWith("campaign:") ||
+    act === "rematch" ||
+    act === "long-night"
+  );
+}
+
 function runAction(act: string): void {
   // An interstitial is loading or showing before the next wave: nothing else may start meanwhile.
-  if (shop.adBeforeWave) return;
+  if (shop.adBeforeWave || blockedByStore(act)) return;
   if (shop.confirming && act !== `iap:${shop.confirming}`) shop.cancelConfirm();
   if (startsWave(act)) {
     const phase = state.phase;
@@ -2073,7 +2137,7 @@ function runAction(act: string): void {
 /** Whether this button starts a wave now. "Repair first" opens Repairs and "Done" opens the win screen. */
 function startsWave(act: string): boolean {
   if (!WAVE_STARTS.has(act)) return false;
-  if (act === "next") return true;
+  if (act === "next") return !waveLost(state) && state.houseHp > 0;
   if (state.houseHp <= 0) return false;
   if (act !== "back") return true;
   const campaignDone = state.mode === "campaign" && state.wave >= CAMPAIGN_LAST && (state.stars[CAMPAIGN_LAST - 1] ?? 0) > 0;
@@ -2081,7 +2145,22 @@ function startsWave(act: string): boolean {
   return !campaignDone && !rematchDone;
 }
 
+function requireRepairs(): boolean {
+  if (state.houseHp > 0) return false;
+  state.phase = "shed";
+  state.shedTab = "repairs";
+  state.message = "Repair the house first, or take the free patch.";
+  persist();
+  renderUi();
+  return true;
+}
+
 function onAction(act: string): void {
+  if (blockedByStore(act)) {
+    toast = "Wait for the store or ad to finish";
+    toastLife = 2.5;
+    return;
+  }
   if (act.startsWith("iap:")) {
     void shop.buy(act.slice(4));
     return;
@@ -2205,8 +2284,10 @@ function onAction(act: string): void {
     renderUi();
     return;
   }
-  if (act === "campaign") {
-    resumeCampaign(state);
+  if (act === "campaign" || act.startsWith("campaign:")) {
+    if (requireRepairs()) return;
+    if (act === "campaign") resumeCampaign(state);
+    else resumeCampaign(state, Number(act.slice("campaign:".length)));
     persist();
     renderUi();
     return;
@@ -2239,6 +2320,7 @@ function onAction(act: string): void {
       renderUi();
       return;
     }
+    if (requireRepairs()) return;
     enterRematch(state);
     persist();
     renderUi();
@@ -2271,11 +2353,18 @@ function onAction(act: string): void {
     return;
   }
   if (act === "next") {
+    if (waveLost(state)) {
+      if (requireRepairs()) return;
+      // A repaired loss still has to be retried; never advance past it.
+      state.phase = "result";
+      persist();
+      renderUi();
+      return;
+    }
+    if (requireRepairs()) return;
     if (state.mode === "longNight") {
-      if (!state.message.startsWith("The Long Night ends") && !state.message.startsWith("The house fell")) {
-        state.longNightWave += 1;
-        state.longNightBest = Math.max(state.longNightBest, state.longNightWave - 1);
-      }
+      state.longNightWave += 1;
+      state.longNightBest = Math.max(state.longNightBest, state.longNightWave - 1);
       startWave(state);
       persist();
       renderUi();

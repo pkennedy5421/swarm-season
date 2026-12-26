@@ -78,6 +78,9 @@ US price differs).
   user (server clock, so a phone clock set ahead or behind doesn't matter), with an hour of slack; until
   RevenueCat has answered once, the ledger's creation time stands in. Apple and Google treat consumables as
   used once delivered, so Restore brings back Remove ads only.
+- Each unresolved Credit pack purchase keeps its own quote. Cancelling a checkout removes only that checkout's quote.
+- Checkout requires a successful save before the store opens. If saving fails after payment, the game retries and shows a warning until the purchase is saved. Restore purchases remains available.
+- Start over and starting a wave are disabled while a checkout, restore or rewarded ad is in progress.
 - **Start over** keeps the ledger and Remove ads; Credits from packs go with the old yard, and the confirm
   dialog says so. "Start a new save" after an unreadable save carries the ledger over from its backup.
 - Remove ads mirrors the RevenueCat entitlement, cached in the save so an offline launch stays ad-free.

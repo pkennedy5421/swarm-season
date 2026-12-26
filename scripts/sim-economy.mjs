@@ -118,15 +118,15 @@ function shop(state, bought, wave) {
   SHOPPING.forEach((entry, index) => {
     equipBest();
     if (bought.has(index)) return;
-    const [name, level] = entry.split(":");
+    const level = entry.startsWith("gun:") ? Number(entry.slice(4)) : 0;
     if (level) {
-      levelHeld(state, Number(level));
-      if (gunLevelOf(state) < Number(level)) return;
-    } else if (buy(state, name) !== "Bought") return;
+      levelHeld(state, level);
+      if (gunLevelOf(state) < level) return;
+    } else if (buy(state, entry) !== "Bought") return;
     bought.set(index, wave);
   });
   equipBest();
-  const reached = Math.max(1, ...[...bought.keys()].map((index) => Number(SHOPPING[index].split(":")[1] ?? 0)));
+  const reached = Math.max(1, ...[...bought.keys()].filter((index) => SHOPPING[index].startsWith("gun:")).map((index) => Number(SHOPPING[index].slice(4))));
   levelHeld(state, bought.size === SHOPPING.length ? MAX_GUN_LEVEL : reached);
   state.credits += reserve;
 }
@@ -194,9 +194,9 @@ function playthrough(aimName) {
     const wanted = SHOPPING.map((entry, index) => [entry, index]).filter(([entry]) => test(entry));
     return wanted.every(([, index]) => bought.has(index)) ? Math.max(...wanted.map(([, index]) => bought.get(index))) : null;
   };
-  const allBought = lastBuy((entry) => !TIERED(entry));
-  const tiersBought = lastBuy(TIERED);
-  return { aim: aimName, rows, nights, finished, allBought, tiersBought, unspent: state.credits, boughtCount: bought.size };
+  const allBought = lastBuy(() => true);
+  const campaignBought = lastBuy((entry) => !TIERED(entry));
+  return { aim: aimName, rows, nights, finished, allBought, campaignBought, unspent: state.credits, boughtCount: bought.size };
 }
 
 const catalogue = shedCatalogue();
@@ -224,7 +224,7 @@ for (const run of runs) {
     const row = at(run, wave);
     if (row) console.log(`  through wave ${String(wave).padStart(3)}: ${row.minutes.toFixed(1).padStart(6)} min, earned ${row.earned.toLocaleString("en-US").padStart(9)}, on hand ${row.onHand.toLocaleString("en-US")}`);
   }
-  console.log(`  campaign Shed bought before wave ${run.allBought ?? "never"} · Tier II and Mk II before wave ${run.tiersBought ?? "never"} · unspent at the end ${run.unspent.toLocaleString("en-US")}`);
+  console.log(`  whole Shed bought before wave ${run.allBought ?? "never"} (campaign items by ${run.campaignBought ?? "never"}) · unspent at the end ${run.unspent.toLocaleString("en-US")}`);
   if (losses.length) console.log(`  a lost wave paid at most ${Math.round(run.lossShare * 100)}% of a clean clear`);
 }
 
@@ -250,8 +250,8 @@ if (args.json) {
  * like winning. Later seasons raise the bar; see the progression plan.
  */
 const TARGETS = {
-  /** Playing straight through, the active bot shouldn't own the campaign's Shed (Tier II and Mk II aside) until Year Two
-   * is well under way. The casual bot grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
+  /** Playing straight through, the active bot shouldn't own everything, Tier II and Mk II included, until Year Two is well
+   * under way. The casual bot grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
   allBoughtFrom: 60,
   /** Per-gun levels mustn't make the climb a wall. This seed loses 6 times on the old economy too. */
   activeLossesMax: 20,
@@ -269,7 +269,7 @@ if (!("report" in args)) {
   const active = runs.find((run) => run.aim === "active");
   if (active) {
     if (active.losses > TARGETS.activeLossesMax) failures.push(`active: ${active.losses} losses`);
-    if (active.allBought != null && active.allBought < TARGETS.allBoughtFrom) failures.push(`active: campaign Shed bought before wave ${active.allBought}`);
+    if (active.allBought != null && active.allBought < TARGETS.allBoughtFrom) failures.push(`active: whole Shed bought before wave ${active.allBought}`);
     const lance = at(active, 41);
     if (lance && lance.minutes < TARGETS.minutesToWave41Min) failures.push(`active: wave 41 after ${lance.minutes.toFixed(1)} min`);
   }

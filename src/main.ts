@@ -99,7 +99,21 @@ import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
-import { LINES, MAX_TIER, evolvePrice, gunMark, gunMarkPrice, gunName, GUN_MARK_NAMES, lineName, lineTier, type LineId } from "./tiers";
+import {
+  GUN_MARK_NAMES,
+  LINES,
+  MAX_TIER,
+  evolvePrice,
+  fenceFooted,
+  fenceSpiked,
+  fenceSpikes,
+  gunMark,
+  gunMarkPrice,
+  gunName,
+  lineName,
+  lineTier,
+  type LineId,
+} from "./tiers";
 import { Monetization, createMonetization } from "./monetization";
 import { MONETIZATION } from "./monetization/config";
 import { migrateLedger } from "./monetization/ledger";
@@ -862,7 +876,7 @@ function drawFences(): void {
     const hp = state[`${row}Hp`];
     const max = state[`${row}Max`];
     const stages = fenceStages(hp, max, state.fenceWear[row]);
-    const extras = row === "fence" ? { spikes: state.spikesOwned, tallNet: state.tallNetOwned, deepFoot: state.deepFootOwned } : null;
+    const extras = row === "fence" ? { spikes: fenceSpikes(state), tallNet: fenceSpiked(state), deepFoot: fenceFooted(state) } : null;
     drawFenceRow(ctx, state.fenceMaterial, y, stages, rows.length - 1 - index, extras);
     pips.push(() => drawFenceHealth(ctx, y, hp / Math.max(1, max), stages, row !== "fence"));
   });

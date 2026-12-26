@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import {
   ARRANGE_PIECES, FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, FLAT_PIECES, HOUSE_GROUND, PIECE_ART, SIDE_CLEAR, SLOT_IDS,
-  grownHouseWidth, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, slotAllows, slotPlacement,
+  grownHouseWidth, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, roofScale, slotAllows, slotPlacement,
 } from "../src/layout.ts";
 import { configureYard, defenseScale, laneCenterX, laneLeftX, laneRightX, laneWidth, pieceScale } from "../src/yard.ts";
 import { ownedCopies, parseCopyKey, placeCopy, placeKind, putBack, slotOf, storeCopy, storedCopies } from "../src/arrange.ts";
@@ -59,7 +59,9 @@ function checkCells(view, hud) {
   const fenceGrow = pieceScale();
   const left = laneLeftX();
   const right = laneRightX();
-  const roof = [["roofGun", roofGunAt()], ["roofGun2", roofGun2At()]].map(([id, at]) => [id, pieceRect(id, at.x, at.y, defenseScale())]);
+  const roof = [4, 5, 6, 7, 8].flatMap((tier) =>
+    [["roofGun", roofGunAt(tier)], ...(tier >= 7 ? [["roofGun2", roofGun2At(tier)]] : [])].map(([id, at]) => [`${id} tier ${tier}`, pieceRect(id, at.x, at.y, defenseScale() * roofScale(tier))]),
+  );
   ROWS.forEach((config, row) => {
     const where = `${view}, ${config.lines.length} fence(s)`;
     const fences = config.lines.map((y) => [`fence@${y}`, [left, y - FENCE_ART.above, right, y + FENCE_ART.below * fenceGrow]]);
@@ -92,9 +94,9 @@ function checkCells(view, hud) {
       const limit = fenceGrow === 1 ? FENCE_Y + FENCE_ART.below : FENCE_Y + 4;
       if (house[1] < limit) failures.push(`${where}: house tier ${tier} reaches into the main fence`);
       if (tier < 4) continue;
-      for (const [id, at] of [["roofGun", roofGunAt()], ["roofGun2", roofGun2At()]]) {
+      for (const [id, at] of [["roofGun", roofGunAt(tier)], ["roofGun2", roofGun2At(tier)]]) {
         if (id === "roofGun2" && tier < 7) continue;
-        const foot = at.y + PIECE_ART[id].foot * defenseScale();
+        const foot = at.y + PIECE_ART[id].foot * defenseScale() * roofScale(tier);
         if (at.x < house[0] || at.x > house[2] || foot < house[1]) failures.push(`${where}: ${id} floats off house tier ${tier}`);
       }
     }

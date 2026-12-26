@@ -5,6 +5,7 @@
 import { BUGS, H, W, type BugKind } from "./data";
 import { bugHeading, groundShadow } from "./depth";
 import { drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
+import { HOUSE_GROUND, houseMaxWidth } from "./layout";
 import { laneCenterX, pieceScale } from "./yard";
 
 export interface PaintKit {
@@ -655,9 +656,12 @@ export function drawPaintedHouse(
 ): void {
   if (spritesReady() && drawSpriteHouse(ctx, tier, houseHp, houseMax, barFn)) return;
 
-  // Fallback art is authored around x=195. Shift it onto the current lane center.
+  // Fallback art is authored around x=195. Shift it onto the current lane center and fit it between the home columns.
   ctx.save();
-  ctx.translate(laneCenterX() - 195, 0);
+  const fit = Math.min(1, houseMaxWidth() / 194);
+  ctx.translate(laneCenterX(), HOUSE_GROUND);
+  ctx.scale(fit, fit);
+  ctx.translate(-195, -HOUSE_GROUND);
 
   const top = tier >= 8 ? 610 : tier >= 7 ? 618 : tier >= 6 ? 628 : tier >= 5 ? 638 : tier >= 4 ? 648 : tier >= 3 ? 658 : tier >= 2 ? 668 : 682;
   const bodyH = tier >= 8 ? 158 : tier >= 7 ? 150 : tier >= 6 ? 140 : tier >= 5 ? 130 : tier >= 4 ? 120 : tier >= 3 ? 110 : tier >= 2 ? 100 : 86;

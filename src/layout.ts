@@ -1,7 +1,7 @@
 /** Where the fences, house and every yard piece sit, in 390x780 world units. No DOM, so sims can check it. */
 
 import { W } from "./data";
-import { defenseScale, laneCenterX, laneLeftX, laneWidth, mapLaneX, pieceScale } from "./yard";
+import { defenseScale, laneCenterX, laneLeftX, laneScale, laneWidth, mapLaneX, pieceScale } from "./yard";
 
 export const FENCE_Y = 548;
 export const FENCE2_Y = 500;
@@ -17,20 +17,47 @@ export const HOUSE_GROUND = 768;
 /** Tall houses shrink to stay under the main fence and its HP bar. */
 const HOUSE_TOP_LIMIT = FENCE_Y + FENCE_ART.below;
 
-/** House art width for a tier; `aspect` is the sprite's height / width. */
-export function houseWidth(tier: number, aspect: number): number {
+export const HOME_ROWS = 3;
+export const HOME_COLS = 3;
+/** Home cells: between the phone button stacks (46 wide) and the house. The third column on each side extends toward the house. */
+const HOME_CELL_W = 49 / 2;
+const HOME_INNER = 47 + HOME_COLS * HOME_CELL_W;
+/** Widest the house can be while leaving three columns clear on each side of the current lane. */
+export function houseMaxWidth(): number {
+  return (W - 2 * (HOME_INNER + 1)) * laneScale();
+}
+
+function originalHouseWidth(tier: number, aspect: number): number {
   const wanted = tier >= 7 ? 220 : tier >= 3 ? 196 : 178;
   return Math.min(wanted, (HOUSE_GROUND - HOUSE_TOP_LIMIT) / aspect);
+}
+
+/** House art width for a tier; `aspect` is the sprite's height / width. */
+export function houseWidth(tier: number, aspect: number): number {
+  return Math.min(originalHouseWidth(tier, aspect), W - 2 * (HOME_INNER + 1));
 }
 
 /** Tallest desktop house: its roof may tuck under the grown fence foot, but stops short of the fence line. */
 const GROWN_HOUSE_MAX_H = HOUSE_GROUND - FENCE_Y - 4;
 
-/** Desktop house width: grows with the pieces, but tall houses already fill the room under the main fence. */
-export function grownHouseWidth(tier: number, aspect: number, grow: number): number {
-  const base = houseWidth(tier, aspect);
+function originalGrownHouseWidth(tier: number, aspect: number, grow: number): number {
+  const base = originalHouseWidth(tier, aspect);
   if (grow <= 1) return base;
   return Math.max(base, Math.min(base * grow, GROWN_HOUSE_MAX_H / aspect));
+}
+
+/** Desktop house width: grows with the pieces, but tall houses already fill the room under the main fence. */
+export function grownHouseWidth(tier: number, aspect: number, grow: number): number {
+  return Math.min(originalGrownHouseWidth(tier, aspect, grow), houseMaxWidth());
+}
+
+/** Height / width of public/sprites/house1.png … house8.png, so roof mounts follow the house without the DOM. */
+const HOUSE_ASPECTS = [251 / 300, 269 / 341, 254 / 356, 255 / 319, 233 / 304, 415 / 386, 401 / 379, 459 / 460];
+
+/** How much the house and its roof mounts shrink to make room for the third column. */
+export function roofScale(tier: number): number {
+  const aspect = HOUSE_ASPECTS[Math.max(0, Math.min(7, tier - 1))];
+  return grownHouseWidth(tier, aspect, pieceScale()) / originalGrownHouseWidth(tier, aspect, pieceScale());
 }
 
 export type PieceId =
@@ -110,17 +137,23 @@ function phoneView(): boolean {
 }
 
 /** Roof mounts follow the house, which stays centered on the current lane and grows up from its ground line. */
-function roofMountAt(at: { x: number; y: number }): { x: number; y: number } {
+function roofMountAt(at: { x: number; y: number }, tier: number): { x: number; y: number } {
   const grow = defenseScale();
-  return { x: laneCenterX() + (at.x - 195) * grow, y: HOUSE_GROUND - (HOUSE_GROUND - at.y) * grow };
+  const ratio = roofScale(tier);
+  const x = laneCenterX() + (at.x - 195) * grow;
+  const y = HOUSE_GROUND - (HOUSE_GROUND - at.y) * grow;
+  if (ratio >= 1) return { x, y };
+  const foot = PIECE_ART.roofGun.foot * grow;
+  const ground = HOUSE_GROUND - (HOUSE_GROUND - (y + foot)) * ratio;
+  return { x: laneCenterX() + (x - laneCenterX()) * ratio, y: ground - foot * ratio };
 }
 
-export function roofGunAt(): { x: number; y: number } {
-  return roofMountAt(ROOF_GUN);
+export function roofGunAt(tier: number): { x: number; y: number } {
+  return roofMountAt(ROOF_GUN, tier);
 }
 
-export function roofGun2At(): { x: number; y: number } {
-  return roofMountAt(ROOF_GUN2);
+export function roofGun2At(tier: number): { x: number; y: number } {
+  return roofMountAt(ROOF_GUN2, tier);
 }
 
 export function fenceRow(fences: { fence2Owned: boolean; fence3Owned: boolean }): number {
@@ -131,8 +164,9 @@ export function fenceRow(fences: { fence2Owned: boolean; fence3Owned: boolean })
 
 /**
  * Arrange yard is a grid of cells. Above the wall: 3 rows of 8 across the lawn, row 0 on the fence line,
- * following the outermost fence row as more are bought. Below the wall: 2 columns by 3 rows on each side of
+ * following the outermost fence row as more are bought. Below the wall: 3 columns by 3 rows on each side of
  * the house, inset between the phone's gun buttons (left) or helper buttons (right) and the widest house.
+ * Columns 0 and 1 keep the positions they had before column 2 was added nearest the house, on both sides.
  * A piece in a cell is drawn shrunk to fit it, so any piece fits any cell and neighbours never touch. The
  * Glue Patch and Salt Ring are flat ground marks: they keep their size, lie under the standing pieces, and
  * need a lawn cell with room for their whole width.
@@ -149,12 +183,9 @@ export const FLAT_PIECES: PieceId[] = ["glue", "saltRing"];
 
 export const LAWN_ROWS = 3;
 export const LAWN_COLS = 8;
-export const HOME_ROWS = 3;
-export const HOME_COLS = 2;
 /** Lawn cells span this much ground, measured from the fence top (row 0's bottom). */
 const LAWN_SPAN = { left: SIDE_CLEAR, right: W - SIDE_CLEAR, height: 202 };
-/** Home cells: between the phone button stacks (46 wide) and the widest house (left edge 97). */
-const HOME_SPAN = { left: [47, 96], right: [W - 96, W - 47], top: FENCE_Y + FENCE_ART.below + 1, bottom: 744 };
+const HOME_SPAN = { left: [47, HOME_INNER], right: [W - HOME_INNER, W - 47], top: FENCE_Y + FENCE_ART.below + 1, bottom: 744 };
 /** Room left between a cell's edge and the art in it. */
 const CELL_MARGIN = 1;
 
@@ -188,7 +219,9 @@ export function cellBox(fenceRowIndex: number, slot: SlotId): [number, number, n
   const [left, right] = side === "L" ? HOME_SPAN.left : HOME_SPAN.right;
   const w = (right - left) / HOME_COLS;
   const h = (HOME_SPAN.bottom - HOME_SPAN.top) / HOME_ROWS;
-  return [left + col * w, HOME_SPAN.top + row * h, left + (col + 1) * w, HOME_SPAN.top + (row + 1) * h];
+  // The added column (id 2) is nearest the house; existing ids keep their places.
+  const across = side === "R" ? (col === 2 ? 0 : col + 1) : col;
+  return [left + across * w, HOME_SPAN.top + row * h, left + (across + 1) * w, HOME_SPAN.top + (row + 1) * h];
 }
 
 /** True if `piece` can stand in `slot`: anything fits any cell, but a ground mark needs lawn room for its width. */

@@ -49,7 +49,7 @@ function holdBugsAt(state, spots, seconds = 1, extra = {}) {
 const roundTrip = (game) => migrateSave(JSON.parse(JSON.stringify(game)));
 
 // --- The grid. ---
-check(SLOT_IDS.length === LAWN_ROWS * LAWN_COLS + 2 * HOME_ROWS * HOME_COLS && LAWN_ROWS === 3 && LAWN_COLS === 8 && HOME_ROWS * HOME_COLS === 6, "3 rows of 8 above the wall and 6 cells each side of the house", SLOT_IDS.length);
+check(SLOT_IDS.length === LAWN_ROWS * LAWN_COLS + 2 * HOME_ROWS * HOME_COLS && LAWN_ROWS === 3 && LAWN_COLS === 8 && HOME_ROWS * HOME_COLS === 9, "3 rows of 8 above the wall and 9 cells each side of the house", SLOT_IDS.length);
 for (const piece of ARRANGE_PIECES) {
   const cells = SLOT_IDS.filter((slot) => slotAllows(slot, piece));
   if (FLAT_PIECES.includes(piece)) check(cells.length >= 12 && cells.every(isLawnSlot), `${piece} lies on the lawn, where its width fits`, cells.length);
@@ -175,4 +175,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log("arrange ok: grid of 36, any piece in any cell, unlimited copies, remove and put back, move and swap, gameplay from new cells, save round trip (phone and desktop), v15 migration");
+console.log("arrange ok: grid of 42, any piece in any cell, unlimited copies, remove and put back, move and swap, gameplay from new cells, save round trip (phone and desktop), v15 migration");

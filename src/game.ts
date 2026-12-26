@@ -1583,7 +1583,7 @@ function fireRoof(state: GameState, dt: number): void {
   if (state.houseTier < 4) return;
   state.roofCd -= dt;
   if (state.roofCd <= 0) {
-    const roof = roofGunAt();
+    const roof = roofGunAt(state.houseTier);
     const target = nearestBug(state, roof.x, roof.y, true, true);
     if (target) {
       state.roofCd = state.houseTier >= 6 ? 0.42 : 0.55;
@@ -1611,7 +1611,7 @@ function fireRoof(state: GameState, dt: number): void {
   if (state.roof2Owned) {
     state.roof2Cd -= dt;
     if (state.roof2Cd <= 0) {
-      const roof2 = roofGun2At();
+      const roof2 = roofGun2At(state.houseTier);
       const target = nearestBug(state, roof2.x, roof2.y, true, true);
       if (target) {
         state.roof2Cd = 0.4;

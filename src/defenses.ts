@@ -5,7 +5,7 @@
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
 import { SCARECROW_HP, ZAP_FLASH_LIFE, defenseActive, scarecrowMax, sprinklerRange, zapPoleRange, type GameState } from "./game";
 import type { LiveSlotKey } from "./modes";
-import { PIECE_ART, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { PIECE_ART, roofGun2At, roofGunAt, roofScale, type PieceId } from "./layout";
 import { pieceCount, placedSpots } from "./arrange";
 import { defenseScale, laneScale } from "./yard";
 import { houseArtRect } from "./sprites";
@@ -357,21 +357,22 @@ function paintRoofHead(g: G, twin: boolean): void {
 }
 
 export function drawRoofMounts(ctx: G, state: GameState): void {
-  const scale = drawScale(ctx);
+  const fit = roofScale(state.houseTier);
+  const scale = drawScale(ctx) * fit;
   const mounts = [
-    state.houseTier >= 4 ? { at: roofGunAt(), twin: false } : null,
-    state.roof2Owned ? { at: roofGun2At(), twin: true } : null,
+    state.houseTier >= 4 ? { at: roofGunAt(state.houseTier), twin: false } : null,
+    state.roof2Owned ? { at: roofGun2At(state.houseTier), twin: true } : null,
   ];
   for (const mount of mounts) {
     if (!mount) continue;
     const { x, y } = mount.at;
-    const ground = groundOf("roofGun", y);
+    const ground = y + PIECE_ART.roofGun.foot * defenseScale() * fit;
     const pivot = ground - PIECE_ART.roofGun.foot;
     grown(ctx, x, ground, () => {
       put(ctx, bake("roofMount", 12, 10, scale, paintRoofMount), x, ground);
       const head = bake(mount.twin ? "roofTwin" : "roofHead", 9, 16, scale, (g) => paintRoofHead(g, mount.twin), false, 7);
       rotated(ctx, x, pivot, aim(state, x, y, 1.0), () => put(ctx, head, 0, 0));
-    });
+    }, fit);
   }
 }
 

@@ -59,6 +59,7 @@ import {
   REMATCH_MAX,
   chapterTitle,
   displayWave,
+  LONG_NIGHT_UNLOCK_WAVE,
   chapterWave,
   modeLabel,
   waveCapLabel,
@@ -1469,13 +1470,11 @@ function shedHtml(): string {
             : waveStar(state) > 0
               ? "Next wave"
               : "Retry wave";
+  // The Long Night starts from the Seasons screen, so the Shed keeps two rows of buttons on a phone.
   const modeButtons = [
-    longNightUnlocked(state)
-      ? state.mode === "longNight"
-        ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>`
-        : `<button class="secondary" data-act="long-night">The Long Night</button>`
-      : "",
-    `<button class="secondary" data-act="seasons">Seasons</button>`,
+    state.mode === "longNight"
+      ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>`
+      : `<button class="secondary" data-act="seasons">Seasons</button>`,
   ]
     .filter(Boolean)
     .join("");
@@ -1578,10 +1577,13 @@ function seasonsHtml(): string {
     return `<div class="item season-card ${open ? "" : "locked"}"><div><strong>${season.name} · waves ${season.first}–${season.last}</strong>
       <small>${season.yards.join(" · ")}</small><small>${seasonStatus(state, season)}${tier}</small></div>${button}</div>`;
   }).join("");
+  const night = `<div class="item season-card ${longNightUnlocked(state) ? "" : "locked"}"><div><strong>The Long Night</strong>
+      <small>Endless nights from every yard you've met</small><small>${longNightUnlocked(state) ? `Best night ${state.longNightBest}` : `Clear wave ${LONG_NIGHT_UNLOCK_WAVE} to open it`}</small></div>
+      ${longNightUnlocked(state) ? `<button data-act="long-night">Play</button>` : `<button disabled>Locked</button>`}</div>`;
   return `<div class="panel">
     <h1>Seasons</h1>
     <p class="muted">Season reached: ${seasonName(reached)} · ${modeLabel(state.mode)} ${waveCapLabel(state)}</p>
-    <div class="shop">${cards}</div>
+    <div class="shop">${cards}${night}</div>
     <div class="row panel-actions">
       <button data-act="meta-back">Back</button>
     </div>

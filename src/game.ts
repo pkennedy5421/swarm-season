@@ -22,6 +22,7 @@ import {
   type FenceMaterial,
   type GunId,
 } from "./data";
+import { emptyLedger, migrateLedger, type StoreLedger } from "./monetization/ledger";
 import { emptyWear, fenceStages, segmentAt, segmentCenter, FENCE_SEGMENTS, type FenceRowId } from "./fenceWear";
 import {
   CAMPAIGN_MAX,
@@ -282,7 +283,9 @@ export interface GameState {
   message: string;
   paidOut: boolean;
   lastGain: number;
-  shedTab: "offense" | "defense" | "repairs" | "helpers";
+  shedTab: "offense" | "defense" | "repairs" | "helpers" | "store";
+  /** In-app purchases and ads (native builds). Kept across Start over. */
+  store: StoreLedger;
   guide: Record<BugKind, GuideEntry>;
   guideNews: BugKind[];
   familyBonus: string[];
@@ -447,6 +450,7 @@ export function newGame(): GameState {
     paidOut: false,
     lastGain: 0,
     shedTab: "offense",
+    store: emptyLedger(),
     guide: emptyGuide(),
     guideNews: [],
     familyBonus: [],
@@ -509,6 +513,8 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.rumbleMarks) merged.rumbleMarks = [];
   if (!merged.sporePatches) merged.sporePatches = [];
   if (!merged.shedTab) merged.shedTab = "offense";
+  // Added in v15; v13 and v14 saves start with an empty ledger.
+  merged.store = migrateLedger(raw.store);
   if (!merged.fenceMaterial) merged.fenceMaterial = "picket";
   if (merged.houseTier < 1) merged.houseTier = 1;
   if (merged.bugBombs == null) merged.bugBombs = 0;
@@ -571,7 +577,7 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.phase === "arrange") merged.phase = "shed";
   if (merged.uiReturn === "arrange") merged.uiReturn = "shed";
   settleYard(merged);
-  // Before v15 nothing recorded what was paid. Shed prices have risen up to 3x, so owned items count at half of today's price.
+  // Before v16 nothing recorded what was paid. Shed prices have risen up to 3x, so owned items count at half of today's price.
   const hadLedger = Boolean(raw.paid) && typeof raw.paid === "object" && !Array.isArray(raw.paid);
   if (!hadLedger) merged.paid = {};
   if (!hadLedger || !raw.paidEstimated || typeof raw.paidEstimated !== "object") merged.paidEstimated = {};
@@ -583,7 +589,7 @@ export function migrateSave(raw: GameState): GameState {
   // A preview build let a sold-and-rebought fence stack its rebuild bonus; put every row back on its base.
   const version = raw.version ?? 0;
   const offBase = (["fence", "fence2", "fence3"] as const).some((row) => merged[`${row}Owned`] && merged[`${row}Max`] !== fenceMaxFor(merged.fenceMaterial, FENCE_BASE[row]));
-  if (version >= 10 && version < 15 && offBase) rescaleFences(merged);
+  if (version >= 10 && version < 16 && offBase) rescaleFences(merged);
   delete (merged as typeof single).nailHp;
   delete (merged as typeof single).nailCd;
   delete (merged as typeof single).zapPoleCd;

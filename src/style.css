@@ -295,6 +295,20 @@ button.danger {
   align-self: start;
   padding-bottom: 14px;
 }
+
+.store-item.owned {
+  border-color: var(--gold-deep);
+  box-shadow: inset 0 1px 0 #fff8, 0 0 0 1px var(--gold-deep);
+}
+.store-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #24301c14;
+  color: var(--wood-deep);
+  font-weight: 600;
+}
 .muted { color: #6a5840; }
 .meta-row { margin-top: 4px; }
 .guide-news { color: var(--gold-deep); font-weight: 600; }

@@ -76,7 +76,9 @@ keyAlias=upload
 keyPassword=...
 ```
 
-`npm run android:bundle` now produces a signed `app-release.aab` to upload in Play Console.
+`npm run android:bundle` now produces a signed `app-release.aab` to upload in Play Console. It refuses to
+build while `src/monetization/config.ts` has placeholder keys or Google's test ads; set
+`ALLOW_TEST_MONETIZATION=1` for a test-track build.
 If the upload key is lost, Play support can reset it; the app signing key stays with Google.
 
 ### iOS
@@ -85,7 +87,9 @@ If the upload key is lost, Play support can reset it; the app signing key stays 
 2. On the Mac: `npm ci && npm run ios:sync && npm run ios:open`.
 3. In Xcode, target App > Signing & Capabilities: pick your Team and keep "Automatically manage signing".
    Change the Bundle Identifier here too if you changed the app ID.
-4. Choose "Any iOS Device", then Product > Archive, then Distribute App > App Store Connect.
+4. Run `npm run monetization:release-check` (placeholder keys or test ads fail it; see
+   [monetization.md](monetization.md#configuration)), then choose "Any iOS Device", Product > Archive, and
+   Distribute App > App Store Connect.
 5. The build shows up in App Store Connect / TestFlight after processing. `ITSAppUsesNonExemptEncryption`
    is already set to false (the game uses no encryption), so uploads skip the export question.
 
@@ -103,9 +107,10 @@ before they can publish to production. Organization accounts skip this but need 
 
 Both stores:
 
-- **Privacy policy URL** (required by both, even though the game collects nothing). It should say that
-  progress is saved only on the device, no account or personal data is collected, and there are no ads
-  or analytics. The app makes no network requests (fonts and art are bundled).
+- **Privacy policy URL** (required by both). It should say that progress is saved only on the device
+  and no account is needed. The game's fonts and art are bundled, but the apps show AdMob ads and sell
+  in-app purchases through RevenueCat, which do use the network; see
+  [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms) for what the policy must add.
 - Support URL or email, app description, category (Games > Strategy or Casual), age rating questionnaire.
 - Screenshots of real gameplay.
 
@@ -113,15 +118,24 @@ Google Play:
 
 - App icon 512×512 PNG, feature graphic 1024×500, 2 to 8 phone screenshots (16:9 or 9:16, 320 to 3840 px).
 - Short description (80 characters) and full description (4000 characters).
-- Data safety form (no data collected or shared), content rating (IARC), target audience, ads: none.
+- Data safety form, Advertising ID declaration, content rating (IARC), target audience, ads: yes. See
+  [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms).
 
 App Store:
 
 - 1024×1024 icon (already in the Xcode project), iPhone 6.9" screenshots (1320×2868 portrait), and
   iPad 13" screenshots (2064×2752) because the app runs on iPad.
-- Name, subtitle, keywords, description, App Privacy answers ("Data Not Collected"), age rating.
+- Name, subtitle, keywords, description, App Privacy answers (AdMob and purchase data, see
+  [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms)), age rating.
 - Apple reviews web-wrapped apps under guideline 4.2 (minimum functionality). A full offline game
   bundled in the app usually passes; make sure the listing shows real gameplay.
+
+## Purchases and ads
+
+Credit packs, Remove ads and AdMob ads are covered in [monetization.md](monetization.md), including the
+full list of App Store Connect, Play Console, RevenueCat and AdMob setup steps. All IDs live in
+`src/monetization/config.ts`; the native scripts above run `npm run monetization:apply` to copy the AdMob
+app IDs into the Android and iOS projects.
 
 ## Save data and web assets
 

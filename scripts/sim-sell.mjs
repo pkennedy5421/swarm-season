@@ -312,7 +312,7 @@ function roundTrip(state) {
   const state = unlocked(50_000);
   for (const item of ["cabin", "fence", "nail", "nail", "salt", "gun"]) buy(state, item);
   const loaded = roundTrip(state);
-  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 15, "saves are v15", loaded.version);
+  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 16, "saves are v16", loaded.version);
   check(JSON.stringify(sorted(loaded.paid)) === JSON.stringify(sorted(state.paid)), "the ledger survives a save", loaded.paid);
   check(loaded.undo.length === 6, "the undo list survives a save between waves", loaded.undo.length);
   const credits = loaded.credits;
@@ -348,6 +348,12 @@ function roundTrip(state) {
   const mainV14 = { ...structuredClone(old), version: 14, hudOpen: true, undo: structuredClone(state.undo) };
   const fromMain = migrateSave(mainV14);
   check(fromMain.paid.nail?.join() === expected.nail.join() && fromMain.hudOpen === true && fromMain.undo.length === 0, "a main v14 save gets a half-price ledger and no undo", { paid: fromMain.paid, undo: fromMain.undo.length });
+  // Main's v15 save (store ledger from the app stores, no ledger here) keeps its store record and HUD choice.
+  const store = { ...structuredClone(state.store), adsRemoved: true, boughtCredits: 12000, grantedTx: ["tx-1", "tx-2"], since: 1_700_000_000_000 };
+  const mainV15 = { ...structuredClone(old), version: 15, hudOpen: true, store, undo: structuredClone(state.undo) };
+  const fromV15 = roundTrip(mainV15);
+  check(JSON.stringify(fromV15.store) === JSON.stringify(store) && fromV15.hudOpen === true, "a v15 save keeps its store ledger and HUD choice", { store: fromV15.store, hud: fromV15.hudOpen });
+  check(fromV15.paid.nail?.join() === expected.nail.join() && fromV15.undo.length === 0 && fromV15.version === 16, "a v15 save gets a half-price ledger, no undo, and becomes v16", { paid: fromV15.paid, undo: fromV15.undo.length });
   // An undo entry with the wrong shape is dropped rather than crashing Undo.
   const broken = structuredClone(state);
   broken.undo.push({ item: "glue", paid: "lots" }, null, { item: "x", label: "x", paid: 5, gunId: "pellet", changes: [{ key: 3 }] });

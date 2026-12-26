@@ -26,7 +26,7 @@ function alone(piece) {
 }
 
 configureYard(390, false);
-assert.equal(SAVE_VERSION, 22);
+assert.equal(SAVE_VERSION, 23);
 assert.equal(SLOT_IDS.length, 42);
 assert.equal(new Set(SLOT_IDS).size, 42);
 

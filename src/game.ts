@@ -499,7 +499,7 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.rumbleMarks) merged.rumbleMarks = [];
   if (!merged.sporePatches) merged.sporePatches = [];
   if (!merged.shedTab) merged.shedTab = "offense";
-  // Added in v14.
+  // Added in v15; v13 and v14 saves start with an empty ledger.
   merged.store = migrateLedger(raw.store);
   if (!merged.fenceMaterial) merged.fenceMaterial = "picket";
   if (merged.houseTier < 1) merged.houseTier = 1;

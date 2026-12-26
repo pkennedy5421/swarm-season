@@ -39,7 +39,7 @@ point for the store listings.
 ## How purchases are granted
 
 - Credits are added from the purchase's store transaction ID, and every granted ID is stored in the save
-  (`store.grantedTx`, save version 14). Retries, the RevenueCat update listener, launches and Restore
+  (`store.grantedTx`, save version 15). Retries, the RevenueCat update listener, launches and Restore
   all replay the same history, and an ID already in the list adds nothing.
 - If the app closes after paying but before adding Credits, or a purchase was **pending** (Ask to Buy,
   slow card), the Credits arrive at the next launch or as soon as RevenueCat reports the cleared

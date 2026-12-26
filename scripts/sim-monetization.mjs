@@ -131,7 +131,7 @@ function setup(options = {}) {
   await shop.start();
   await shop.buy(LARGE.productId);
   const raw = JSON.parse(JSON.stringify(state));
-  check(raw.version === SAVE_VERSION && SAVE_VERSION >= 14, "save version bumped", raw.version);
+  check(raw.version === SAVE_VERSION && SAVE_VERSION >= 15, "save version bumped", raw.version);
   const loaded = migrateSave(raw);
   const credits = loaded.credits;
   reconcile(loaded, store.info());
@@ -230,6 +230,17 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   const nothing = setup();
   await nothing.shop.restore();
   check(!nothing.state.store.adsRemoved && /Nothing to restore/.test(nothing.shop.note), "restore with nothing says so", nothing.shop.note);
+}
+
+// A v14 save (hudOpen, no ledger) keeps hudOpen and gains a ledger.
+{
+  const old = newGame();
+  delete old.store;
+  old.version = 14;
+  old.hudOpen = true;
+  const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
+  check(migrated.version === SAVE_VERSION && migrated.hudOpen === true, "v14 save keeps hudOpen", migrated.hudOpen);
+  check(Array.isArray(migrated.store?.grantedTx) && !migrated.store.adsRemoved, "v14 save gets a ledger", migrated.store);
 }
 
 // Start over keeps the ledger (main.ts carries state.store across newGame()).

@@ -276,6 +276,7 @@ const NOT_UNDONE = new Set<string>([
   "yardLayout",
   "gunId",
   "message",
+  "waveOutcome",
   "phase",
   "uiReturn",
   "shedTab",

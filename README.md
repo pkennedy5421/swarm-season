@@ -1,6 +1,6 @@
 # Swarm Season prototype
 
-Waves 1 to 50 (Lawn, Creek, Orchard, Quarry Road, and The Crater), then Year Two (51–100 remixed glow pressure) and The Long Night (endless, unlocks after wave 20). Hand-painted PNG sprites for every bug family (including glow variants and bosses), house tiers, fences/forts, and Shed/HUD accents, with procedural paint as fallback if a sprite fails to load.
+Spring (waves 1–50: Lawn, Creek, Orchard, Quarry Road, and The Crater), Summer (51–100: Beach Dunes, Cornfield, Pool Deck, Fairground, and Storm Front), and Autumn (101–150: Pumpkin Patch, Leaf Pile, Cider Mill, Haunted Barn, and First Frost), plus Spring Rematch (Spring's waves with remixed glow pressure) and The Long Night (endless, unlocks after wave 20). Hand-painted PNG sprites for every bug family (including glow variants and bosses), house tiers, fences/forts, and Shed/HUD accents, with procedural paint as fallback if a sprite fails to load.
 
 ## Play
 
@@ -17,7 +17,7 @@ From campaign wave 16 the yard can't hold on its own. More and faster bugs arriv
 
 The **Field Guide** unlocks bug pages as you fight them (stamps and family bonuses). **Overnight Catch** pays Credits from your fortifications while you are away (up to 8 hours). A light **Daily** set of three goals refreshes each day.
 
-After wave 50, **Year Two** keeps the house, forts, guns, and Field Guide under remixed threats. **The Long Night** opens after wave 20 for personal bests. **Live Yard** is forced in Year Two and The Long Night (optional from the Cottage in the campaign) so you can place or pull owned defenses mid-wave. Owned guns can be switched mid-wave from the gun buttons even when Live Yard is off.
+After wave 50, **Summer** and then **Autumn** continue the campaign with the same house, forts, guns, and Field Guide. **Spring Rematch** replays Spring under remixed threats. **The Long Night** opens after wave 20 for personal bests. **Live Yard** is forced in Spring Rematch and The Long Night (optional from the Cottage in the campaign) so you can place or pull owned defenses mid-wave. Owned guns can be switched mid-wave from the gun buttons even when Live Yard is off.
 
 Progress saves on this device, including a wave in progress.
 

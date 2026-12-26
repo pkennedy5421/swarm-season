@@ -18,7 +18,7 @@ function stocked({ nails = 8, sprinklers = 3, burners = 1 } = {}) {
   for (const item of ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "fence", "fence2", "fence3"]) buy(state, item);
   for (const item of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "lookoutBell", "repairBench", "scarecrow", "yardLamp", "beeBox"]) buy(state, item);
   for (let i = 0; i < nails; i++) buy(state, "nail");
-  for (let i = 0; i < 2; i++) buy(state, "zapPole");
+  for (let i = 0; i < MAX_COPIES.zapPole; i++) buy(state, "zapPole");
   for (let i = 0; i < sprinklers; i++) buy(state, "sprinkler");
   for (let i = 0; i < burners; i++) buy(state, "burnerVent");
   return state;
@@ -110,6 +110,17 @@ check(slotOf(state, "nail:1") === b && slotOf(state, "nail:2") === a, "swapped N
 check(putBack(state, "snap:0") !== null && spotOf(state, "snap") !== null, "Snap Trap put back");
 check(putBack(state, "nail:0") === "nail", "Nail Post 1 goes back to its own spot");
 
+// --- Zap Poles: the third stands in its own slot, arcs from there, and can be stored and put back. ---
+const poles = stocked();
+check(MAX_COPIES.zapPole === 3 && slotOf(poles, "zapPole:2") === "zapPole3", "Zap Pole 3 stands in its own slot", slotOf(poles, "zapPole:2"));
+const thirdPole = placedSpots(poles, "zapPole")[2];
+const [zapped] = holdBugsAt(poles, [{ x: thirdPole.x, y: thirdPole.y - 30 }]);
+check(zapped.hp < 900 && poles.zapPoleCds[2] > 0, "Zap Pole 3 arcs at a bug beside it", { hp: zapped.hp, cds: poles.zapPoleCds });
+check(poles.zapFlashes.some((flash) => flash.fromId === -3 && Math.abs(flash.x - thirdPole.x) < 1e-9), "Zap Pole 3's arc leaves from its own pole");
+check(storeCopy(poles, "zapPole:2") && placedSpots(poles, "zapPole")[2] === null, "Zap Pole 3 stored");
+check(putBack(poles, "zapPole:2") === "zapPole3", "Zap Pole 3 goes back to its own spot");
+check(placeKind(poles, "zapPole:2", "zapPole2") === "swap", "Zap Poles 2 and 3 can swap");
+
 // --- Burner Vents: the lawn is full, so the later ones wait until room is made. ---
 const full = stocked({ burners: 3 });
 check(storedCopies(full).length === 2, "fully bought yard: two copies wait in the shed", storedCopies(full));
@@ -195,4 +206,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log("arrange ok: spot rules, remove and put back, move and swap, gameplay at new spots, open spots, three Burner Vents, fence rows, save round trip (phone and desktop), v12 migration");
+console.log("arrange ok: spot rules, remove and put back, move and swap, gameplay at new spots, open spots, three Zap Poles, three Burner Vents, fence rows, save round trip (phone and desktop), v12 migration");

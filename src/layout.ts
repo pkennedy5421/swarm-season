@@ -137,27 +137,31 @@ const SPOTS = FRONT_FENCES.map(spotsFor);
 
 /** Pieces the Shed sells more than one of, and how many. */
 export type MultiPiece = "nail" | "zapPole" | "sprinkler" | "burnerVent";
-export const MAX_COPIES: Record<MultiPiece, number> = { nail: 8, zapPole: 2, sprinkler: 3, burnerVent: 3 };
+export const MAX_COPIES: Record<MultiPiece, number> = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3 };
 
 /**
  * Where the second and later copies stand. The home yard is full, so they go out on the lawn: a row of posts
- * above the Glue Patch, then the gaps either side of it. Nothing here reaches more than 200 units above the
- * front lawn row, or the desktop yard's spread would push it under the top boxes at 1024x659.
+ * above the Glue Patch, spaced evenly so seven fit between the Repair Bench and the right side, then the gaps
+ * either side of it. Nothing here reaches more than 200 units above the front lawn row, or the desktop yard's
+ * spread would push it under the top boxes at 1024x659.
  */
 function extrasFor(frontFence: number): Record<MultiPiece, { x: number; y: number }[]> {
   const near = frontFence - FENCE_ART.above - 10;
   const postRow = near - 160;
   return {
     nail: [
-      { x: 92, y: postRow },
-      { x: 298, y: postRow },
-      { x: 147, y: postRow },
-      { x: 243, y: postRow },
-      { x: 347, y: postRow },
+      { x: 85, y: postRow },
+      { x: 301, y: postRow },
+      { x: 132, y: postRow },
+      { x: 217, y: postRow },
+      { x: 349, y: postRow },
       { x: 86, y: near - 62 },
       { x: 298, y: near - 86 },
     ],
-    zapPole: [{ x: 195, y: near - 155 }],
+    zapPole: [
+      { x: 175, y: near - 155 },
+      { x: 259, y: near - 155 },
+    ],
     sprinkler: [
       { x: 38, y: near - 40 },
       { x: 86, y: near - 110 },
@@ -322,6 +326,7 @@ const SLOT_DENY: Partial<Record<SlotId, PieceId[]>> = {
   nail5: TOP_ROW_DENY,
   nail6: TOP_ROW_DENY,
   zapPole2: TOP_ROW_DENY,
+  zapPole3: TOP_ROW_DENY,
   repairBench: ["scarecrow", "tower"],
   scarecrow: ["zapPole"],
   yardLamp: ["zapPole"],

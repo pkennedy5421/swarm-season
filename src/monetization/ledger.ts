@@ -42,6 +42,8 @@ export interface LedgerHolder {
   season?: number;
   bugBombs?: number;
   patchKits?: number;
+  /** Shed purchases that Undo can take back (absolute field values from before each purchase). */
+  undo?: unknown[];
 }
 
 export interface TxLike {
@@ -121,6 +123,8 @@ export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undef
     holder.store.boughtCredits += starter.credits;
     if (holder.bugBombs != null) holder.bugBombs += starter.bugBombs;
     if (holder.patchKits != null) holder.patchKits += starter.patchKits;
+    // Undo puts fields back to their values before a Shed purchase, which would take these paid helpers with it.
+    if (Array.isArray(holder.undo)) holder.undo = [];
     unlockStarter(holder.store);
     return starter.credits;
   }

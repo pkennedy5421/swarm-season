@@ -2,7 +2,8 @@
 // AdMob plugins replaced by in-memory fakes. Run: npx tsx scripts/sim-monetization.mjs
 import { execFileSync } from "node:child_process";
 import { SAVE_VERSION } from "../src/data.ts";
-import { migrateSave, newGame } from "../src/game.ts";
+import { buy, migrateSave, newGame } from "../src/game.ts";
+import { sellItem, sellQuote, undoPurchase } from "../src/sell.ts";
 import {
   MONETIZATION,
   STANDARD_USD_POINTS,
@@ -121,6 +122,10 @@ class FakeAds {
   }
 }
 
+/** The fake store behind a controller, for replaying its history. */
+const stores = new WeakMap();
+const store_info = (shop) => stores.get(shop).info();
+
 function setup(options = {}) {
   const clock = { now: Date.UTC(2026, 11, 25, 12) };
   const state = options.state ?? newGame();
@@ -130,6 +135,7 @@ function setup(options = {}) {
   const store = options.noStore ? null : new FakeStore(clock);
   const ads = options.noAds ? null : new FakeAds();
   const shop = new Monetization(host, store, ads, { beforeWaveTimeoutMs: options.timeoutMs ?? 200 });
+  if (store) stores.set(shop, store);
   return { clock, state, store, ads, shop, saves: () => saves };
 }
 
@@ -656,6 +662,68 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   store.usdOverride = { [SMALL.productId]: 1.99 };
   await shop.start();
   check(shop.priceMismatches.join() === SMALL.productId, "price mismatch reported", shop.priceMismatches);
+}
+
+// Undo and Sell never take back real-money grants, and the store ledger survives them.
+{
+  const shedState = () => {
+    const state = newGame();
+    state.phase = "shed";
+    state.credits = 100000;
+    return state;
+  };
+  const bundle = MONETIZATION.products.starterBundle;
+
+  // A Shed Bug Bomb, then the Starter Bundle: Undo can't roll the bundle's helpers back.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    state.campaignWave = 5;
+    buy(state, "bugBomb");
+    check(state.bugBombs === 1 && state.undo.length === 1, "Shed Bug Bomb bought with Undo", state.undo.length);
+    await shop.buy(bundle.productId);
+    check(state.bugBombs === 1 + bundle.bugBombs && state.patchKits === bundle.patchKits, "bundle helpers added");
+    check(state.undo.length === 0, "bundle grant ends Undo", state.undo.length);
+    undoPurchase(state);
+    check(state.bugBombs === 1 + bundle.bugBombs && state.patchKits === bundle.patchKits, "Undo keeps the bundle helpers", [state.bugBombs, state.patchKits]);
+  }
+
+  // A Shed purchase, then a Credit pack, then Undo: the pack's Credits stay and the ledger is untouched.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    const start = state.credits;
+    buy(state, "bugBomb");
+    await shop.buy(SMALL.productId);
+    const ledger = JSON.stringify(state.store);
+    undoPurchase(state);
+    check(state.credits === start + SMALL.baseCredits && state.bugBombs === 0, "Undo refunds the Shed price and keeps the pack", state.credits - start);
+    check(JSON.stringify(state.store) === ledger, "Undo leaves the store ledger alone");
+    reconcile(state, store_info(shop));
+    check(state.credits === start + SMALL.baseCredits, "replayed history after Undo grants nothing");
+  }
+
+  // Bundle helpers were never paid for in the Shed, so they can't be sold for Credits.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    state.campaignWave = 5;
+    await shop.buy(bundle.productId);
+    const credits = state.credits;
+    const quote = sellQuote(state, "bugBomb");
+    sellItem(state, "bugBomb");
+    check(state.credits === credits && state.bugBombs === bundle.bugBombs, "bundle Bug Bombs can't be sold", quote);
+  }
+
+  // The ledger survives a v16 save round trip next to the undo list.
+  {
+    const { state, shop } = setup({ state: shedState() });
+    await shop.start();
+    await shop.buy(SMALL.productId);
+    buy(state, "patchKit");
+    const loaded = migrateSave(JSON.parse(JSON.stringify(state)));
+    check(JSON.stringify(loaded.store) === JSON.stringify(state.store), "store ledger survives the save with Undo", loaded.store);
+  }
 }
 
 // Web build: no plugins, the store is disabled and every action is a safe no-op.

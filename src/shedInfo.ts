@@ -1,7 +1,39 @@
 import { BUGS, DEFENSE_POWER, GUNS, MAX_GUN_LEVEL, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
-import { EMERGENCY_PATCH, SPRINKLER_RANGE, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, ZAP_POLE_RANGE, copiesOwned, copyPrice, gunLevelOf, newGunLevel, type GameState } from "./game";
+import {
+  EMERGENCY_PATCH,
+  SPRINKLER_RANGE,
+  ZAP_POLE_DAMAGE,
+  ZAP_POLE_JUMPS,
+  ZAP_POLE_RANGE,
+  copiesOwned,
+  copyPrice,
+  evolveLock,
+  gunLevelOf,
+  gunPower,
+  lineCopies,
+  markLock,
+  newGunLevel,
+  type GameState,
+} from "./game";
 import { GUIDE_TIPS } from "./guide";
 import { MAX_COPIES, type MultiPiece } from "./layout";
+import {
+  GUN_MARK_NAMES,
+  GUN_MARK_POWER,
+  LINES,
+  LINE_IDS,
+  MAX_TIER,
+  TIER_POWER,
+  evolvePrice,
+  gunMark,
+  gunMarkPower,
+  gunMarkPrice,
+  gunName,
+  lineName,
+  lineTier,
+  tierPower,
+  type LineId,
+} from "./tiers";
 
 /**
  * Numbers the game keeps inline in game.ts. scripts/sim-shed-info.mjs reads them back out of game.ts,
@@ -111,7 +143,57 @@ function copies(state: GameState, id: MultiPiece): string {
   const owned = copiesOwned(state, id);
   const max = MAX_COPIES[id];
   if (owned >= max) return `Yard holds up to ${max}. You have all ${max}.`;
-  return `Yard holds up to ${max}. You have ${owned}; the next costs ${copyPrice(id, owned)}.`;
+  return `Yard holds up to ${max}. You have ${owned}; the next costs ${copyPrice(id, owned, lineTier(state, id))}.`;
+}
+
+/** For an evolved line: how much the Tier I numbers listed above are multiplied by. */
+function tierNote(state: GameState, line: LineId, what: string): string[] {
+  const tier = lineTier(state, line);
+  return tier > 1 ? [`Tier ${tier === 2 ? "II" : tier} ${lineName(state, line)}: ×${num(TIER_POWER[tier - 1])} ${what} on the numbers above`] : [];
+}
+
+function evolveInfo(state: GameState, line: LineId): ShedInfo | null {
+  const tier = lineTier(state, line);
+  if (tier >= MAX_TIER) return null;
+  const next = LINES[line].names[tier];
+  const count = lineCopies(state, line);
+  const lock = evolveLock(state, line);
+  const power = num(TIER_POWER[tier] / TIER_POWER[tier - 1]);
+  const stat: Record<LineId, string> = {
+    nail: `${def(N.nailPostHit * TIER_POWER[tier - 1])} → ${def(N.nailPostHit * TIER_POWER[tier])} damage per shot`,
+    zapPole: `${def(ZAP_POLE_DAMAGE * TIER_POWER[tier - 1])} → ${def(ZAP_POLE_DAMAGE * TIER_POWER[tier])} damage per zap, before the chain`,
+    sprinkler: `${def(N.sprinklerHit * TIER_POWER[tier - 1])} → ${def(N.sprinklerHit * TIER_POWER[tier])} damage per spray`,
+    burnerVent: `${def(N.burnerHit * TIER_POWER[tier - 1])} → ${def(N.burnerHit * TIER_POWER[tier])} damage per burn`,
+    lobPot: `${def(N.lobPotHit * TIER_POWER[tier - 1])} → ${def(N.lobPotHit * TIER_POWER[tier])} damage per pot`,
+    snap: `${def(N.snapHit * TIER_POWER[tier - 1])} → ${def(N.snapHit * TIER_POWER[tier])} damage per snap`,
+    glue: `Bugs on it move at ${pct(N.glueSlow / TIER_POWER[tier - 1])} → ${pct(N.glueSlow / TIER_POWER[tier])} speed`,
+    beeBox: `${def(N.beeHit * TIER_POWER[tier - 1])} → ${def(N.beeHit * TIER_POWER[tier])} damage per sting`,
+    yardLamp: `Moths, gnats and Phase Moths pulled ×${power} harder into your turrets' aim`,
+    scarecrow: `${num(N.scarecrowHp * TIER_POWER[tier - 1])} → ${num(N.scarecrowHp * TIER_POWER[tier])} health`,
+    thumper: `${def(N.thumperHit * TIER_POWER[tier - 1])} → ${def(N.thumperHit * TIER_POWER[tier])} damage per pound`,
+  };
+  return {
+    what: `Evolves ${count > 1 ? `all ${count} of your ${LINES[line].names[tier - 1]}s` : `your ${LINES[line].names[tier - 1]}`} into ${count > 1 ? `${next}s` : `a ${next}`}, right where ${count > 1 ? "they stand" : "it stands"}. Nothing new to place.`,
+    stats: [
+      stat[line],
+      count > 1 ? `Priced per copy: ${evolvePrice(line, tier, 1)} each. Copies bought later come as ${next}s.` : `${evolvePrice(line, tier, 1)} Credits`,
+      lock ?? "Ready to evolve",
+    ],
+  };
+}
+
+function markInfo(state: GameState, gun: GunId): ShedInfo | null {
+  if (gunMark(state, gun) >= 2) return null;
+  const level = gunLevelOf(state, gun);
+  const { damage } = gunStats(gun, level);
+  return {
+    what: `Evolves your ${GUNS[gun].name} into the ${GUN_MARK_NAMES[gun]}. It keeps its level and everything it does, and hits harder.`,
+    stats: [
+      `×${num(GUN_MARK_POWER)} damage: ${num(damage)} → ${num(damage * GUN_MARK_POWER)} per shot at level ${level}`,
+      `${gunMarkPrice(gun)} Credits`,
+      markLock(state, gun) ?? "Ready to evolve",
+    ],
+  };
 }
 
 /** Guns whose shots a Magnet Scarab pulls and a Rhino Plow mound blocks. */
@@ -172,7 +254,9 @@ function gunInfo(state: GameState, gun: GunId): ShedInfo {
   const text = GUN_TEXT[gun];
   const owned = state.ownedGuns.includes(gun);
   const level = owned ? gunLevelOf(state, gun) : newGunLevel(state);
-  const { damage, interval } = gunStats(gun, level);
+  const base = gunStats(gun, level);
+  const damage = base.damage * gunMarkPower(state, gun);
+  const { interval } = base;
   const rate = 1 / interval;
   const stats: string[] = [];
   if (gun === "lance") {
@@ -220,7 +304,7 @@ function fenceRow(state: GameState, row: number, what: string, lock: string): Sh
       "Walking bugs stop and chew it before they reach the house",
       lock,
     ],
-    weak: "Fliers go over. Pogo Fleas and Long Jumpers hop it without Tall Netting; Tunnelers dig under without Deep Footing.",
+    weak: "Fliers go over. Pogo Fleas and Long Jumpers hop a picket fence; Tunnelers dig under anything softer than stone.",
   };
 }
 
@@ -231,6 +315,8 @@ function rebuild(material: FenceMaterial, previous: string): ShedInfo {
     stats: [
       `×${num(mult)} fence health: ${N.fenceBase.map((base) => fenceMaxFor(material, base)).join(" / ")} for rows 1 / 2 / 3`,
       `Termite Gnawers chew it at ×${N.termiteChew[material]} speed`,
+      ...(material === "plank" ? [`Comes with spikes (${def(N.spikesDps)} damage/s to each chewing bug) and tall netting, so hoppers have to chew. Spikes you bought stay.`] : []),
+      ...(material === "stone" ? ["Adds deep footings: Tunnelers can't dig under, they chew like everyone else"] : []),
       `Needs ${previous} first`,
     ],
     good: "Termite Gnawers, Stag Rammers and any bug that sits on the fence.",
@@ -245,7 +331,9 @@ function houseInfo(tier: number, what: string, lock: string): ShedInfo {
 export function shedInfo(state: GameState, id: string): ShedInfo | null {
   if (id.startsWith("equip:")) return shedInfo(state, id.slice(6));
   if (id in GUNS) return gunInfo(state, id as GunId);
-  const held = gunStats(state.gunId, gunLevelOf(state));
+  const held = gunPower(state);
+  if (id.startsWith("evolve:") && (LINE_IDS as string[]).includes(id.slice(7))) return evolveInfo(state, id.slice(7) as LineId);
+  if (id.startsWith("mark:") && id.slice(5) in GUNS) return markInfo(state, id.slice(5) as GunId);
   switch (id) {
     case "gun": {
       const level = gunLevelOf(state);
@@ -254,7 +342,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
         what: "Upgrades only the gun you're holding. Equip another gun to level it. Roof guns use the held gun's damage too.",
         stats: [
           `+8% damage and 0.01 s faster per level, up to level ${MAX_GUN_LEVEL} (now ${level})`,
-          `${GUNS[state.gunId].name}: ${num(held.damage)} → ${num(next.damage)} damage per shot`,
+          `${gunName(state, state.gunId)}: ${num(held.damage)} → ${num(next.damage * gunMarkPower(state, state.gunId))} damage per shot`,
         ],
       };
     }
@@ -280,7 +368,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
     case "glue":
       return {
         what: "A sticky patch on the lawn. Walking bugs crossing it slow right down.",
-        stats: [`Bugs on it move at ${pct(N.glueSlow)} speed`, `A curled Pill Roller crawls at ${N.pillOnGlue} instead of rolling`, "Slows Ironbacks too"],
+        stats: [`Bugs on it move at ${pct(N.glueSlow)} speed`, `A curled Pill Roller crawls at ${N.pillOnGlue} instead of rolling`, "Slows Ironbacks too", ...tierNote(state, "glue", "slow")],
         good: "Pill Rollers, Long Jumper landings, Shard Mantis dashes.",
         weak: "Fliers don't touch it.",
         tipBugs: tipBugs(state, /Glue/),
@@ -288,21 +376,14 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
     case "spikes":
       return {
         what: "Spikes on the fence hurt every bug while it chews.",
-        stats: [`${def(N.spikesDps)} damage/s to each chewing bug, on every fence row`, "Needs a fence", NO_IRONBACK],
+        stats: [`${def(N.spikesDps)} damage/s to each chewing bug, on every fence row`, "Needs a picket fence: a Plank Rebuild or better has them built in", NO_IRONBACK],
         good: "Crowds stuck on the fence.",
         weak: "Does nothing to fliers or bugs that hop or dig past.",
-      };
-    case "tallNet":
-      return {
-        what: "Tall netting on the fence so hopping bugs can't jump over it.",
-        stats: ["Pogo Fleas and Long Jumpers have to stop and chew instead", "Needs a fence"],
-        good: "Pogo Fleas, Long Jumpers.",
-        tipBugs: tipBugs(state, /Tall Netting/),
       };
     case "snap":
       return {
         what: "A trap by the fence that slams one chewing bug hard, then resets.",
-        stats: [`${def(N.snapHit)} damage in one hit`, `Resets in ${N.snapReset} s`, NO_IRONBACK],
+        stats: [`${def(N.snapHit)} damage in one hit`, `Resets in ${N.snapReset} s`, NO_IRONBACK, ...tierNote(state, "snap", "damage")],
         good: "Big single bugs on the fence, like Stag Rammers.",
         tipBugs: tipBugs(state, /Snap Trap/),
       };
@@ -319,18 +400,13 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
         stats: [
           `Every ${N.thumperEvery} s: ${def(N.thumperHit)} damage to walking bugs within ${N.thumperRadius}`,
           "Pops buried Tunnelers back up and keeps them from digging under the fence",
+          `Rings Rumblegut's surfacing marks ${N.bellWarn} s ahead instead of ${N.bellWarnWithout} s (it took over the Lookout Bell's job)`,
           NO_IRONBACK,
+          ...tierNote(state, "thumper", "damage"),
         ],
         good: "Tunnelers and Rumblegut.",
         weak: "Can't reach fliers.",
         tipBugs: tipBugs(state, /Thumper/),
-      };
-    case "deepFoot":
-      return {
-        what: "Deep footings under the fence so digging bugs can't tunnel past it.",
-        stats: ["Tunnelers have to chew through like everyone else", "Needs a fence"],
-        good: "Tunnelers.",
-        tipBugs: tipBugs(state, /Deep Footing/),
       };
     case "nail":
       return {
@@ -341,6 +417,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           copies(state, "nail"),
           "Needs the Cabin",
           NO_IRONBACK,
+          ...tierNote(state, "nail", "damage"),
         ],
         weak: "Net Casters web it and Moth Duster dust blinds it. It can't aim into stink clouds.",
       };
@@ -354,6 +431,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           copies(state, "sprinkler"),
           "Needs the Cabin",
           NO_IRONBACK,
+          ...tierNote(state, "sprinkler", "damage"),
         ],
         good: "Swarms of small walkers, Stink Marcher clouds.",
       };
@@ -366,6 +444,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           copies(state, "zapPole"),
           "Needs the Cabin",
           NO_IRONBACK,
+          ...tierNote(state, "zapPole", "damage"),
         ],
         good: "Dive Hornets and other fliers.",
         weak: "Moth Duster dust shuts it off for a moment.",
@@ -374,21 +453,21 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
     case "lobPot":
       return {
         what: "A catapult that lobs clay pots at the nearest bug. Pots splash.",
-        stats: [`${def(N.lobPotHit)} damage every ${N.lobPotEvery} s, plus ${pct(N.splashShare)} to bugs within ${N.lobPotSplash}`, "Needs the Cottage", NO_IRONBACK],
+        stats: [`${def(N.lobPotHit)} damage every ${N.lobPotEvery} s, plus ${pct(N.splashShare)} to bugs within ${N.lobPotSplash}`, "Needs the Cottage", NO_IRONBACK, ...tierNote(state, "lobPot", "damage")],
         good: "Groups, and Rhino Plows: pots go over the mound.",
         tipBugs: tipBugs(state, /Lob Pot/),
       };
     case "yardLamp":
       return {
         what: "A lamp that draws moths and gnats toward it and keeps Phase Moths from fading out.",
-        stats: ["Pulls Moth Dusters, Gnat Clouds and Phase Moths", "Your turrets aim at those bugs first"],
+        stats: ["Pulls Moth Dusters, Gnat Clouds and Phase Moths", "Your turrets aim at those bugs first", ...tierNote(state, "yardLamp", "pull")],
         good: "Moth Dusters, Gnat Clouds, Phase Moths.",
         tipBugs: tipBugs(state, /Yard Lamp/),
       };
     case "scarecrow":
       return {
         what: "A decoy near the house. Walking bugs that reach it stop to beat on it.",
-        stats: [`${N.scarecrowHp} health, back to full every wave`, "Pouncers leap at it instead of your Nail Posts"],
+        stats: [`${N.scarecrowHp} health, back to full every wave`, "Pouncers leap at it instead of your Nail Posts", ...tierNote(state, "scarecrow", "health")],
         good: "Pouncers, and buying time near the house.",
         weak: "Fliers ignore it.",
         tipBugs: tipBugs(state, /Scarecrow/),
@@ -396,22 +475,10 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
     case "beeBox":
       return {
         what: "Friendly bees that go after flying bugs anywhere in the yard.",
-        stats: [`${def(N.beeHit)} damage every ${N.beeEvery} s (${num((N.beeHit * DEFENSE_POWER) / N.beeEvery)}/s) to a flier`, "Clear wave 22 first", NO_IRONBACK],
+        stats: [`${def(N.beeHit)} damage every ${N.beeEvery} s (${num((N.beeHit * DEFENSE_POWER) / N.beeEvery)}/s) to a flier`, "Clear wave 22 first", NO_IRONBACK, ...tierNote(state, "beeBox", "damage")],
         good: "Sippers, Gnat Clouds, Dive Hornets.",
         weak: "Useless against walking bugs.",
         tipBugs: tipBugs(state, /Bee Box/),
-      };
-    case "repairBench":
-      return {
-        what: "Mends your fences while a wave is running.",
-        stats: [`Each fence row gets ${N.benchMend} health back per second`, "A broken row stays broken", "Clear wave 25 first"],
-        good: "Long waves of chewers, Termite Gnawers.",
-      };
-    case "lookoutBell":
-      return {
-        what: "Rings earlier when Rumblegut is about to burst out of the ground.",
-        stats: [`Surfacing marks show ${N.bellWarn} s ahead instead of ${N.bellWarnWithout} s`, "Clear wave 26 first"],
-        good: "Rumblegut (wave 40).",
       };
     case "burnerVent":
       return {
@@ -423,6 +490,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           copies(state, "burnerVent"),
           "Clear wave 27 first",
           NO_IRONBACK,
+          ...tierNote(state, "burnerVent", "damage"),
         ],
         good: "Split Worms, Spore patches, anything walking up its lane.",
       };
@@ -458,6 +526,7 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           `House health ${N.houseHp[4]} → ${N.houseHp[5]}`,
           `Watchtower: ${def(N.towerHit)} damage every ${N.towerEvery} s, shots pass through one bug`,
           `Roof gun: ${pct(N.roofShareHomestead)} of your gun's damage every ${N.roofEveryHomestead} s`,
+          `Mends every fence row by ${N.benchMend} health per second during a wave (it took over the Repair Bench's job)`,
           "Needs the Granny Longlegs Trophy",
         ],
       };

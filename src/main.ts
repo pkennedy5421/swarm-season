@@ -23,7 +23,11 @@ import {
   ZAP_FLASH_LIFE,
   buy,
   copiesOwned,
+  evolveLock,
   gunLevelOf,
+  lineCopies,
+  linePrice,
+  markLock,
   copyPrice,
   defenseActive,
   enterLongNight,
@@ -95,6 +99,7 @@ import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
+import { LINES, MAX_TIER, evolvePrice, gunMark, gunMarkPrice, gunName, GUN_MARK_NAMES, lineName, lineTier, type LineId } from "./tiers";
 import { Monetization, createMonetization } from "./monetization";
 import { MONETIZATION } from "./monetization/config";
 import { migrateLedger } from "./monetization/ledger";
@@ -1045,7 +1050,7 @@ function updateHud(): void {
   setText(field("wave"), `${modeLabel(state.mode)} ${waveCapLabel(state)}`);
   setText(field("credits"), `${state.credits} Credits`);
   setText(field("pending"), pending || "No drops yet");
-  setText(field("gun"), GUNS[state.gunId].name);
+  setText(field("gun"), gunName(state, state.gunId));
   setText(field("helpers"), `B ${state.bugBombs} · P ${state.patchKits} · O ${state.picnicDecoys}`);
   const bounty = field("bounty") as HTMLElement | null;
   const width = `${(state.bounty / 50) * 100}%`;
@@ -1215,7 +1220,7 @@ function onArrangeAction(act: string): void {
     state.phase = "shed";
     canvas.style.cursor = "";
   } else if (act === "arrange-remove" && arrangeUi.selected) {
-    if (storeCopy(state, arrangeUi.selected)) arrangeToast(`${copyName(arrangeUi.selected)} stored`);
+    if (storeCopy(state, arrangeUi.selected)) arrangeToast(`${copyName(arrangeUi.selected, state)} stored`);
     arrangeUi.selected = null;
   } else if (act === "arrange-putback" && arrangeUi.selected) {
     const key = arrangeUi.selected;
@@ -1238,12 +1243,12 @@ function arrangeHtml(): string {
   const hint = !sel
     ? `${tap} a defense to pick it up, or drag it to a new spot.`
     : selStored
-      ? `${tap} a green spot to put ${copyName(sel)} back.`
-      : `${tap} a green spot to move ${copyName(sel)}, or an amber one to swap.`;
+      ? `${tap} a green spot to put ${copyName(sel, state)} back.`
+      : `${tap} a green spot to move ${copyName(sel, state)}, or an amber one to swap.`;
   const stored = storedCopies(state);
   const chips = stored.length
     ? stored
-        .map((key) => `<button class="arrange-chip ${key === sel ? "" : "secondary"}" data-act="arrange-pick:${key}">${copyName(key)}</button>`)
+        .map((key) => `<button class="arrange-chip ${key === sel ? "" : "secondary"}" data-act="arrange-pick:${key}">${copyName(key, state)}</button>`)
         .join("")
     : `<span class="muted">Nothing in the shed</span>`;
   return `<div class="panel arrange">
@@ -1567,7 +1572,7 @@ function gunItem(id: GunId, label: string, needWaveClear: number, key: number): 
   const unlocked = (state.stars[needWaveClear - 1] ?? 0) > 0;
   return item(
     id,
-    label,
+    owned ? gunName(state, id) : label,
     owned ? ownedGunDetail(id, key) : unlocked ? GUNS[id].name : `Clear wave ${needWaveClear} first`,
     owned ? "Owned" : unlocked ? `${GUNS[id].price}` : "Locked",
     owned || !unlocked,
@@ -1577,7 +1582,7 @@ function gunItem(id: GunId, label: string, needWaveClear: number, key: number): 
 /** Levels belong to each gun, so the card names the held one; equip another gun to level it. */
 function gunLevelItem(gunCost: number): string {
   const level = gunLevelOf(state);
-  const name = GUNS[state.gunId].name;
+  const name = gunName(state, state.gunId);
   if (level >= MAX_GUN_LEVEL) return item("gun", `${name} level ${level}`, "Top level for this gun", "Max", true);
   return item("gun", `${name} level ${level + 1}`, "More damage for this gun only", `${gunCost}`, false);
 }
@@ -1594,7 +1599,7 @@ function offenseItems(gunCost: number): string {
     gunItem("firework", "Firework Rack", 33, 8),
     item(
       "lance",
-      "Glow Lance",
+      gunName(state, "lance"),
       state.ownedGuns.includes("lance")
         ? ownedGunDetail("lance", 9)
         : !state.trophies.includes("rumble")
@@ -1605,8 +1610,26 @@ function offenseItems(gunCost: number): string {
       state.ownedGuns.includes("lance") ? "Owned" : !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0 ? "Locked" : `${GUNS.lance.price}`,
       state.ownedGuns.includes("lance") || !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0,
     ),
-    ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${GUNS[gun as GunId].name}`, `Level ${gunLevelOf(state, gun as GunId)} · ${state.gunId === gun ? "currently held" : "switch held gun"}`, state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
+    ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${gunName(state, gun as GunId)}`, `Level ${gunLevelOf(state, gun as GunId)} · ${state.gunId === gun ? "currently held" : "switch held gun"}`, state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
+    ...state.ownedGuns.map((gun) => markItem(gun as GunId)),
   ].join("");
+}
+
+/** Evolving a gun to Mk II: same gun and level, renamed and harder-hitting. */
+function markItem(gun: GunId): string {
+  if (gunMark(state, gun) >= 2) return "";
+  const lock = markLock(state, gun);
+  return item(`mark:${gun}`, `Evolve to ${GUN_MARK_NAMES[gun]}`, lock ?? `Mk II of your ${GUNS[gun].name}, same level`, lock ? "Locked" : `${gunMarkPrice(gun)}`, Boolean(lock));
+}
+
+/** Evolving a yard line to its next tier: every copy changes in its own spot. Shown once the line is owned. */
+function evolveItem(line: LineId): string {
+  const copies = lineCopies(state, line);
+  const tier = lineTier(state, line);
+  if (!copies || tier >= MAX_TIER) return "";
+  const lock = evolveLock(state, line);
+  const detail = lock ?? `${LINES[line].evolve}, same spot${copies > 1 ? `, all ${copies}` : ""}`;
+  return item(`evolve:${line}`, `Evolve to ${LINES[line].names[tier]}`, detail, lock ? "Locked" : `${evolvePrice(line, tier, copies)}`, Boolean(lock));
 }
 
 function defenseItems(): string {
@@ -1633,23 +1656,36 @@ function defenseItems(): string {
     item("stone", "Stone Rebuild", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Done" : state.fenceMaterial !== "plank" ? "Needs plank first" : "Hard stone fences", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Owned" : state.fenceMaterial !== "plank" ? "Locked" : `${PRICES.stone}`, state.fenceMaterial === "stone" || state.fenceMaterial === "steel" || state.fenceMaterial !== "plank"),
     item("steel", "Steel Rebuild", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "stone" ? "Needs stone first" : "Steel fences", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "stone" ? "Locked" : `${PRICES.steel}`, state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" || state.fenceMaterial !== "stone"),
     item("glowglass", "Glowglass Rebuild", state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "steel" ? "Needs steel first" : "Glowglass fences", state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "steel" ? "Locked" : `${PRICES.glowglass}`, state.fenceMaterial === "glowglass" || state.fenceMaterial !== "steel"),
-    item("glue", "Glue Patch", state.glueOwned ? "Owned" : "Slows bugs and stops a roll", state.glueOwned ? "Owned" : `${PRICES.glue}`, state.glueOwned),
-    item("spikes", "Spikes", state.spikesOwned ? "Owned" : "Hurts bugs while they chew", state.spikesOwned ? "Owned" : state.fenceOwned ? `${PRICES.spikes}` : "Needs fence", state.spikesOwned || !state.fenceOwned),
-    item("tallNet", "Tall Netting", state.tallNetOwned ? "Owned" : "Stops Pogo Fleas", state.tallNetOwned ? "Owned" : state.fenceOwned ? `${PRICES.tallNet}` : "Needs fence", state.tallNetOwned || !state.fenceOwned),
-    item("snap", "Snap Trap", state.snapOwned ? "Owned" : "One hard hit, then resets", state.snapOwned ? "Owned" : `${PRICES.snap}`, state.snapOwned),
+    item("glue", lineName(state, "glue"), state.glueOwned ? "Owned" : "Slows bugs and stops a roll", state.glueOwned ? "Owned" : `${linePrice(state, "glue")}`, state.glueOwned),
+    evolveItem("glue"),
+    item(
+      "spikes",
+      "Spikes",
+      state.fenceMaterial !== "picket" && state.fenceOwned ? "Built into plank fences and up" : state.spikesOwned ? "Owned" : "Hurts bugs while they chew",
+      state.fenceMaterial !== "picket" && state.fenceOwned ? "Built in" : state.spikesOwned ? "Owned" : state.fenceOwned ? `${PRICES.spikes}` : "Needs fence",
+      state.spikesOwned || !state.fenceOwned || state.fenceMaterial !== "picket",
+    ),
+    item("snap", lineName(state, "snap"), state.snapOwned ? "Owned" : "One hard hit, then resets", state.snapOwned ? "Owned" : `${linePrice(state, "snap")}`, state.snapOwned),
+    evolveItem("snap"),
     item("popPots", "Pop Pots", state.popPotsOwned ? "Owned" : "Burst when jumpers land", state.popPotsOwned ? "Owned" : `${PRICES.popPots}`, state.popPotsOwned),
-    item("thumper", "Thumper", state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${PRICES.thumper}`, state.thumperOwned),
-    item("deepFoot", "Deep Footing", state.deepFootOwned ? "Owned" : "Stops Tunnelers", state.deepFootOwned ? "Owned" : state.fenceOwned ? `${PRICES.deepFoot}` : "Needs fence", state.deepFootOwned || !state.fenceOwned),
-    copyItem("nail", "Nail Post", "Shoots the nearest bug", cabinLock()),
-    copyItem("sprinkler", "Sprinkler", "Slows and hurts nearby bugs", cabinLock()),
-    copyItem("zapPole", "Zap Pole", "Chips nearby bugs", cabinLock()),
-    item("lobPot", "Lob Pot", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.lobPot}`, state.lobPotOwned || state.houseTier < 3),
-    item("yardLamp", "Yard Lamp", state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${PRICES.yardLamp}`, state.yardLampOwned),
-    item("scarecrow", "Scarecrow", state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${PRICES.scarecrow}`, state.scarecrowOwned),
-    item("beeBox", "Bee Box", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Clear wave 22 first" : "Friendly bees sting bugs", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Locked" : `${PRICES.beeBox}`, state.beeBoxOwned || (state.stars[21] ?? 0) === 0),
-    item("repairBench", "Repair Bench", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Clear wave 25 first" : "Mends fences during a wave", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Locked" : `${PRICES.repairBench}`, state.repairBenchOwned || (state.stars[24] ?? 0) === 0),
-    item("lookoutBell", "Lookout Bell", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Clear wave 26 first" : "Earlier digger warnings", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Locked" : `${PRICES.lookoutBell}`, state.lookoutBellOwned || (state.stars[25] ?? 0) === 0),
-    copyItem("burnerVent", "Burner Vent", "Cone of flame", (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : null),
+    item("thumper", lineName(state, "thumper"), state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${linePrice(state, "thumper")}`, state.thumperOwned),
+    evolveItem("thumper"),
+    copyItem("nail", "Shoots the nearest bug", cabinLock()),
+    evolveItem("nail"),
+    copyItem("sprinkler", "Slows and hurts nearby bugs", cabinLock()),
+    evolveItem("sprinkler"),
+    copyItem("zapPole", "Chips nearby bugs", cabinLock()),
+    evolveItem("zapPole"),
+    item("lobPot", lineName(state, "lobPot"), state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${linePrice(state, "lobPot")}`, state.lobPotOwned || state.houseTier < 3),
+    evolveItem("lobPot"),
+    item("yardLamp", lineName(state, "yardLamp"), state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${linePrice(state, "yardLamp")}`, state.yardLampOwned),
+    evolveItem("yardLamp"),
+    item("scarecrow", lineName(state, "scarecrow"), state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${linePrice(state, "scarecrow")}`, state.scarecrowOwned),
+    evolveItem("scarecrow"),
+    item("beeBox", lineName(state, "beeBox"), state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Clear wave 22 first" : "Friendly bees sting bugs", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Locked" : `${linePrice(state, "beeBox")}`, state.beeBoxOwned || (state.stars[21] ?? 0) === 0),
+    evolveItem("beeBox"),
+    copyItem("burnerVent", "Cone of flame", (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : null),
+    evolveItem("burnerVent"),
     item("saltRing", "Salt Ring", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Clear wave 30 first" : "Hurts soft bugs, dries slime", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Locked" : `${PRICES.saltRing}`, state.saltRingOwned || (state.stars[29] ?? 0) === 0),
     item("cabin", "Cabin", state.houseTier >= 2 ? "Built" : (state.stars[4] ?? 0) === 0 ? "Clear wave 5 first" : "Turret post and more health", state.houseTier >= 2 ? "Built" : `${PRICES.cabin}`, state.houseTier >= 2 || (state.stars[4] ?? 0) === 0),
     item("cottage", "Cottage", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Needs Queen Crumb Trophy" : "Second fence row", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Locked" : `${PRICES.cottage}`, state.houseTier >= 3 || !state.trophies.includes("queen")),
@@ -1735,13 +1771,14 @@ function cabinLock(): string | null {
 }
 
 /** A piece the Shed sells several of: shows how many the yard has and what the next one costs. `lock` says why it can't be bought yet. */
-function copyItem(id: MultiPiece, title: string, detail: string, lock: string | null): string {
+function copyItem(id: MultiPiece, detail: string, lock: string | null): string {
   const owned = copiesOwned(state, id);
   const max = MAX_COPIES[id];
   const full = owned >= max;
-  const name = owned ? `${title} ${owned}/${max}` : title;
+  const label = lineName(state, id);
+  const name = owned ? `${label} ${owned}/${max}` : label;
   const note = full ? `All ${max} bought` : lock ?? (owned ? `Add another: ${detail.toLowerCase()}` : detail);
-  return item(id, name, note, full ? "Owned" : lock ? "Locked" : `${copyPrice(id, owned)}`, full || Boolean(lock));
+  return item(id, name, note, full ? "Owned" : lock ? "Locked" : `${copyPrice(id, owned, lineTier(state, id))}`, full || Boolean(lock));
 }
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {

@@ -7,6 +7,7 @@ import { BUGS, ELEMENTS, ECONOMY, GUNS, MAX_GUN_LEVEL, PRICES } from "../src/dat
 import { buy, copyPrice, enterLongNight, gunLevelOf, leaveLongNight, longNightUnlocked, newGame, repairCost, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
 import { MAX_COPIES } from "../src/layout.ts";
+import { LINE_IDS, evolvePrice, gunMarkPrice } from "../src/tiers.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
 const AIMS = (args.aims ?? "active,casual").split(",");
@@ -25,16 +26,20 @@ const STRATEGIES = {
 /** sim-difficulty's shopping order, then the guns it leaves out. `gun:N` levels the held gun to N. */
 const SHOPPING = [
   "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
-  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "gun:9", "steel", "lobPot", "repairBench",
+  "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "gun:9", "steel", "lobPot",
   "brick", "fence3", "lance", "gun:12", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
   "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
-  "popPots", "tallNet", "deepFoot", "yardLamp", "scarecrow", "lookoutBell", "saltRing",
+  "popPots", "yardLamp", "scarecrow", "saltRing",
   "salt", "soaker", "spud", "torch",
+  // Tier II and Mk II open with the Lantern Moth Trophy, so in Year Two.
+  ...LINE_IDS.map((line) => `evolve:${line}`), "mark:lance",
 ];
+/** Tier II and Mk II buys, which open with the Lantern Moth Trophy. */
+const TIERED = (entry) => entry.startsWith("evolve:") || entry.startsWith("mark:");
 const BEST_GUN = ["lance", "firework", "zap", "torch", "spud", "nailGun", "soaker", "salt", "pellet"];
 const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress"];
-const ONE_OFFS = ["fence", "fence2", "fence3", "plank", "stone", "steel", "glowglass", "glue", "spikes", "tallNet", "snap", "popPots",
-  "thumper", "lobPot", "deepFoot", "yardLamp", "scarecrow", "beeBox", "repairBench", "lookoutBell", "saltRing"];
+const ONE_OFFS = ["fence", "fence2", "fence3", "plank", "stone", "steel", "glowglass", "glue", "spikes", "snap", "popPots",
+  "thumper", "lobPot", "yardLamp", "scarecrow", "beeBox", "saltRing"];
 
 /** Everything the Shed sells once, consumables and repairs aside. Every gun levels on its own. */
 function shedCatalogue() {
@@ -45,6 +50,8 @@ function shedCatalogue() {
   }
   for (const id of [...HOUSES, ...ONE_OFFS]) items.push({ id, cost: PRICES[id] });
   for (const [id, max] of Object.entries(MAX_COPIES)) for (let owned = 0; owned < max; owned++) items.push({ id: `${id} ${owned + 1}`, cost: copyPrice(id, owned) });
+  for (const line of LINE_IDS) items.push({ id: `${line} Tier II`, cost: evolvePrice(line, 1, MAX_COPIES[line] ?? 1) });
+  for (const gun of Object.keys(GUNS)) items.push({ id: `${gun} Mk II`, cost: gunMarkPrice(gun) });
   return items;
 }
 
@@ -183,8 +190,13 @@ function playthrough(aimName) {
     if (won) wave += 1;
   }
   const finished = wave > LAST_WAVE;
-  const allBought = bought.size === SHOPPING.length ? Math.max(...bought.values()) : null;
-  return { aim: aimName, rows, nights, finished, allBought, unspent: state.credits, boughtCount: bought.size };
+  const lastBuy = (test) => {
+    const wanted = SHOPPING.map((entry, index) => [entry, index]).filter(([entry]) => test(entry));
+    return wanted.every(([, index]) => bought.has(index)) ? Math.max(...wanted.map(([, index]) => bought.get(index))) : null;
+  };
+  const allBought = lastBuy((entry) => !TIERED(entry));
+  const tiersBought = lastBuy(TIERED);
+  return { aim: aimName, rows, nights, finished, allBought, tiersBought, unspent: state.credits, boughtCount: bought.size };
 }
 
 const catalogue = shedCatalogue();
@@ -212,7 +224,7 @@ for (const run of runs) {
     const row = at(run, wave);
     if (row) console.log(`  through wave ${String(wave).padStart(3)}: ${row.minutes.toFixed(1).padStart(6)} min, earned ${row.earned.toLocaleString("en-US").padStart(9)}, on hand ${row.onHand.toLocaleString("en-US")}`);
   }
-  console.log(`  whole Shed bought before wave ${run.allBought ?? "never"} · unspent at the end ${run.unspent.toLocaleString("en-US")}`);
+  console.log(`  campaign Shed bought before wave ${run.allBought ?? "never"} · Tier II and Mk II before wave ${run.tiersBought ?? "never"} · unspent at the end ${run.unspent.toLocaleString("en-US")}`);
   if (losses.length) console.log(`  a lost wave paid at most ${Math.round(run.lossShare * 100)}% of a clean clear`);
 }
 
@@ -238,8 +250,8 @@ if (args.json) {
  * like winning. Later seasons raise the bar; see the progression plan.
  */
 const TARGETS = {
-  /** Playing straight through, the active bot shouldn't own everything until Year Two is well under way. The casual bot
-   * grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
+  /** Playing straight through, the active bot shouldn't own the campaign's Shed (Tier II and Mk II aside) until Year Two
+   * is well under way. The casual bot grinds The Long Night when stuck, whose pay grows every night, so it isn't held to this. */
   allBoughtFrom: 60,
   /** Per-gun levels mustn't make the climb a wall. This seed loses 6 times on the old economy too. */
   activeLossesMax: 20,
@@ -257,7 +269,7 @@ if (!("report" in args)) {
   const active = runs.find((run) => run.aim === "active");
   if (active) {
     if (active.losses > TARGETS.activeLossesMax) failures.push(`active: ${active.losses} losses`);
-    if (active.allBought != null && active.allBought < TARGETS.allBoughtFrom) failures.push(`active: whole Shed bought before wave ${active.allBought}`);
+    if (active.allBought != null && active.allBought < TARGETS.allBoughtFrom) failures.push(`active: campaign Shed bought before wave ${active.allBought}`);
     const lance = at(active, 41);
     if (lance && lance.minutes < TARGETS.minutesToWave41Min) failures.push(`active: wave 41 after ${lance.minutes.toFixed(1)} min`);
   }

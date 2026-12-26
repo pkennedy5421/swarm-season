@@ -73,7 +73,7 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   nibbler: "Waddles straight in. Anything works.",
   dart: "Fast lines. Sweep the aim and use a fence to bunch them.",
   pill: "Curls and rolls when shot. Glue stops the roll.",
-  flea: "Hops the plain fence. Tall Netting or Salt Scatter.",
+  flea: "Hops a picket fence. A Plank Rebuild adds tall netting; Salt Scatter works too.",
   gnat: "One cloud that shrinks as you shoot. Salt and Zap help.",
   shield: "Light shots bounce. Nail Driver, traps, or fire.",
   hauler: "Pebble blocks the front. Splash or break the pebble.",
@@ -86,7 +86,7 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   twins: "Charge together. Kill one and the other stuns.",
   sipper: "Drains a fence or turret. Bee Box or shoot it off.",
   pop: "Bursts near fences. Pop it in a bug crowd, far from wood.",
-  tunneler: "Dives under the fence. Deep Footing and Thumper.",
+  tunneler: "Dives under the fence. A Stone Rebuild adds deep footings; the Thumper digs them out.",
   pack: "Spawns spiderlings on death. Splash the spot.",
   spiderling: "Tiny and fast. Salt Scatter clears the scatter.",
   pinch: "Shielded claws. Only hurts while open.",
@@ -221,8 +221,6 @@ export function overnightRate(state: MetaState): number {
   if (state.scarecrowOwned) rate += 4;
   if (state.burnerVentOwned) rate += 7;
   if (state.saltRingOwned) rate += 6;
-  if (state.repairBenchOwned) rate += 5;
-  if (state.lookoutBellOwned) rate += 4;
   if (state.towerOwned) rate += 12;
   if (state.roof2Owned) rate += 14;
   if (state.searchlightsOwned) rate += 10;

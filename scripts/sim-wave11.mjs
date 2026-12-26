@@ -11,7 +11,6 @@ buy(state, "nail");
 buy(state, "cottage");
 buy(state, "fence2");
 buy(state, "salt");
-buy(state, "tallNet");
 state.gunId = "salt";
 state.wave = 11;
 startWave(state);

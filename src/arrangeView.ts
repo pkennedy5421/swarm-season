@@ -4,6 +4,7 @@ import type { GameState } from "./game";
 import { isMulti, ownedCopies, parseCopyKey, placeKind, placedSpots, type PlaceKind } from "./arrange";
 import { PIECE_ART, SLOT_IDS, fenceRow, pieceRect, slotPoint, type PieceId, type SlotId } from "./layout";
 import { defenseScale, pieceScale } from "./yard";
+import { LINE_IDS, lineName, type LineId } from "./tiers";
 
 type G = CanvasRenderingContext2D;
 type Box = [number, number, number, number];
@@ -36,9 +37,11 @@ export const PIECE_NAMES: Record<PieceId, string> = {
   beeBox: "Bee Box",
 };
 
-export function copyName(key: string): string {
+/** A copy's name in the Arrange view, at its line's tier. */
+export function copyName(key: string, state?: Pick<GameState, "tiers">): string {
   const { piece, copy } = parseCopyKey(key);
-  return isMulti(piece) ? `${PIECE_NAMES[piece]} ${copy + 1}` : PIECE_NAMES[piece];
+  const name = state && (LINE_IDS as string[]).includes(piece) ? lineName(state, piece as LineId) : PIECE_NAMES[piece];
+  return isMulti(piece) ? `${name} ${copy + 1}` : name;
 }
 
 /** Fingers cover more than the art, so taps reach a little past each box. */
@@ -157,7 +160,7 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
       ctx.shadowBlur = 10;
       roundRect(ctx, box, 6 * line, false);
       ctx.shadowBlur = 0;
-      label(ctx, copyName(ui.selected), (box[0] + box[2]) / 2, box[1] - 6 * line);
+      label(ctx, copyName(ui.selected, state), (box[0] + box[2]) / 2, box[1] - 6 * line);
     }
     if (ui.drag) {
       const art = PIECE_ART[piece];
@@ -169,7 +172,7 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
       ctx.strokeStyle = "#fff4d6";
       ctx.lineWidth = 2 * line;
       roundRect(ctx, ghost, 6 * line, false);
-      label(ctx, copyName(ui.selected), ui.drag.x, ghost[1] - 6 * line);
+      label(ctx, copyName(ui.selected, state), ui.drag.x, ghost[1] - 6 * line);
     }
   }
   ctx.restore();

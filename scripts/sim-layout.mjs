@@ -128,7 +128,7 @@ full.credits = 1e9;
 full.stars = Array(50).fill(3);
 full.trophies = ["queen", "pinch", "granny", "rumble", "lantern"];
 for (const item of ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "fence", "fence2", "fence3"]) buy(full, item);
-for (const item of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "lookoutBell", "repairBench", "scarecrow", "yardLamp", "beeBox"]) buy(full, item);
+for (const item of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "scarecrow", "yardLamp", "beeBox"]) buy(full, item);
 for (let i = 0; i < 8; i++) for (const item of ["nail", "sprinkler", "zapPole", "burnerVent"]) buy(full, item);
 checkYard("full yard", full);
 if (storedCopies(full).length !== 2) failures.push(`full yard: expected 2 copies in the shed, got ${JSON.stringify(storedCopies(full))}`);

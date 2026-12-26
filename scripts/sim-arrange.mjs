@@ -16,7 +16,7 @@ function stocked({ nails = 8, sprinklers = 3, burners = 1 } = {}) {
   state.stars = Array(50).fill(3);
   state.trophies = ["queen", "pinch", "granny", "rumble", "lantern"];
   for (const item of ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "fence", "fence2", "fence3"]) buy(state, item);
-  for (const item of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "lookoutBell", "repairBench", "scarecrow", "yardLamp", "beeBox"]) buy(state, item);
+  for (const item of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "scarecrow", "yardLamp", "beeBox"]) buy(state, item);
   for (let i = 0; i < nails; i++) buy(state, "nail");
   for (let i = 0; i < MAX_COPIES.zapPole; i++) buy(state, "zapPole");
   for (let i = 0; i < sprinklers; i++) buy(state, "sprinkler");
@@ -54,7 +54,7 @@ const roundTrip = (game) => migrateSave(JSON.parse(JSON.stringify(game)));
 // --- Out of the box every copy stands where it always has. ---
 const state = stocked();
 const spots = defenseSpots(state);
-for (const id of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "lookoutBell", "repairBench", "tower", "scarecrow", "yardLamp", "beeBox"]) {
+for (const id of ["glue", "saltRing", "snap", "popPots", "thumper", "lobPot", "tower", "scarecrow", "yardLamp", "beeBox"]) {
   check(JSON.stringify(spotOf(state, id)) === JSON.stringify(spots[id]), `${id} starts on its usual spot`, { now: spotOf(state, id), was: spots[id] });
 }
 for (const id of ["nail", "zapPole", "sprinkler"]) {
@@ -123,7 +123,8 @@ check(placeKind(poles, "zapPole:2", "zapPole2") === "swap", "Zap Poles 2 and 3 c
 
 // --- Burner Vents: the lawn is full, so the later ones wait until room is made. ---
 const full = stocked({ burners: 3 });
-check(storedCopies(full).length === 2, "fully bought yard: two copies wait in the shed", storedCopies(full));
+// The retired Lookout Bell and Repair Bench left their spots free, so only one copy waits now.
+check(storedCopies(full).length === 1, "fully bought yard: one copy waits in the shed", storedCopies(full));
 for (const key of storedCopies(full)) storeCopy(full, key);
 storeCopy(full, "sprinkler:1");
 storeCopy(full, "nail:6");

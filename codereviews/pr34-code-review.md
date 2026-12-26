@@ -156,5 +156,5 @@ Addressed on the branch after `7a23c63`. Tests for each fix are in `scripts/sim-
 **Checks:**
 
 - `tsc --noEmit` and `npm run build` pass, and `sim-monetization` passes.
-- 20 of the other 21 sims pass; `sim-difficulty` is still running (see the PR comment for its result).
+- 20 of the other 21 sims pass; `sim-difficulty` fails the same Year Two gate it fails on `main`.
 - Screenshots: `media/monetization/*-5-store-offline.png`, `*-6-store-retried.png` and `*-7-ad-before-wave-locked.png`, on the `cursor/screenshots-monetization-dda8` branch at `f3f7610`.

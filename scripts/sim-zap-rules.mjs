@@ -1,6 +1,6 @@
 import { DEFENSE_POWER } from "../src/data.ts";
 import { buy, chainHit, newGame, startWave, tick } from "../src/game.ts";
-import { ZAP_POLE_REACH as pole } from "../src/layout.ts";
+import { spotOf } from "../src/arrange.ts";
 
 let failed = false;
 function check(label, ok, detail) {
@@ -119,6 +119,7 @@ function yard(bugs) {
   buy(state, "fence");
   buy(state, "cabin");
   buy(state, "zapPole");
+  const pole = spotOf(state, "zapPole");
   state.wave = 10;
   startWave(state);
   state.spawned = 9999;

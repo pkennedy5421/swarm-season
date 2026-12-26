@@ -296,6 +296,7 @@ button.danger {
   padding-bottom: 14px;
 }
 
+.season-card.locked { opacity: 0.7; }
 /* Shed cards open their description underneath, so the buy button stays put on the first line. */
 .item.has-info { flex-wrap: wrap; }
 .item-text { flex: 1 1 0; min-width: 0; cursor: pointer; }

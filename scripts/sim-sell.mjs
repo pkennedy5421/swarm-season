@@ -3,7 +3,8 @@
 import { GUNS, PRICES, SAVE_KEY, SAVE_VERSION } from "../src/data.ts";
 import { buy, copiesOwned, copyPrice, migrateSave, newGame, phaseAfterLoad, startWave, useBugBomb } from "../src/game.ts";
 import { copyKey, ownedCopies, placeCopy, slotOf, storeCopy } from "../src/arrange.ts";
-import { MAX_COPIES, SLOT_IDS } from "../src/layout.ts";
+import { SLOT_IDS } from "../src/layout.ts";
+import { gunLevelOf } from "../src/game.ts";
 import { SELL_SHARE, lastPurchase, sellItem, sellQuote, undoPurchase } from "../src/sell.ts";
 import { allowSaves, loadSave, writeSave } from "../src/save.ts";
 
@@ -13,8 +14,9 @@ const check = (ok, label, detail) => {
 };
 
 const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress"];
-const GUN_IDS = ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
-const SINGLES = ["glue", "spikes", "tallNet", "snap", "popPots", "thumper", "lobPot", "deepFoot", "yardLamp", "scarecrow", "beeBox", "repairBench", "lookoutBell", "saltRing"];
+const GUN_IDS = ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"];
+const MAX_COPIES = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3 };
+const SINGLES = ["glue", "spikes", "snap", "popPots", "thumper", "lobPot", "yardLamp", "scarecrow", "beeBox", "saltRing"];
 const MATERIALS = ["plank", "stone", "steel", "glowglass"];
 const HELPERS = ["bugBomb", "patchKit", "picnicDecoy"];
 
@@ -23,7 +25,7 @@ function unlocked(credits = 1e9) {
   state.phase = "shed";
   state.credits = credits;
   state.stars = Array(50).fill(3);
-  state.trophies = ["queen", "pinch", "granny", "rumble", "lantern"];
+  state.trophies = ["queen", "pinch", "granny", "rumble", "lantern", "sandQueen"];
   return state;
 }
 
@@ -41,7 +43,7 @@ function sorted(object) {
 function everything() {
   return [
     ...HOUSES,
-    "fence", "fence2", "fence3", ...MATERIALS, ...SINGLES,
+    "fence", "spikes", "fence2", "fence3", ...MATERIALS, ...SINGLES.filter((id) => id !== "spikes"),
     ...Object.keys(MAX_COPIES).flatMap((id) => Array(MAX_COPIES[id]).fill(id)),
     ...GUN_IDS, "gun", "gun", "gun", ...HELPERS, ...HELPERS,
   ];
@@ -91,9 +93,9 @@ function everything() {
 {
   const state = unlocked();
   for (const item of everything()) buy(state, item);
-  const sellable = [...SINGLES.filter((id) => !["spikes", "tallNet", "deepFoot"].includes(id)), "spikes", "tallNet", "deepFoot", ...MATERIALS.slice().reverse(), "fence", "fence2", "fence3", ...GUN_IDS, ...HELPERS];
+  const sellable = [...SINGLES.filter((id) => id !== "spikes"), "spikes", ...MATERIALS.slice().reverse(), "fence", "fence2", "fence3", ...GUN_IDS, ...HELPERS];
   for (const item of sellable) {
-    const paid = state.paid[item].at(-1);
+    const paid = state.paid[item].at(-1) + (GUN_IDS.includes(item) ? [...(state.paid[`gun:${item}`] ?? []), ...(state.paid[`mark:${item}`] ?? [])].reduce((a, b) => a + b, 0) : 0);
     const credits = state.credits;
     const result = sellItem(state, item);
     check(state.credits - credits === Math.floor(paid * SELL_SHARE), `${item}: sells for 60% of ${paid}`, { result, got: state.credits - credits });
@@ -102,9 +104,10 @@ function everything() {
   check(!state.fenceOwned && !state.glueOwned && !state.scarecrowOwned, "sold pieces are gone");
   check(state.ownedGuns.join() === "pellet" && state.gunId === "pellet", "sold guns are gone and the Pellet is held", state.ownedGuns);
   check(state.bugBombs === 1, "one of two Bug Bombs sold", state.bugBombs);
-  while (state.gunLevel > 1) {
-    const paid = state.paid.gun.at(-1);
-    check(paid === PRICES.gunLevel(state.gunLevel), `gun level ${state.gunLevel}: ledger holds its price`, paid);
+  for (let i = 0; i < 3; i++) buy(state, "gun");
+  while (gunLevelOf(state) > 1) {
+    const paid = state.paid[`gun:${state.gunId}`].at(-1);
+    check(paid === PRICES.gunLevel(gunLevelOf(state)), `gun level ${gunLevelOf(state)}: ledger holds its price`, paid);
     sellItem(state, "gun");
   }
   check(!sellQuote(state, "gun").ok, "level 1 can't be sold");
@@ -190,6 +193,7 @@ function everything() {
   check(sellQuote(state, "fence").reason.includes("Mend"), "a damaged fence must be mended first", sellQuote(state, "fence"));
   // Owned but never paid for (a future reward, a debug save): nothing to refund.
   state.glueOwned = true;
+  state.copyCounts.glue = 1;
   check(sellQuote(state, "glue").reason === "Not bought in the Shed" && sellItem(state, "glue") === "Not bought in the Shed", "an unpaid item can't be sold", sellQuote(state, "glue"));
   state.gunId = "salt";
   sellItem(state, "salt");
@@ -312,13 +316,13 @@ function roundTrip(state) {
   const state = unlocked(50_000);
   for (const item of ["cabin", "fence", "nail", "nail", "salt", "gun"]) buy(state, item);
   const loaded = roundTrip(state);
-  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 16, "saves are v16", loaded.version);
+  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 22, "saves are v22", loaded.version);
   check(JSON.stringify(sorted(loaded.paid)) === JSON.stringify(sorted(state.paid)), "the ledger survives a save", loaded.paid);
   check(loaded.undo.length === 6, "the undo list survives a save between waves", loaded.undo.length);
   const credits = loaded.credits;
   undoPurchase(loaded);
   undoPurchase(loaded);
-  check(loaded.credits === credits + PRICES.gunLevel(2) + GUNS.salt.price && loaded.gunLevel === 1, "undo works after a reload", loaded.credits - credits);
+  check(loaded.credits === credits + PRICES.gunLevel(2) + GUNS.salt.price && gunLevelOf(loaded, "pellet") === 1, "undo works after a reload", loaded.credits - credits);
 
   // A save paused mid-wave drops its undo list.
   const mid = structuredClone(state);
@@ -340,7 +344,7 @@ function roundTrip(state) {
   old.version = 13;
   const migrated = roundTrip(old);
   const half = (price) => Math.round(price / 2);
-  const expected = { salt: [half(GUNS.salt.price)], nail: [half(copyPrice("nail", 0)), half(copyPrice("nail", 1))], gun: [half(PRICES.gunLevel(2))], cabin: [half(PRICES.cabin)], fence: [half(PRICES.fence)] };
+  const expected = { salt: [half(GUNS.salt.price)], nail: [half(copyPrice("nail", 0)), half(copyPrice("nail", 1))], "gun:salt": [half(PRICES.gunLevel(2))], cabin: [half(PRICES.cabin)], fence: [half(PRICES.fence)] };
   check(JSON.stringify(sorted(migrated.paid)) === JSON.stringify(sorted(expected)), "v13 ledger at half of list", migrated.paid);
   check(migrated.paidEstimated.nail === 2 && sellQuote({ ...migrated, phase: "shed" }, "nail").estimated, "migrated prices are marked as estimates", migrated.paidEstimated);
   check(migrated.undo.length === 0, "v13 save starts with nothing to undo");
@@ -353,7 +357,7 @@ function roundTrip(state) {
   const mainV15 = { ...structuredClone(old), version: 15, hudOpen: true, store, undo: structuredClone(state.undo) };
   const fromV15 = roundTrip(mainV15);
   check(JSON.stringify(fromV15.store) === JSON.stringify(store) && fromV15.hudOpen === true, "a v15 save keeps its store ledger and HUD choice", { store: fromV15.store, hud: fromV15.hudOpen });
-  check(fromV15.paid.nail?.join() === expected.nail.join() && fromV15.undo.length === 0 && fromV15.version === 16, "a v15 save gets a half-price ledger, no undo, and becomes v16", { paid: fromV15.paid, undo: fromV15.undo.length });
+  check(fromV15.paid.nail?.join() === expected.nail.join() && fromV15.undo.length === 0 && fromV15.version === SAVE_VERSION, "a v15 save gets a half-price ledger, no undo, and becomes the current version", { paid: fromV15.paid, undo: fromV15.undo.length });
   // An undo entry with the wrong shape is dropped rather than crashing Undo.
   const broken = structuredClone(state);
   broken.undo.push({ item: "glue", paid: "lots" }, null, { item: "x", label: "x", paid: 5, gunId: "pellet", changes: [{ key: 3 }] });

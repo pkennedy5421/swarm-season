@@ -3,6 +3,7 @@ import {
   ELEMENTS,
   GUNS,
   H,
+  MAX_GUN_LEVEL,
   MAX_WAVE,
   PRICES,
   SAVE_KEY,
@@ -22,10 +23,16 @@ import {
   ZAP_FLASH_LIFE,
   buy,
   copiesOwned,
+  evolveLock,
+  gunLevelOf,
+  lineCopies,
+  linePrice,
+  markLock,
+  defenseLock,
   copyPrice,
   defenseActive,
   enterLongNight,
-  enterYearTwo,
+  enterRematch,
   leaveLongNight,
   liveYardActive,
   remapYard,
@@ -43,14 +50,19 @@ import {
   useBugBomb,
   usePatchKit,
   usePicnicDecoy,
-  yearTwoUnlocked,
+  rematchUnlocked,
+  resumeCampaign,
+  waveStar,
   type GameState,
 } from "./game";
 import {
   CAMPAIGN_MAX,
   LIVE_SLOT_KEYS,
-  YEAR_TWO_MAX,
+  REMATCH_MAX,
   chapterTitle,
+  CAMPAIGN_LAST,
+  displayWave,
+  LONG_NIGHT_UNLOCK_WAVE,
   chapterWave,
   modeLabel,
   waveCapLabel,
@@ -85,15 +97,34 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
-import { placeCopy, placeKind, placedSpots, putBack, slotOf, storeCopy, storedCopies } from "./arrange";
+import { placeCopy, placeKind, placedSpots, putBack, roomFor, slotOf, storeCopy, storedCopies } from "./arrange";
 import { copyAt, copyName, drawArrange, targetAt, type ArrangeUi } from "./arrangeView";
 import { SELL_SHARE, itemOfCopy, lastPurchase, sellItem, sellQuote, undoPurchase } from "./sell";
-import { FENCE_ART, MAX_COPIES, SIDE_CLEAR, type MultiPiece } from "./layout";
+import { FENCE_ART, SIDE_CLEAR, type PieceId } from "./layout";
 import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, remapLaneX, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
+import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
+import {
+  MAX_MARK,
+  LINES,
+  LINE_IDS,
+  MAX_TIER,
+  evolvePrice,
+  fenceFooted,
+  fenceSpiked,
+  fenceSpikes,
+  gunMark,
+  gunMarkPrice,
+  gunName,
+  markName,
+  tierNumeral,
+  lineName,
+  lineTier,
+  type LineId,
+} from "./tiers";
 import { Monetization, createMonetization } from "./monetization";
 import { MONETIZATION, packBonus, packCredits, seasonMultiplier, seasonOf } from "./monetization/config";
 import { migrateLedger, rewardedCredits } from "./monetization/ledger";
@@ -105,7 +136,8 @@ const ctx = canvas.getContext("2d")!;
 getPaintKit();
 void loadSprites();
 
-const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance"];
+/** Keys 1-9 and 0 pick a gun. */
+const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"];
 const GUN_SHORT: Record<GunId, string> = {
   pellet: "Pellet",
   salt: "Salt",
@@ -116,6 +148,28 @@ const GUN_SHORT: Record<GunId, string> = {
   torch: "Torch",
   firework: "Firework",
   lance: "Lance",
+  hail: "Hail",
+};
+
+/** What each season's last wave unlocks, for its "cleared" screen. */
+const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; button?: string }> = {
+  50: {
+    name: "Spring",
+    boss: "The Lantern Moth",
+    next: "You reached <strong>Summer</strong>: five new yards from the Beach Dunes to the Storm Front, and Tier II defenses and Mk II guns in Dot's Shed.",
+    button: "Start Summer",
+  },
+  100: {
+    name: "Summer",
+    boss: "The Locust King",
+    next: "You reached <strong>Autumn</strong>: five new yards from the Pumpkin Patch to the First Frost. Beat the Gourd Golem at wave 110 for the blueprint that opens Tier III.",
+    button: "Start Autumn",
+  },
+  150: {
+    name: "Autumn",
+    boss: "The Frost Widow",
+    next: "You reached <strong>Winter</strong>, which opens Tier IV. Its yards arrive in a coming update; until then, The Long Night and Spring Rematch are open.",
+  },
 };
 
 // Where the HUD choice lived before it moved into the save (v14).
@@ -201,7 +255,7 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "p" || event.key === "P") useHelper("kit");
   if (event.key === "o" || event.key === "O") useHelper("decoy");
   if ((event.key === "i" || event.key === "I") && state.phase === "play") toggleHud();
-  const gunIndex = Number(event.key) - 1;
+  const gunIndex = event.key === "0" ? 9 : Number(event.key) - 1;
   if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
     switchGun(GUN_KEYS[gunIndex]);
   }
@@ -421,7 +475,7 @@ function onBack(): void {
   }
   if (state.phase === "arrange") return onAction("arrange-done");
   if (state.phase === "guide" && state.guideFocus) return onAction("guide-back");
-  if (state.phase === "guide" || state.phase === "daily") return onAction("meta-back");
+  if (state.phase === "guide" || state.phase === "daily" || state.phase === "seasons") return onAction("meta-back");
   if (state.phase === "shed" && state.shedTab === "store") return onAction("tab:offense");
   persist();
   leaveApp();
@@ -460,8 +514,9 @@ function toggleHud(): void {
 }
 
 function ownedGunDetail(id: GunId, key: number): string {
-  if (!touchUi()) return `Owned · press ${key}`;
-  return `Owned · tap ${GUN_SHORT[id]} in a wave`;
+  const level = `Level ${gunLevelOf(state, id)}`;
+  if (!touchUi()) return `${level} · press ${key}`;
+  return `${level} · tap ${GUN_SHORT[id]} in a wave`;
 }
 
 function helperDetail(count: number, key: string, tapName: string): string {
@@ -862,7 +917,7 @@ function drawFences(): void {
     const hp = state[`${row}Hp`];
     const max = state[`${row}Max`];
     const stages = fenceStages(hp, max, state.fenceWear[row]);
-    const extras = row === "fence" ? { spikes: state.spikesOwned, tallNet: state.tallNetOwned, deepFoot: state.deepFootOwned } : null;
+    const extras = row === "fence" ? { spikes: fenceSpikes(state), tallNet: fenceSpiked(state), deepFoot: fenceFooted(state) } : null;
     drawFenceRow(ctx, state.fenceMaterial, y, stages, rows.length - 1 - index, extras);
     pips.push(() => drawFenceHealth(ctx, y, hp / Math.max(1, max), stages, row !== "fence"));
   });
@@ -1047,10 +1102,10 @@ function updateHud(): void {
   if (toggle && toggle.getAttribute("title") !== tip) toggle.setAttribute("title", tip);
   const boxes = hud.querySelector<HTMLElement>("#hud-boxes");
   if (boxes) boxes.hidden = !state.hudOpen;
-  setText(field("wave"), `${modeLabel(state.mode)} ${waveCapLabel(state)}`);
+  setText(field("wave"), `${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}`);
   setText(field("credits"), `${state.credits} Credits`);
   setText(field("pending"), pending || "No drops yet");
-  setText(field("gun"), GUNS[state.gunId].name);
+  setText(field("gun"), gunName(state, state.gunId));
   setText(field("helpers"), `B ${state.bugBombs} · P ${state.patchKits} · O ${state.picnicDecoys}`);
   const bounty = field("bounty") as HTMLElement | null;
   const width = `${(state.bounty / 50) * 100}%`;
@@ -1220,7 +1275,7 @@ function onArrangeAction(act: string): void {
     state.phase = "shed";
     canvas.style.cursor = "";
   } else if (act === "arrange-remove" && arrangeUi.selected) {
-    if (storeCopy(state, arrangeUi.selected)) arrangeToast(`${copyName(arrangeUi.selected)} stored`);
+    if (storeCopy(state, arrangeUi.selected)) arrangeToast(`${copyName(arrangeUi.selected, state)} stored`);
     arrangeUi.selected = null;
   } else if (act === "arrange-putback" && arrangeUi.selected) {
     const key = arrangeUi.selected;
@@ -1246,12 +1301,12 @@ function arrangeHtml(): string {
   const hint = !sel
     ? `${tap} a defense to pick it up, or drag it to a new spot.`
     : selStored
-      ? `${tap} a green spot to put ${copyName(sel)} back.`
-      : `${tap} a green spot to move ${copyName(sel)}, or an amber one to swap.`;
+      ? `${tap} a green spot to put ${copyName(sel, state)} back.`
+      : `${tap} a green spot to move ${copyName(sel, state)}, or an amber one to swap.`;
   const stored = storedCopies(state);
   const chips = stored.length
     ? stored
-        .map((key) => `<button class="arrange-chip ${key === sel ? "" : "secondary"}" data-act="arrange-pick:${key}">${copyName(key)}</button>`)
+        .map((key) => `<button class="arrange-chip ${key === sel ? "" : "secondary"}" data-act="arrange-pick:${key}">${copyName(key, state)}</button>`)
         .join("")
     : `<span class="muted">Nothing in the shed</span>`;
   return `<div class="panel arrange">
@@ -1330,7 +1385,7 @@ function renderUi(): void {
       <button data-act="claim-catch">Collect</button>
     </div>`;
   } else if (state.phase === "resume") {
-    overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1><p>Tap to continue</p><p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)}. The yard is paused.</p>
+    overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1><p>Tap to continue</p><p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)}. The yard is paused.</p>
       <div class="row meta-row">
         <button class="secondary" data-act="guide">Field Guide</button>
         <button class="secondary" data-act="daily">Daily</button>
@@ -1355,7 +1410,7 @@ function renderUi(): void {
         ? "Next night"
         : "Next wave";
     overlay.innerHTML = `<div class="panel">
-      <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${state.wave} done`}</h1>
+      <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${displayWave(state)} done`}</h1>
       <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
       ${news}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
@@ -1372,25 +1427,7 @@ function renderUi(): void {
       </div>
     </div>`;
   } else if (state.phase === "won") {
-    const yearTwoDone = state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX;
-    overlay.innerHTML = `<div class="panel">
-      <h1>${yearTwoDone ? "Year Two held" : "The Lantern Moth is down"}</h1>
-      <p>${
-        yearTwoDone
-          ? `Waves ${CAMPAIGN_MAX + 1}–${YEAR_TWO_MAX} are clear. The house still stands under glow pressure.`
-          : `All five chapters are clear through wave ${MAX_WAVE}. The house still stands.`
-      }</p>
-      <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
-      <div class="row panel-actions">
-        ${
-          !yearTwoDone
-            ? `<button data-act="year-two">Enter Year Two</button>`
-            : `<button data-act="long-night">The Long Night</button>`
-        }
-        <button class="secondary" data-act="shed">Dot's Shed</button>
-        <button class="secondary" data-act="guide">Field Guide</button>
-      </div>
-    </div>`;
+    overlay.innerHTML = wonHtml();
   } else if (state.phase === "shed") {
     overlay.innerHTML = shedHtml();
   } else if (state.phase === "arrange") {
@@ -1399,6 +1436,8 @@ function renderUi(): void {
     overlay.innerHTML = guideHtml();
   } else if (state.phase === "daily") {
     overlay.innerHTML = dailyHtml();
+  } else if (state.phase === "seasons") {
+    overlay.innerHTML = seasonsHtml();
   }
   overlay.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => runAction(button.getAttribute("data-act") || ""));
@@ -1422,7 +1461,7 @@ function noticeHtml(kind: Notice): string {
       : `<p class="muted">This can't be undone in the game.</p>`;
     return `<div class="panel notice">
       <h1>Start over?</h1>
-      <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${state.wave}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
+      <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${displayWave(state)}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
       ${keep}
       ${state.store.boughtCredits > 0 || state.store.adsRemoved ? `<p class="muted">Credits from packs go with the yard.${state.store.adsRemoved ? " Remove ads stays." : ""}</p>` : ""}
       <div class="panel-actions">
@@ -1482,30 +1521,27 @@ function noticeHtml(kind: Notice): string {
 function shedHtml(): string {
   // The store backend loads asynchronously and never on the web, so a saved Store tab shows Offense until then.
   const tab = state.shedTab === "store" && !shop.enabled ? "offense" : state.shedTab;
-  const gunCost = state.gunLevel < 12 ? PRICES.gunLevel(state.gunLevel + 1) : 0;
+  const heldLevel = gunLevelOf(state);
+  const gunCost = heldLevel < MAX_GUN_LEVEL ? PRICES.gunLevel(heldLevel + 1) : 0;
   const repair = repairCost(state);
-  const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
+  const liveForced = state.mode === "rematch" || state.mode === "longNight";
   const backLabel =
     state.houseHp <= 0
       ? "Repair first"
       : state.mode === "longNight"
         ? "Resume night"
-        : state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX && (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0
+        : state.mode === "rematch" && state.wave >= REMATCH_MAX && waveStar(state, REMATCH_MAX) > 0
           ? "Done"
-          : state.mode === "campaign" && state.wave >= MAX_WAVE && (state.stars[MAX_WAVE - 1] ?? 0) > 0
+          : state.mode === "campaign" && state.wave >= CAMPAIGN_LAST && (state.stars[CAMPAIGN_LAST - 1] ?? 0) > 0
             ? "Done"
-            : (state.stars[state.wave - 1] ?? 0) > 0
+            : waveStar(state) > 0
               ? "Next wave"
               : "Retry wave";
+  // The Long Night starts from the Seasons screen, so the Shed keeps two rows of buttons on a phone.
   const modeButtons = [
-    longNightUnlocked(state)
-      ? state.mode === "longNight"
-        ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>`
-        : `<button class="secondary" data-act="long-night">The Long Night</button>`
-      : "",
-    yearTwoUnlocked(state) && state.mode === "campaign"
-      ? `<button class="secondary" data-act="year-two">Year Two</button>`
-      : "",
+    state.mode === "longNight"
+      ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>`
+      : `<button class="secondary" data-act="seasons">Seasons</button>`,
   ]
     .filter(Boolean)
     .join("");
@@ -1514,7 +1550,7 @@ function shedHtml(): string {
       <h1>Dot's Shed</h1>
       <div class="shed-status">
         <p>${state.credits} Credits · House tier ${state.houseTier} · ${state.fenceMaterial} fence</p>
-        <p class="muted">${modeLabel(state.mode)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
+        <p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
         <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
         ${state.message ? `<p class="muted">${state.message}</p>` : ""}
         ${saveStatusHtml()}
@@ -1564,6 +1600,14 @@ function saveStatusHtml(): string {
   return "";
 }
 
+/** A bug's last word for the Field Guide grid, or its first word when another bug ends the same way ("Float", "Sun"). */
+function shortName(kind: BugKind): string {
+  const words = BUGS[kind].name.split(" ");
+  const last = words[words.length - 1];
+  const shared = (Object.keys(BUGS) as BugKind[]).some((other) => other !== kind && BUGS[other].name.split(" ").slice(-1)[0] === last);
+  return shared && words.length > 1 ? words[0] : last;
+}
+
 function guideHtml(): string {
   const focus = state.guideFocus;
   if (focus && BUGS[focus]) {
@@ -1587,7 +1631,7 @@ function guideHtml(): string {
         const known = entry?.discovered;
         return `<button class="guide-cell ${known ? "" : "locked"}" data-act="guide:${kind}" style="--bug:${known ? def.color : "#2a3622"}">
           <span class="dot"></span>
-          <small>${known ? def.name.split(" ").slice(-1)[0] : "???"}</small>
+          <small>${known ? shortName(kind) : "???"}</small>
         </button>`;
       })
       .join("");
@@ -1598,6 +1642,62 @@ function guideHtml(): string {
     <h1>Field Guide</h1>
     <p class="muted">${discoveredCount(state)} / ${Object.keys(BUGS).length} bugs · stamps add damage</p>
     <div class="shop guide-scroll">${families}</div>
+    <div class="row panel-actions">
+      <button data-act="meta-back">Back</button>
+    </div>
+  </div>`;
+}
+
+/** A season's last wave (or Spring Rematch's) is down: what opened, and where to go next. */
+function wonHtml(): string {
+  const rematchDone = state.mode === "rematch";
+  const end = SEASON_ENDS[state.wave] ?? SEASON_ENDS[CAMPAIGN_LAST];
+  const title = rematchDone ? "Spring Rematch held" : `${end.name} is cleared`;
+  const body = rematchDone
+    ? `All ${REMATCH_MAX - CAMPAIGN_MAX} Rematch waves are clear. The house still stands under glow pressure.`
+    : `${end.boss} is down and all five ${end.name} yards are clear through wave ${state.wave}.`;
+  const main = !rematchDone && end.button ? `<button data-act="next">${end.button}</button>` : `<button data-act="long-night">The Long Night</button>`;
+  return `<div class="panel">
+      <h1>${title}</h1>
+      <p>${body}</p>
+      ${rematchDone ? "" : `<p>${end.next}</p>`}
+      <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
+      <div class="row panel-actions">
+        ${main}
+        <button class="secondary" data-act="shed">Dot's Shed</button>
+        <button class="secondary" data-act="seasons">Seasons</button>
+      </div>
+    </div>`;
+}
+
+/** Every season: its yards, how far the player is, and Spring Rematch. Later seasons show locked until they ship. */
+function seasonsHtml(): string {
+  const reached = seasonReached(state);
+  const cards = SEASONS.map((season) => {
+    const open = season.id <= reached;
+    let button = `<button disabled>${open ? "Soon" : "Locked"}</button>`;
+    if (season.id > 1 && open && season.playable) {
+      const here = state.mode === "campaign" && state.wave >= season.first && state.wave <= season.last;
+      button = here ? `<button disabled>Playing</button>` : `<button data-act="campaign">Play ${season.name}</button>`;
+    }
+    if (season.id === 1) {
+      button = state.mode === "rematch"
+        ? `<button disabled>Playing Rematch</button>`
+        : rematchUnlocked(state)
+          ? `<button data-act="rematch">Spring Rematch</button>`
+          : `<button disabled>Playing</button>`;
+    }
+    const tier = season.id > 1 ? ` · Opens Tier ${["", "I", "II", "III", "IV"][season.id]}${season.id === 2 ? " and Mk II guns" : ""}` : "";
+    return `<div class="item season-card ${open ? "" : "locked"}"><div><strong>${season.name} · waves ${season.first}–${season.last}</strong>
+      <small>${season.yards.join(" · ")}</small><small>${seasonStatus(state, season)}${tier}</small></div>${button}</div>`;
+  }).join("");
+  const night = `<div class="item season-card ${longNightUnlocked(state) ? "" : "locked"}"><div><strong>The Long Night</strong>
+      <small>Endless nights from every yard you've met</small><small>${longNightUnlocked(state) ? `Best night ${state.longNightBest}` : `Clear wave ${LONG_NIGHT_UNLOCK_WAVE} to open it`}</small></div>
+      ${longNightUnlocked(state) ? `<button data-act="long-night">Play</button>` : `<button disabled>Locked</button>`}</div>`;
+  return `<div class="panel">
+    <h1>Seasons</h1>
+    <p class="muted">Season reached: ${seasonName(reached)} · ${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}</p>
+    <div class="shop">${cards}${night}</div>
     <div class="row panel-actions">
       <button data-act="meta-back">Back</button>
     </div>
@@ -1633,16 +1733,24 @@ function gunItem(id: GunId, label: string, needWaveClear: number, key: number): 
   const unlocked = (state.stars[needWaveClear - 1] ?? 0) > 0;
   return item(
     id,
-    label,
+    owned ? gunName(state, id) : label,
     owned ? ownedGunDetail(id, key) : unlocked ? GUNS[id].name : `Clear wave ${needWaveClear} first`,
     owned ? "Owned" : unlocked ? `${GUNS[id].price}` : "Locked",
     owned || !unlocked,
   );
 }
 
+/** Levels belong to each gun, so the card names the held one; equip another gun to level it. */
+function gunLevelItem(gunCost: number): string {
+  const level = gunLevelOf(state);
+  const name = gunName(state, state.gunId);
+  if (level >= MAX_GUN_LEVEL) return item("gun", `${name} level ${level}`, "Top level for this gun", "Max", true);
+  return item("gun", `${name} level ${level + 1}`, "More damage for this gun only", `${gunCost}`, false);
+}
+
 function offenseItems(gunCost: number): string {
   return [
-    item("gun", `Gun level ${Math.min(12, state.gunLevel + 1)}`, state.gunLevel >= 12 ? "Top level for this build" : "More damage for the held gun", state.gunLevel >= 12 ? "Max" : `${gunCost}`, state.gunLevel >= 12),
+    gunLevelItem(gunCost),
     gunItem("salt", "Salt Scatter", 5, 2),
     gunItem("nailGun", "Nail Driver", 7, 3),
     gunItem("soaker", "Garden Soaker", 12, 4),
@@ -1652,7 +1760,7 @@ function offenseItems(gunCost: number): string {
     gunItem("firework", "Firework Rack", 33, 8),
     item(
       "lance",
-      "Glow Lance",
+      gunName(state, "lance"),
       state.ownedGuns.includes("lance")
         ? ownedGunDetail("lance", 9)
         : !state.trophies.includes("rumble")
@@ -1663,19 +1771,45 @@ function offenseItems(gunCost: number): string {
       state.ownedGuns.includes("lance") ? "Owned" : !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0 ? "Locked" : `${GUNS.lance.price}`,
       state.ownedGuns.includes("lance") || !state.trophies.includes("rumble") || (state.stars[40] ?? 0) === 0,
     ),
-    ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${GUNS[gun as GunId].name}`, state.gunId === gun ? "Currently held" : "Switch held gun", state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
+    item(
+      "hail",
+      gunName(state, "hail"),
+      state.ownedGuns.includes("hail") ? ownedGunDetail("hail", 0) : !state.trophies.includes("sandQueen") ? "Needs Sand Queen Trophy (Summer)" : "Chilling fan of hail",
+      state.ownedGuns.includes("hail") ? "Owned" : !state.trophies.includes("sandQueen") ? "Locked" : `${GUNS.hail.price}`,
+      state.ownedGuns.includes("hail") || !state.trophies.includes("sandQueen"),
+    ),
+    ...state.ownedGuns.map((gun) => item(`equip:${gun}`, `Equip ${gunName(state, gun as GunId)}`, `Level ${gunLevelOf(state, gun as GunId)} · ${state.gunId === gun ? "currently held" : "switch held gun"}`, state.gunId === gun ? "Equipped" : "Equip", state.gunId === gun)),
+    ...state.ownedGuns.map((gun) => markItem(gun as GunId)),
   ].join("");
 }
 
+/** Evolving a gun to its next mark: same gun and level, renamed and harder-hitting. */
+function markItem(gun: GunId): string {
+  const next = gunMark(state, gun) + 1;
+  if (next > MAX_MARK) return "";
+  const lock = markLock(state, gun);
+  return item(`mark:${gun}`, `Evolve to ${markName(gun, next)}`, lock ?? `Mk ${tierNumeral(next)} of your ${gunName(state, gun)}, same level`, lock ? "Locked" : `${gunMarkPrice(gun, next)}`, Boolean(lock));
+}
+
+/** Evolving a yard line to its next tier: every copy changes in its own spot. Shown once the line is owned. */
+function evolveItem(line: LineId): string {
+  const copies = lineCopies(state, line);
+  const tier = lineTier(state, line);
+  if (!copies || tier >= MAX_TIER) return "";
+  const lock = evolveLock(state, line);
+  const detail = lock ?? `${LINES[line].evolve[tier - 1]}, same spot${copies > 1 ? `, all ${copies}` : ""}`;
+  return item(`evolve:${line}`, `Evolve to ${LINES[line].names[tier]}`, detail, lock ? "Locked" : `${evolvePrice(line, tier, copies)}`, Boolean(lock));
+}
+
 function defenseItems(): string {
-  const liveForced = state.mode === "yearTwo" || state.mode === "longNight";
+  const liveForced = state.mode === "rematch" || state.mode === "longNight";
   const liveLocked = state.houseTier < 3 && !liveForced;
   return [
     item(
       "liveYard",
       "Live Yard",
       liveForced
-        ? "Forced on in Year Two and The Long Night"
+        ? "Forced on in Spring Rematch and The Long Night"
         : liveLocked
           ? "Unlocks at house tier 3 (Cottage)"
           : state.liveYard
@@ -1691,24 +1825,38 @@ function defenseItems(): string {
     item("stone", "Stone Rebuild", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Done" : state.fenceMaterial !== "plank" ? "Needs plank first" : "Hard stone fences", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Owned" : state.fenceMaterial !== "plank" ? "Locked" : `${PRICES.stone}`, state.fenceMaterial === "stone" || state.fenceMaterial === "steel" || state.fenceMaterial !== "plank"),
     item("steel", "Steel Rebuild", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "stone" ? "Needs stone first" : "Steel fences", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "stone" ? "Locked" : `${PRICES.steel}`, state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" || state.fenceMaterial !== "stone"),
     item("glowglass", "Glowglass Rebuild", state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "steel" ? "Needs steel first" : "Glowglass fences", state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "steel" ? "Locked" : `${PRICES.glowglass}`, state.fenceMaterial === "glowglass" || state.fenceMaterial !== "steel"),
-    item("glue", "Glue Patch", state.glueOwned ? "Owned" : "Slows bugs and stops a roll", state.glueOwned ? "Owned" : `${PRICES.glue}`, state.glueOwned),
-    item("spikes", "Spikes", state.spikesOwned ? "Owned" : "Hurts bugs while they chew", state.spikesOwned ? "Owned" : state.fenceOwned ? `${PRICES.spikes}` : "Needs fence", state.spikesOwned || !state.fenceOwned),
-    item("tallNet", "Tall Netting", state.tallNetOwned ? "Owned" : "Stops Pogo Fleas", state.tallNetOwned ? "Owned" : state.fenceOwned ? `${PRICES.tallNet}` : "Needs fence", state.tallNetOwned || !state.fenceOwned),
-    item("snap", "Snap Trap", state.snapOwned ? "Owned" : "One hard hit, then resets", state.snapOwned ? "Owned" : `${PRICES.snap}`, state.snapOwned),
-    item("popPots", "Pop Pots", state.popPotsOwned ? "Owned" : "Burst when jumpers land", state.popPotsOwned ? "Owned" : `${PRICES.popPots}`, state.popPotsOwned),
-    item("thumper", "Thumper", state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${PRICES.thumper}`, state.thumperOwned),
-    item("deepFoot", "Deep Footing", state.deepFootOwned ? "Owned" : "Stops Tunnelers", state.deepFootOwned ? "Owned" : state.fenceOwned ? `${PRICES.deepFoot}` : "Needs fence", state.deepFootOwned || !state.fenceOwned),
-    copyItem("nail", "Nail Post", "Shoots the nearest bug", cabinLock()),
-    copyItem("sprinkler", "Sprinkler", "Slows and hurts nearby bugs", cabinLock()),
-    copyItem("zapPole", "Zap Pole", "Chips nearby bugs", cabinLock()),
-    item("lobPot", "Lob Pot", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.lobPot}`, state.lobPotOwned || state.houseTier < 3),
-    item("yardLamp", "Yard Lamp", state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${PRICES.yardLamp}`, state.yardLampOwned),
-    item("scarecrow", "Scarecrow", state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${PRICES.scarecrow}`, state.scarecrowOwned),
-    item("beeBox", "Bee Box", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Clear wave 22 first" : "Friendly bees sting bugs", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Locked" : `${PRICES.beeBox}`, state.beeBoxOwned || (state.stars[21] ?? 0) === 0),
-    item("repairBench", "Repair Bench", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Clear wave 25 first" : "Mends fences during a wave", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Locked" : `${PRICES.repairBench}`, state.repairBenchOwned || (state.stars[24] ?? 0) === 0),
-    item("lookoutBell", "Lookout Bell", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Clear wave 26 first" : "Earlier digger warnings", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Locked" : `${PRICES.lookoutBell}`, state.lookoutBellOwned || (state.stars[25] ?? 0) === 0),
-    copyItem("burnerVent", "Burner Vent", "Cone of flame", (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : null),
-    item("saltRing", "Salt Ring", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Clear wave 30 first" : "Hurts soft bugs, dries slime", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Locked" : `${PRICES.saltRing}`, state.saltRingOwned || (state.stars[29] ?? 0) === 0),
+    copyItem("glue", lineName(state, "glue"), "Slows bugs and stops a roll"),
+    evolveItem("glue"),
+    item(
+      "spikes",
+      "Spikes",
+      state.fenceMaterial !== "picket" && state.fenceOwned ? "Built into plank fences and up" : state.spikesOwned ? "Owned" : "Hurts bugs while they chew",
+      state.fenceMaterial !== "picket" && state.fenceOwned ? "Built in" : state.spikesOwned ? "Owned" : state.fenceOwned ? `${PRICES.spikes}` : "Needs fence",
+      state.spikesOwned || !state.fenceOwned || state.fenceMaterial !== "picket",
+    ),
+    copyItem("snap", lineName(state, "snap"), "One hard hit, then resets"),
+    evolveItem("snap"),
+    copyItem("popPots", "Pop Pots", "Burst when jumpers land"),
+    copyItem("thumper", lineName(state, "thumper"), "Shakes diggers and sleepers"),
+    evolveItem("thumper"),
+    copyItem("nail", lineName(state, "nail"), "Shoots the nearest bug"),
+    evolveItem("nail"),
+    copyItem("sprinkler", lineName(state, "sprinkler"), "Slows and hurts nearby bugs"),
+    evolveItem("sprinkler"),
+    copyItem("zapPole", lineName(state, "zapPole"), "Chips nearby bugs"),
+    evolveItem("zapPole"),
+    copyItem("lobPot", lineName(state, "lobPot"), "Lobs splash damage"),
+    evolveItem("lobPot"),
+    copyItem("yardLamp", lineName(state, "yardLamp"), "Pulls moths and gnats"),
+    evolveItem("yardLamp"),
+    copyItem("scarecrow", lineName(state, "scarecrow"), "Absorbs hits near the house"),
+    evolveItem("scarecrow"),
+    copyItem("beeBox", lineName(state, "beeBox"), "Friendly bees sting bugs"),
+    evolveItem("beeBox"),
+    copyItem("burnerVent", lineName(state, "burnerVent"), "Cone of flame"),
+    evolveItem("burnerVent"),
+    copyItem("saltRing", "Salt Ring", "Hurts soft bugs, dries slime"),
+    copyItem("tower", "Watchtower", "Shoots the nearest bug"),
     item("cabin", "Cabin", state.houseTier >= 2 ? "Built" : (state.stars[4] ?? 0) === 0 ? "Clear wave 5 first" : "Turret post and more health", state.houseTier >= 2 ? "Built" : `${PRICES.cabin}`, state.houseTier >= 2 || (state.stars[4] ?? 0) === 0),
     item("cottage", "Cottage", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Needs Queen Crumb Trophy" : "Second fence row", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Locked" : `${PRICES.cottage}`, state.houseTier >= 3 || !state.trophies.includes("queen")),
     item("farmhouse", "Farmhouse", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Clear wave 16 first" : "Roof gun and more health", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Locked" : `${PRICES.farmhouse}`, state.houseTier >= 4 || (state.stars[15] ?? 0) === 0),
@@ -1716,6 +1864,7 @@ function defenseItems(): string {
     item("homestead", "Walled Homestead", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Needs Granny Longlegs Trophy" : "Watchtower and more health", state.houseTier >= 6 ? "Built" : !state.trophies.includes("granny") ? "Locked" : `${PRICES.homestead}`, state.houseTier >= 6 || !state.trophies.includes("granny")),
     item("stronghold", "Stronghold", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Needs Rumblegut Trophy" : "Second roof mount", state.houseTier >= 7 ? "Built" : !state.trophies.includes("rumble") ? "Locked" : `${PRICES.stronghold}`, state.houseTier >= 7 || !state.trophies.includes("rumble")),
     item("fortress", "Fortress", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Needs Lantern Moth Trophy" : "Searchlights", state.houseTier >= 8 ? "Built" : !state.trophies.includes("lantern") ? "Locked" : `${PRICES.fortress}`, state.houseTier >= 8 || !state.trophies.includes("lantern")),
+    item("villa", "Summer Villa", state.houseTier >= 9 ? "Built" : !state.trophies.includes("thunderCicada") ? "Needs Thunder Cicada Trophy (Summer)" : "Tallest house yet", state.houseTier >= 9 ? "Built" : state.houseTier < 8 || !state.trophies.includes("thunderCicada") ? "Locked" : `${PRICES.villa}`, state.houseTier >= 9 || state.houseTier < 8 || !state.trophies.includes("thunderCicada")),
   ].join("");
 }
 
@@ -1825,18 +1974,18 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
 
-function cabinLock(): string | null {
-  return state.houseTier < 2 ? "Needs the cabin" : null;
-}
-
-/** A piece the Shed sells several of: shows how many the yard has and what the next one costs. `lock` says why it can't be bought yet. */
-function copyItem(id: MultiPiece, title: string, detail: string, lock: string | null): string {
+/**
+ * A yard defense: how many the player has (and how many wait in the shed) and what the next one costs. There
+ * is no cap; past the yard's free spots a new one waits in the shed.
+ */
+function copyItem(id: PieceId, title: string, detail: string): string {
   const owned = copiesOwned(state, id);
-  const max = MAX_COPIES[id];
-  const full = owned >= max;
-  const name = owned ? `${title} ${owned}/${max}` : title;
-  const note = full ? `All ${max} bought` : lock ?? (owned ? `Add another: ${detail.toLowerCase()}` : detail);
-  return item(id, name, note, full ? "Owned" : lock ? "Locked" : `${copyPrice(id, owned)}`, full || Boolean(lock));
+  const lock = defenseLock(state, id);
+  const stored = storedCopies(state).filter((key) => key.startsWith(`${id}:`)).length;
+  const label = (LINE_IDS as string[]).includes(id) ? lineName(state, id as LineId) : title;
+  const name = owned ? `${label} ×${owned}` : label;
+  const note = lock ?? (!owned ? detail : !roomFor(state, id) ? "Yard full: the next waits in the shed" : stored ? `${stored} in the shed · add another` : `Add another: ${detail.toLowerCase()}`);
+  return item(id, name, note, lock ? "Locked" : `${copyPrice(id, owned, (LINE_IDS as string[]).includes(id) ? lineTier(state, id as LineId) : 1)}`, Boolean(lock));
 }
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {
@@ -1849,7 +1998,7 @@ function refundButton(id: string): string {
   if (lastPurchase(state)?.item === id) return `<button class="secondary refund" data-act="undo">Undo</button>`;
   const quote = sellQuote(state, id);
   // The gun card shows the next level; its Sell takes the current one.
-  const text = id === "gun" ? `Sell L${state.gunLevel}` : "Sell";
+  const text = id === "gun" ? `Sell L${gunLevelOf(state)}` : "Sell";
   if (quote.ok) return `<button class="secondary refund" data-act="sell:${id}" aria-label="Sell ${quote.label} for ${quote.refund}">${text}</button>`;
   // Tappable so a phone can read why it can't go yet.
   if (/first/.test(quote.reason)) {
@@ -1885,9 +2034,9 @@ function startsWave(act: string): boolean {
   if (act === "next") return true;
   if (state.houseHp <= 0) return false;
   if (act !== "back") return true;
-  const campaignDone = state.mode === "campaign" && state.wave >= MAX_WAVE && (state.stars[MAX_WAVE - 1] ?? 0) > 0;
-  const yearTwoDone = state.mode === "yearTwo" && state.wave >= YEAR_TWO_MAX && (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0;
-  return !campaignDone && !yearTwoDone;
+  const campaignDone = state.mode === "campaign" && state.wave >= CAMPAIGN_LAST && (state.stars[CAMPAIGN_LAST - 1] ?? 0) > 0;
+  const rematchDone = state.mode === "rematch" && state.wave >= REMATCH_MAX && waveStar(state, REMATCH_MAX) > 0;
+  return !campaignDone && !rematchDone;
 }
 
 function onAction(act: string): void {
@@ -2003,10 +2152,23 @@ function onAction(act: string): void {
     renderUi();
     return;
   }
+  if (act === "campaign") {
+    resumeCampaign(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "seasons") {
+    state.uiReturn = state.phase === "seasons" ? state.uiReturn : state.phase;
+    state.phase = "seasons";
+    persist();
+    renderUi();
+    return;
+  }
   if (act === "meta-back") {
     const back = state.uiReturn;
     state.phase = back === "play" || back === "catch" ? "shed" : back;
-    if (state.phase === "guide" || state.phase === "daily") state.phase = "shed";
+    if (state.phase === "guide" || state.phase === "daily" || state.phase === "seasons") state.phase = "shed";
     persist();
     renderUi();
     return;
@@ -2017,14 +2179,14 @@ function onAction(act: string): void {
     renderUi();
     return;
   }
-  if (act === "year-two") {
-    if (!yearTwoUnlocked(state) && (state.stars[MAX_WAVE - 1] ?? 0) === 0) {
+  if (act === "rematch") {
+    if (!rematchUnlocked(state) && (state.stars[MAX_WAVE - 1] ?? 0) === 0) {
       state.message = "Clear wave 50 first";
       persist();
       renderUi();
       return;
     }
-    enterYearTwo(state);
+    enterRematch(state);
     persist();
     renderUi();
     return;
@@ -2066,11 +2228,7 @@ function onAction(act: string): void {
       renderUi();
       return;
     }
-    state.wave += 1;
-    if (state.mode === "campaign" && state.wave > CAMPAIGN_MAX) {
-      state.mode = "yearTwo";
-      state.liveYard = true;
-    }
+    if (state.mode !== "campaign" || state.wave < CAMPAIGN_LAST) state.wave += 1;
     state.campaignWave = state.wave;
     startWave(state);
     persist();
@@ -2080,8 +2238,8 @@ function onAction(act: string): void {
   if (act === "retry" || act === "back") {
     if (
       state.mode === "campaign" &&
-      state.wave >= MAX_WAVE &&
-      (state.stars[MAX_WAVE - 1] ?? 0) > 0 &&
+      state.wave >= CAMPAIGN_LAST &&
+      (state.stars[CAMPAIGN_LAST - 1] ?? 0) > 0 &&
       state.houseHp > 0 &&
       act === "back"
     ) {
@@ -2090,9 +2248,9 @@ function onAction(act: string): void {
       return;
     }
     if (
-      state.mode === "yearTwo" &&
-      state.wave >= YEAR_TWO_MAX &&
-      (state.stars[YEAR_TWO_MAX - 1] ?? 0) > 0 &&
+      state.mode === "rematch" &&
+      state.wave >= REMATCH_MAX &&
+      waveStar(state, REMATCH_MAX) > 0 &&
       state.houseHp > 0 &&
       act === "back"
     ) {
@@ -2114,12 +2272,8 @@ function onAction(act: string): void {
       renderUi();
       return;
     }
-    if (act === "back" && (state.stars[state.wave - 1] ?? 0) > 0) {
+    if (act === "back" && waveStar(state) > 0) {
       state.wave += 1;
-      if (state.mode === "campaign" && state.wave > CAMPAIGN_MAX) {
-        state.mode = "yearTwo";
-        state.liveYard = true;
-      }
       state.campaignWave = state.wave;
     }
     startWave(state);

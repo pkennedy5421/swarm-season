@@ -10,11 +10,16 @@ import {
   type BugKind,
   type Spawn,
 } from "./data";
+import { SUMMER_LAST, summerPlan, summerYard } from "./summer";
+import { AUTUMN_LAST, autumnPlan, autumnYard } from "./autumn";
 
-export type PlayMode = "campaign" | "yearTwo" | "longNight";
+export type PlayMode = "campaign" | "rematch" | "longNight";
 
+/** Spring's last wave. Spring Rematch runs its plans as waves CAMPAIGN_MAX + 1 to REMATCH_MAX. */
 export const CAMPAIGN_MAX = 50;
-export const YEAR_TWO_MAX = 100;
+/** The campaign's last playable wave: Autumn's last. */
+export const CAMPAIGN_LAST = AUTUMN_LAST;
+export const REMATCH_MAX = 100;
 export const LONG_NIGHT_UNLOCK_WAVE = 20;
 
 /** Defense pieces that Live Yard can place / pull during a wave. */
@@ -84,10 +89,11 @@ export function chapterWave(wave: number, mode: PlayMode): number {
   return Math.max(1, wave);
 }
 
-export function modeLabel(mode: PlayMode): string {
-  if (mode === "yearTwo") return "Year Two";
+/** The mode as players see it; the campaign reads as its season. */
+export function modeLabel(mode: PlayMode, wave = 1): string {
+  if (mode === "rematch") return "Spring Rematch";
   if (mode === "longNight") return "The Long Night";
-  return "Campaign";
+  return wave > SUMMER_LAST ? "Autumn" : wave > CAMPAIGN_MAX ? "Summer" : "Spring";
 }
 
 export function chapterTitle(wave: number, mode: PlayMode): string {
@@ -95,18 +101,22 @@ export function chapterTitle(wave: number, mode: PlayMode): string {
   const chapter =
     n <= 10 ? "The Lawn" : n <= 20 ? "The Creek" : n <= 30 ? "The Orchard" : n <= 40 ? "Quarry Road" : "The Crater";
   if (mode === "longNight") return `Long Night · ${chapter}`;
-  if (mode === "yearTwo" || wave > CAMPAIGN_MAX) return `Year Two · ${chapter}`;
-  return `Quarry Road · ${chapter}`;
+  if (mode === "rematch") return `Spring Rematch · ${chapter}`;
+  if (wave > SUMMER_LAST) return `Autumn · ${autumnYard(wave).name}`;
+  if (wave > CAMPAIGN_MAX) return `Summer · ${summerYard(wave).name}`;
+  return `Spring · ${chapter}`;
 }
 
+/** The wave number players see: Spring Rematch counts its own 1-50, though its plans run as waves 51-100. */
 export function displayWave(state: { mode: PlayMode; wave: number; longNightWave: number }): number {
-  return state.mode === "longNight" ? state.longNightWave : state.wave;
+  if (state.mode === "longNight") return state.longNightWave;
+  return state.mode === "rematch" ? state.wave - CAMPAIGN_MAX : state.wave;
 }
 
 export function waveCapLabel(state: { mode: PlayMode; wave: number; longNightWave: number; longNightBest: number }): string {
   if (state.mode === "longNight") return `Night ${state.longNightWave} · best ${state.longNightBest}`;
-  if (state.mode === "yearTwo" || state.wave > CAMPAIGN_MAX) return `${state.wave}/${YEAR_TWO_MAX}`;
-  return `${state.wave}/${CAMPAIGN_MAX}`;
+  if (state.mode === "rematch") return `${state.wave - CAMPAIGN_MAX}/${REMATCH_MAX - CAMPAIGN_MAX}`;
+  return `${state.wave}/${state.wave > SUMMER_LAST ? AUTUMN_LAST : state.wave > CAMPAIGN_MAX ? SUMMER_LAST : CAMPAIGN_MAX}`;
 }
 
 /** Hp multiplier. Campaign stays 1 through the teach waves, then ramps. */
@@ -114,25 +124,33 @@ export function threatScale(state: { mode: PlayMode; wave: number; longNightWave
   if (state.mode === "longNight") {
     return LONG_NIGHT.hp + Math.min(LONG_NIGHT.hpCap, (state.longNightWave - 1) * LONG_NIGHT.hpPerNight);
   }
-  if (state.mode === "yearTwo" || state.wave > CAMPAIGN_MAX) {
+  if (state.mode === "rematch") {
     const yearIndex = state.wave - CAMPAIGN_MAX; // 1..50 for waves 51..100
-    return YEAR_TWO.hp + yearIndex * YEAR_TWO.hpPerWave;
+    return REMATCH.hp + yearIndex * REMATCH.hpPerWave;
   }
+  if (state.wave > SUMMER_LAST) return AUTUMN.hp + (state.wave - SUMMER_LAST) * AUTUMN.hpPerWave + (state.wave % 5 && state.wave > AUTUMN.markFrom ? AUTUMN.markHp + (state.wave - AUTUMN.markFrom) * AUTUMN.markHpPerWave : 0);
+  if (state.wave > CAMPAIGN_MAX) return SUMMER.hp + (state.wave - CAMPAIGN_MAX) * SUMMER.hpPerWave;
   if (state.wave <= 4) return 1;
   return 1 + Math.min(EARLY.hpCap, (state.wave - 4) * EARLY.hpPerWave) + Math.min(LATE.hpCap, lateDepth(state) * LATE.hpPerWave) + lanceDepth(state) * LATE.lanceHpPerWave;
 }
 
-/** Year Two starts a little under wave 50's skins, since its remixed waves are denser, and climbs past them. */
-export const YEAR_TWO = { hp: 3, hpPerWave: 0.03, lanceDepth: 9 };
+/** Spring Rematch starts a little under wave 50's skins, since its remixed waves are denser, and climbs past them. */
+export const REMATCH = { hp: 3, hpPerWave: 0.03, lanceDepth: 9 };
+/** Summer opens on skins a little tougher than Spring's wave 50 (Tier II is open by then) and climbs to about 5.5x. */
+export const SUMMER = { hp: 3.3, hpPerWave: 0.03, lanceDepth: 9 };
+/** Autumn opens a little past Summer's close (Tier III is coming) and climbs, faster once Mk III guns open after
+ * wave 110. Elite and boss waves (every fifth) keep the plain climb: their bosses are tuned on it. */
+export const AUTUMN = { hp: 5, hpPerWave: 0.045, markFrom: 110, markHp: 0.8, markHpPerWave: 0.05, lanceDepth: 9 };
 /** Waves 5 and up get tougher skins before the late ramp joins in. */
 export const EARLY = { hpPerWave: 0.07, hpCap: 0.5, speedPerWave: 0.012, speedCap: 0.12, chewPerWave: 0.06, chewCap: 0.6 };
 
 export function lanceDepth(state: { mode: PlayMode; wave: number }): number {
-  if (state.mode === "yearTwo" || (state.mode === "campaign" && state.wave > CAMPAIGN_MAX)) return YEAR_TWO.lanceDepth;
+  if (state.mode === "rematch") return REMATCH.lanceDepth;
+  if (state.mode === "campaign" && state.wave > CAMPAIGN_MAX) return SUMMER.lanceDepth;
   return lateDepth(state) ? Math.max(0, state.wave - LATE.lanceAfter) : 0;
 }
 
-/** Waves into the late ramp: campaign past wave 15, and all of Year Two. 0 in The Long Night. */
+/** Waves into the late ramp: campaign past wave 15, and all of Spring Rematch. 0 in The Long Night. */
 export function lateDepth(state: { mode: PlayMode; wave: number }): number {
   if (state.mode === "longNight") return 0;
   return Math.max(0, state.wave - LATE_AFTER);
@@ -156,11 +174,13 @@ export function getWavePlan(state: {
   rng: number;
 }): Spawn[] {
   if (state.mode === "longNight") return longNightPlan(state.longNightWave, state.rng);
-  if (state.wave > CAMPAIGN_MAX) return yearTwoPlan(state.wave);
+  if (state.mode === "rematch") return rematchPlan(Math.max(CAMPAIGN_MAX + 1, state.wave));
+  if (state.wave > SUMMER_LAST) return autumnPlan(state.wave);
+  if (state.wave > CAMPAIGN_MAX) return summerPlan(state.wave);
   return (state.mode === "campaign" ? CAMPAIGN_WAVES : WAVES)[state.wave - 1] ?? [];
 }
 
-function buildYearTwoPlan(waveNum: number): Spawn[] {
+function buildRematchPlan(waveNum: number): Spawn[] {
   const baseIndex = (waveNum - 1) % CAMPAIGN_MAX;
   const base = WAVES[baseIndex] ?? [];
   const yearDepth = Math.floor((waveNum - 1) / CAMPAIGN_MAX); // 1 for 51–100
@@ -197,12 +217,12 @@ function buildYearTwoPlan(waveNum: number): Spawn[] {
     }
   }
   const yearIndex = waveNum - CAMPAIGN_MAX;
-  const ramped = withLateRamp(mergeSpawns(remixed, extra), waveNum, YEAR_TWO_RAMP.depth + Math.floor(yearIndex * YEAR_TWO_RAMP.depthPerWave));
+  const ramped = withLateRamp(mergeSpawns(remixed, extra), waveNum, REMATCH_RAMP.depth + Math.floor(yearIndex * REMATCH_RAMP.depthPerWave));
   return withFinalSwarm(ramped, waveNum, finalSwarmSize(waveNum));
 }
 
-/** Year Two plans get the late ramp's swarm and Ironbacks as if they were this many waves past wave 15. */
-const YEAR_TWO_RAMP = { depth: 33, depthPerWave: 0.2 };
+/** Spring Rematch plans get the late ramp's swarm and Ironbacks as if they were this many waves past wave 15. */
+const REMATCH_RAMP = { depth: 33, depthPerWave: 0.2 };
 
 function buildLongNightPlan(nightWave: number, seed: number): Spawn[] {
   const tier = Math.min(4, Math.floor((nightWave - 1) / 5));
@@ -253,7 +273,7 @@ function buildLongNightPlan(nightWave: number, seed: number): Spawn[] {
 
 const LONG_NIGHT = { hp: 1.3, hpPerNight: 0.08, hpCap: 2.6, swarm: 6, swarmPerNight: 0.5, swarmCap: 30, ironbacks: 3, ironbacksPerNight: 0.8, ironbackCap: 24 };
 
-/** Plans are read every tick, so each Year Two wave and night is built once. */
+/** Plans are read every tick, so each Spring Rematch wave and night is built once. */
 function cached<T extends unknown[]>(build: (...args: T) => Spawn[]): (...args: T) => Spawn[] {
   const plans = new Map<string, Spawn[]>();
   return (...args: T) => {
@@ -267,7 +287,7 @@ function cached<T extends unknown[]>(build: (...args: T) => Spawn[]): (...args: 
   };
 }
 
-export const yearTwoPlan = cached(buildYearTwoPlan);
+export const rematchPlan = cached(buildRematchPlan);
 export const longNightPlan = cached(buildLongNightPlan);
 
 function mergeSpawns(...parts: Spawn[][]): Spawn[] {

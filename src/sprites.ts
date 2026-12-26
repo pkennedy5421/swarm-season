@@ -193,7 +193,120 @@ const BUG_SPRITE: Record<BugKind, SpriteKey> = {
   glowHornet: "glowHornet",
   glowShield: "glowShield",
   glowRammer: "glowRammer",
+  sandFlea: "flea",
+  strider: "dart",
+  dung: "pill",
+  cornBorer: "tunneler",
+  cricket: "chirp",
+  katydid: "jumper",
+  mosquito: "sipper",
+  earwig: "pouncer",
+  horsefly: "hornet",
+  firefly: "moth",
+  sunBeetle: "crystal",
+  locust: "hornet",
+  duneCrab: "twins",
+  husk: "boots",
+  floatBeetle: "hive",
+  carousel: "prism",
+  stormMantis: "shard",
+  sandQueen: "queen",
+  thunderCicada: "cicada",
+  matriarch: "lantern",
+  ringmaster: "roach",
+  locustKing: "airlift",
+  weevil: "pill",
+  mite: "pack",
+  acorn: "rammer",
+  leafMimic: "moth",
+  woolly: "worm",
+  barkBeetle: "termite",
+  ciderWasp: "hornet",
+  ciderSlug: "slime",
+  batMoth: "moth",
+  orbWeaver: "netter",
+  frostGnat: "gnat",
+  emberBeetle: "shield",
+  gourdGuard: "twins",
+  leafColossus: "boots",
+  barnOwl: "hive",
+  ciderVat: "prism",
+  frostStag: "rhino",
+  gourdGolem: "jumbo",
+  scarecrowMantis: "shard",
+  batwing: "lantern",
+  headlessStag: "rammer",
+  frostWidow: "granny",
 };
+
+/** Summer bugs reuse a Spring sprite washed in their own color until they get art of their own. */
+const TINT: Partial<Record<BugKind, string>> = {
+  sandFlea: "#e8c878",
+  strider: "#5a8ab8",
+  dung: "#7a5028",
+  cornBorer: "#d8c060",
+  cricket: "#6a9a30",
+  katydid: "#50b050",
+  mosquito: "#a07060",
+  earwig: "#a04028",
+  horsefly: "#404860",
+  firefly: "#f0e040",
+  sunBeetle: "#f0a020",
+  locust: "#a0b040",
+  duneCrab: "#d8a060",
+  husk: "#c8b050",
+  floatBeetle: "#f080a8",
+  carousel: "#e8b0f0",
+  stormMantis: "#7080c0",
+  sandQueen: "#d8b068",
+  thunderCicada: "#5a8a3a",
+  matriarch: "#a06070",
+  ringmaster: "#c03838",
+  locustKing: "#8a9a20",
+  weevil: "#e88030",
+  mite: "#d03030",
+  acorn: "#a07030",
+  leafMimic: "#e07828",
+  woolly: "#7a4018",
+  barkBeetle: "#6a4020",
+  ciderWasp: "#e0a820",
+  ciderSlug: "#d09830",
+  batMoth: "#3a2a40",
+  orbWeaver: "#d0a830",
+  frostGnat: "#c0e0f0",
+  emberBeetle: "#d04820",
+  gourdGuard: "#e87828",
+  leafColossus: "#c86820",
+  barnOwl: "#c8a888",
+  ciderVat: "#d89838",
+  frostStag: "#b0d0e8",
+  gourdGolem: "#e86a18",
+  scarecrowMantis: "#b89858",
+  batwing: "#2a1a30",
+  headlessStag: "#4a3020",
+  frostWidow: "#d0e8f8",
+};
+const tinted = new Map<BugKind, HTMLCanvasElement>();
+
+/** The bug's sprite, washed in its Summer color if it has one. */
+function spriteFor(kind: BugKind, img: HTMLImageElement): CanvasImageSource {
+  const color = TINT[kind];
+  if (!color) return img;
+  let canvas = tinted.get(kind);
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const g = canvas.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = 0.45;
+    g.fillStyle = color;
+    g.fillRect(0, 0, img.width, img.height);
+    tinted.set(kind, canvas);
+  }
+  return canvas;
+}
 
 function loadOne(key: SpriteKey): Promise<void> {
   return new Promise((resolve) => {
@@ -277,7 +390,7 @@ export function drawSpriteBug(
   ctx.translate(bug.x, bug.y);
   ctx.rotate(rot);
   if (def.glow) drawPadded(ctx, glowOf(key, img, destH), -destW / 2, -destH / 2, destW, destH);
-  else ctx.drawImage(img, -destW / 2, -destH / 2, destW, destH);
+  else ctx.drawImage(spriteFor(bug.kind, img), -destW / 2, -destH / 2, destW, destH);
   ctx.restore();
 
   if (bug.pebble && bug.pebble > 0) {

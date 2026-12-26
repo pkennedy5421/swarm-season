@@ -1,9 +1,10 @@
 /** Arrange yard on the canvas: what a tap or drag lands on, and the outlines, spot markers and drag ghost. */
 
 import type { GameState } from "./game";
-import { isMulti, ownedCopies, parseCopyKey, placeKind, placedSpots, type PlaceKind } from "./arrange";
-import { PIECE_ART, SLOT_IDS, fenceRow, pieceRect, slotPoint, type PieceId, type SlotId } from "./layout";
+import { occupantOf, ownedCopies, parseCopyKey, placeKind, placedSpots, type PlaceKind } from "./arrange";
+import { PIECE_ART, SLOT_IDS, fenceRow, placementRect, slotPlacement, type PieceId, type SlotId } from "./layout";
 import { defenseScale, pieceScale } from "./yard";
+import { LINE_IDS, lineName, type LineId } from "./tiers";
 
 type G = CanvasRenderingContext2D;
 type Box = [number, number, number, number];
@@ -36,9 +37,11 @@ export const PIECE_NAMES: Record<PieceId, string> = {
   beeBox: "Bee Box",
 };
 
-export function copyName(key: string): string {
+/** A copy's name in the Arrange view, at its line's tier. */
+export function copyName(key: string, state?: Pick<GameState, "tiers">): string {
   const { piece, copy } = parseCopyKey(key);
-  return isMulti(piece) ? `${PIECE_NAMES[piece]} ${copy + 1}` : PIECE_NAMES[piece];
+  const name = state && (LINE_IDS as string[]).includes(piece) ? lineName(state, piece as LineId) : PIECE_NAMES[piece];
+  return copy > 0 ? `${name} ${copy + 1}` : name;
 }
 
 /** Fingers cover more than the art, so taps reach a little past each box. */
@@ -58,13 +61,12 @@ function centerDist(box: Box, x: number, y: number): number {
 function copyBox(state: GameState, key: string): Box | null {
   const { piece, copy } = parseCopyKey(key);
   const at = placedSpots(state, piece)[copy];
-  return at ? pieceRect(piece, at.x, at.y, defenseScale()) : null;
+  return at ? placementRect(piece, at) : null;
 }
 
 /** Box `piece` would fill in `slot` on the current view. */
 function slotBox(state: GameState, slot: SlotId, piece: PieceId): Box {
-  const at = slotPoint(fenceRow(state), slot, piece);
-  return pieceRect(piece, at.x, at.y, defenseScale());
+  return placementRect(piece, slotPlacement(fenceRow(state), slot, piece));
 }
 
 /** The placed copy under (x, y): the one standing furthest forward, as it is drawn on top. */
@@ -122,15 +124,28 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
   }
   ctx.setLineDash([]);
 
+  if (!ui.selected) {
+    // The empty cells, faintly, so the grid shows before anything is picked up.
+    ctx.strokeStyle = "rgba(246,240,228,0.45)";
+    ctx.fillStyle = "rgba(246,240,228,0.12)";
+    for (const slot of SLOT_IDS) {
+      if (occupantOf(state, slot)) continue;
+      const mark = markerAt(state, slot);
+      ctx.beginPath();
+      ctx.ellipse(mark.x, mark.ground, mark.rx, 7 * grow * mark.scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
   if (ui.selected) {
     const { piece } = parseCopyKey(ui.selected);
     for (const { slot, kind } of targetsFor(state, ui.selected)) {
       const box = slotBox(state, slot, piece);
       const hot = slot === ui.hover;
-      const cx = (box[0] + box[2]) / 2;
-      const ground = box[3] - 4 * grow;
+      const mark = markerAt(state, slot);
       ctx.beginPath();
-      ctx.ellipse(cx, ground, PIECE_ART[piece].hw * grow + 4, 8 * grow, 0, 0, Math.PI * 2);
+      ctx.ellipse(mark.x, mark.ground, mark.rx, 7 * grow * mark.scale, 0, 0, Math.PI * 2);
       if (kind === "move") {
         ctx.fillStyle = hot ? "rgba(140,230,110,0.75)" : "rgba(140,230,110,0.38)";
         ctx.fill();
@@ -157,7 +172,7 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
       ctx.shadowBlur = 10;
       roundRect(ctx, box, 6 * line, false);
       ctx.shadowBlur = 0;
-      label(ctx, copyName(ui.selected), (box[0] + box[2]) / 2, box[1] - 6 * line);
+      label(ctx, copyName(ui.selected, state), (box[0] + box[2]) / 2, box[1] - 6 * line);
     }
     if (ui.drag) {
       const art = PIECE_ART[piece];
@@ -169,10 +184,16 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
       ctx.strokeStyle = "#fff4d6";
       ctx.lineWidth = 2 * line;
       roundRect(ctx, ghost, 6 * line, false);
-      label(ctx, copyName(ui.selected), ui.drag.x, ghost[1] - 6 * line);
+      label(ctx, copyName(ui.selected, state), ui.drag.x, ghost[1] - 6 * line);
     }
   }
   ctx.restore();
+}
+
+/** A cell's ground marker: as wide as the widest standing piece would be there. */
+function markerAt(state: GameState, slot: SlotId): { x: number; ground: number; rx: number; scale: number } {
+  const at = slotPlacement(fenceRow(state), slot, "sprinkler");
+  return { x: at.x, ground: at.ground, rx: PIECE_ART.sprinkler.hw * defenseScale() * at.scale, scale: Math.max(0.6, at.scale) };
 }
 
 function roundRect(ctx: G, box: Box, r: number, fill: boolean): void {

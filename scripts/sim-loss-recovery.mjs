@@ -1,5 +1,5 @@
 import { PRICES } from "../src/data.ts";
-import { EMERGENCY_PATCH, buy, newGame, repairCost, startWave, tick } from "../src/game.ts";
+import { EMERGENCY_PATCH, buy, gunLevelOf, newGame, repairCost, startWave, tick } from "../src/game.ts";
 
 function fail(message) {
   console.error(message);
@@ -32,7 +32,7 @@ const afterThree = state.credits;
 
 // Spend down in the Shed like the review's player, then lose wave 4.
 buy(state, "fence");
-while (state.credits >= PRICES.gunLevel(state.gunLevel + 1)) buy(state, "gun");
+while (state.credits >= PRICES.gunLevel(gunLevelOf(state) + 1)) buy(state, "gun");
 state.wave = 4;
 play(state, false);
 

@@ -4,7 +4,6 @@ function gearUp(state) {
   state.credits = 800000;
   state.stars = Array.from({ length: 50 }, () => 3);
   state.trophies = ["queen", "pinch", "granny", "rumble"];
-  state.gunLevel = 12;
   for (const item of [
     "cabin",
     "cottage",
@@ -20,12 +19,9 @@ function gearUp(state) {
     "steel",
     "glowglass",
     "glue",
-    "spikes",
-    "tallNet",
     "snap",
     "popPots",
     "thumper",
-    "deepFoot",
     "nail",
     "sprinkler",
     "zapPole",
@@ -33,8 +29,6 @@ function gearUp(state) {
     "yardLamp",
     "scarecrow",
     "beeBox",
-    "repairBench",
-    "lookoutBell",
     "burnerVent",
     "saltRing",
     "salt",
@@ -53,6 +47,7 @@ function gearUp(state) {
   ]) {
     buy(state, item);
   }
+  for (const gun of state.ownedGuns) state.gunLevels[gun] = 12;
   state.gunId = "lance";
   state.houseHp = state.houseMax;
 }

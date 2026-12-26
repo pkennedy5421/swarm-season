@@ -112,7 +112,8 @@ const GUN_SHORT: Record<GunId, string> = {
   lance: "Lance",
 };
 
-const HUD_PREF_KEY = "swarm-season-hud";
+// Where the HUD choice lived before it moved into the save (v14).
+const OLD_HUD_PREF_KEY = "swarm-season-hud";
 const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle]";
 
 type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab";
@@ -141,8 +142,11 @@ let hudSig = "";
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
 /** A press on the yard in Arrange yard: where it started and the copy under it, if any. */
 let arrangePress: { id: number; x: number; y: number; key: string | null; moved: boolean } | null = null;
-// The wave HUD starts collapsed so the boxes don't hide bugs.
-let hudOpen = loadHudOpen();
+try {
+  localStorage.removeItem(OLD_HUD_PREF_KEY);
+} catch {
+  // Storage unavailable; nothing to tidy.
+}
 
 // The stylesheet sizes the phone button stacks from these.
 document.documentElement.style.setProperty("--side-clear", String(SIDE_CLEAR));
@@ -165,6 +169,7 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "b" || event.key === "B") useHelper("bomb");
   if (event.key === "p" || event.key === "P") useHelper("kit");
   if (event.key === "o" || event.key === "O") useHelper("decoy");
+  if ((event.key === "i" || event.key === "I") && state.phase === "play") toggleHud();
   const gunIndex = Number(event.key) - 1;
   if (gunIndex >= 0 && gunIndex < GUN_KEYS.length) {
     switchGun(GUN_KEYS[gunIndex]);
@@ -390,21 +395,9 @@ function onHudPress(target: HTMLElement | null): boolean {
   return true;
 }
 
-function loadHudOpen(): boolean {
-  try {
-    return localStorage.getItem(HUD_PREF_KEY) === "open";
-  } catch {
-    return false;
-  }
-}
-
 function toggleHud(): void {
-  hudOpen = !hudOpen;
-  try {
-    localStorage.setItem(HUD_PREF_KEY, hudOpen ? "open" : "closed");
-  } catch {
-    // Storage unavailable: the choice lasts until the page closes.
-  }
+  state.hudOpen = !state.hudOpen;
+  persist();
   updateHud();
 }
 
@@ -962,7 +955,6 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
       <div class="topbar">
         <div class="pill" data-hud="wave"></div>
         <div class="pill" data-hud="credits"></div>
-        <div class="pill" data-hud="house"></div>
       </div>
       <div class="bounty"><span data-hud="bounty"></span></div>
       <div class="topbar topbar-secondary">
@@ -990,15 +982,17 @@ function updateHud(): void {
   const field = (name: string) => hud.querySelector(`[data-hud="${name}"]`);
   const bugs = livingBugs(state);
   setText(field("summary"), `House ${Math.floor(state.houseHp)} · ${bugs} ${bugs === 1 ? "bug" : "bugs"}`);
-  setText(field("chevron"), hudOpen ? "▴" : "▾");
-  hud.querySelector("[data-hud-toggle]")?.setAttribute("aria-expanded", String(hudOpen));
+  setText(field("chevron"), state.hudOpen ? "▴" : "▾");
+  const toggle = hud.querySelector("[data-hud-toggle]");
+  toggle?.setAttribute("aria-expanded", String(state.hudOpen));
+  const tip = `${state.hudOpen ? "Hide" : "Show"} wave info${touchUi() ? "" : " (I)"}`;
+  if (toggle && toggle.getAttribute("title") !== tip) toggle.setAttribute("title", tip);
   const boxes = hud.querySelector<HTMLElement>("#hud-boxes");
-  if (boxes) boxes.hidden = !hudOpen;
+  if (boxes) boxes.hidden = !state.hudOpen;
   setText(field("wave"), `${modeLabel(state.mode)} ${waveCapLabel(state)}`);
   setText(field("credits"), `${state.credits} Credits`);
-  setText(field("house"), `House ${Math.floor(state.houseHp)}`);
   setText(field("pending"), pending || "No drops yet");
-  setText(field("gun"), `${GUNS[state.gunId].name} · ${bugs} bugs`);
+  setText(field("gun"), GUNS[state.gunId].name);
   setText(field("helpers"), `B ${state.bugBombs} · P ${state.patchKits} · O ${state.picnicDecoys}`);
   const bounty = field("bounty") as HTMLElement | null;
   const width = `${(state.bounty / 50) * 100}%`;
@@ -1830,7 +1824,9 @@ function onAction(act: string): void {
   }
   if (act === "reset-confirm") {
     if (!savesBlocked()) clearSave();
+    const hudOpen = state.hudOpen;
     state = newGame();
+    state.hudOpen = hudOpen;
     notice = null;
     persist();
     renderUi();

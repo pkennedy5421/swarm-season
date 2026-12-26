@@ -98,6 +98,8 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
+import { bugVisible } from "./night";
+import { drawNight, drawNightBanner, nightCue, nightNote } from "./nightView";
 import { placeCopy, placeKind, placedSpots, putBack, roomFor, slotOf, storeCopy, storedCopies } from "./arrange";
 import { copyAt, copyName, drawArrange, targetAt, type ArrangeUi } from "./arrangeView";
 import { SELL_SHARE, itemOfCopy, lastPurchase, sellItem, sellQuote, undoPurchase } from "./sell";
@@ -670,9 +672,11 @@ function draw(): void {
   }
   for (const piece of yardPieces(ctx, state, bar)) piece.draw();
   drawRoofMounts(ctx, state);
+  // Bugs and shots go on top of the dark: a bug that can be seen is drawn in full.
+  drawNight(ctx, state, viewW);
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
   for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
-  for (const bug of state.bugs) if (bug.alive) drawBug(bug);
+  for (const bug of state.bugs) if (bug.alive && bugVisible(state, bug)) drawBug(bug);
   drawFenceChips(ctx, state.fenceChips);
   drawShots(ctx, state.shots, state.time);
   for (const flash of state.zapFlashes) drawZapFlash(flash);
@@ -696,6 +700,8 @@ function draw(): void {
 
   const swarm = swarmCue(state);
   if (swarm > 0) drawSwarmBanner(swarm);
+  const night = nightCue(state);
+  if (night > 0) drawNightBanner(ctx, state, night);
 
   if (paused && inWaveView()) {
     ctx.fillStyle = "#1a221488";
@@ -1452,6 +1458,7 @@ function renderUi(): void {
     overlay.innerHTML = `<div class="panel">
       <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${displayWave(state)} done`}</h1>
       <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
+      ${night ? "" : nightLine(lost ? state.wave : state.wave + 1)}
       ${news}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
       ${suggestionHtml(state)}
@@ -1559,6 +1566,12 @@ function noticeHtml(kind: Notice): string {
   </div>`;
 }
 
+/** Warns of a night attack coming up next. */
+function nightLine(wave: number): string {
+  const note = nightNote(state, wave);
+  return note ? `<p class="night-note">${note}</p>` : "";
+}
+
 function shedHtml(): string {
   // The store backend loads asynchronously and never on the web, so a saved Store tab shows Offense until then.
   const tab = state.shedTab === "store" && !shop.enabled ? "offense" : state.shedTab;
@@ -1594,6 +1607,7 @@ function shedHtml(): string {
         <p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
         <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
         ${state.message ? `<p class="muted">${state.message}</p>` : ""}
+        ${state.mode === "longNight" ? "" : nightLine(waveStar(state) > 0 ? state.wave + 1 : state.wave)}
         ${saveStatusHtml()}
       </div>
       <div class="row shed-tabs">
@@ -1899,6 +1913,7 @@ function defenseItems(): string {
     evolveItem("burnerVent"),
     copyItem("saltRing", "Salt Ring", "Hurts soft bugs, dries slime"),
     copyItem("tower", "Watchtower", "Shoots the nearest bug"),
+    copyItem("floodLight", "Flood Light", "Lights the lawn on night attacks"),
     item("cabin", "Cabin", state.houseTier >= 2 ? "Built" : (state.stars[4] ?? 0) === 0 ? "Clear wave 5 first" : "Turret post and more health", state.houseTier >= 2 ? "Built" : `${PRICES.cabin}`, state.houseTier >= 2 || (state.stars[4] ?? 0) === 0),
     item("cottage", "Cottage", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Needs Queen Crumb Trophy" : "Second fence row", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Locked" : `${PRICES.cottage}`, state.houseTier >= 3 || !state.trophies.includes("queen")),
     item("farmhouse", "Farmhouse", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Clear wave 16 first" : "Roof gun and more health", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Locked" : `${PRICES.farmhouse}`, state.houseTier >= 4 || (state.stars[15] ?? 0) === 0),

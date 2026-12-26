@@ -7,7 +7,8 @@ import { SCARECROW_HP, ZAP_FLASH_LIFE, defenseActive, scarecrowMax, sprinklerRan
 import type { LiveSlotKey } from "./modes";
 import { HOME_ART, PIECE_ART, decoyPosition, fenceRow, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, type PieceId } from "./layout";
 import { pieceCount, placedSpots } from "./arrange";
-import { defenseScale, laneScale } from "./yard";
+import { defenseScale, laneCenterX, laneScale } from "./yard";
+import { nightAttack } from "./night";
 import { LINE_IDS, lineTier, tierNumeral, type LineId } from "./tiers";
 
 type G = CanvasRenderingContext2D;
@@ -381,6 +382,39 @@ export function drawRoofMounts(ctx: G, state: GameState): void {
     }, fit);
     ctx.restore();
   }
+}
+
+/* ---------- Flood Light: a lamp on a bracket, bolted to the house ---------- */
+
+function paintFloodBracket(g: G): void {
+  box(g, -5, -9, 10, 9, iron(g, -5, 5), 1.5);
+  for (const y of [-6.5, -2.5]) oval(g, 0, y, 1, 1, "#eef0f2");
+  line(g, "#4a5258", 2.6, 0, -8, 0, -15);
+  oval(g, 0, -15, 2.4, 2.4, iron(g, -2.4, 2.4));
+}
+
+/** Pivot at the origin, lens facing up. */
+function paintFloodHead(g: G): void {
+  poly(g, iron(g, -9, 9), -9, -5, 9, -5, 6.5, 5, -6.5, 5);
+  for (const x of [-3.5, 0, 3.5]) line(g, "#2c3236", 0.9, x, -1, x, 3.5);
+  box(g, -10, -7.5, 20, 3.4, lit(g, -10, 10, "#f4f6f8", "#aab2b8", "#4a5258"), 1);
+  oval(g, 0, -7.6, 8, 2.6, "#fff6c8");
+  oval(g, -2, -8, 3, 1, "#ffffff");
+}
+
+function drawFloodLight(ctx: G, state: GameState, x: number, ground: number, scale: number): void {
+  const side = x < laneCenterX() ? -1 : 1;
+  const pivot = ground - PIECE_ART.floodLight.foot;
+  const tilt = side * 0.38;
+  if (nightAttack(state) && state.phase === "play") {
+    const lens = { x: x + Math.sin(tilt) * 8, y: pivot - Math.cos(tilt) * 8 };
+    const glow = ctx.createRadialGradient(lens.x, lens.y, 1, lens.x, lens.y, 22);
+    glow.addColorStop(0, "rgba(255,246,200,0.95)");
+    glow.addColorStop(1, "rgba(255,246,200,0)");
+    oval(ctx, lens.x, lens.y, 22, 22, glow);
+  }
+  put(ctx, bake("floodBracket", 6, 18, scale, paintFloodBracket, false), x, ground);
+  rotated(ctx, x, pivot, tilt, () => put(ctx, bake("floodHead", 11, 9, scale, paintFloodHead, false, 6), 0, 0));
 }
 
 /* ---------- Fortress searchlights, beside the fixed house guns ---------- */
@@ -903,6 +937,7 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false
   add("scarecrow", shows(state, "scarecrow", arranging), (x, y, i) => drawScarecrow(ctx, state.scarecrowHps[i] ?? scarecrowMax(state), x, y, scale, bar, scarecrowMax(state)));
   add("yardLamp", shows(state, "yardLamp", arranging), (x, y) => drawLamp(ctx, state, x, y, scale));
   add("beeBox", shows(state, "beeBox", arranging), (x, y) => drawBeeBox(ctx, state, x, y, scale));
+  add("floodLight", state.floodLightOwned, (x, y) => drawFloodLight(ctx, state, x, y, scale));
 
   if (state.decoyLife > 0) {
     const decoy = decoyPosition(state.houseTier, fenceRow(state), state.decoyX, state.decoyY);

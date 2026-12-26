@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { PRICES, SAVE_VERSION } from "../src/data.ts";
 import { buy, copiesOwned, copyPrice, gunLevelOf, migrateSave, newGame, startWave, tick } from "../src/game.ts";
-import { ARRANGE_PIECES, FLAT_PIECES, SLOT_IDS, slotAllows } from "../src/layout.ts";
+import { ARRANGE_PIECES, FLAT_PIECES, HOUSE_PIECES, HOUSE_SLOTS, SLOT_IDS, slotAllows } from "../src/layout.ts";
 import { copyKey, ownedCopies, placeCopy, slotOf, storeCopy } from "../src/arrange.ts";
 import { SELL_SHARE, sellItem, sellQuote, undoPurchase } from "../src/sell.ts";
 import { LINE_IDS, RETIRED, RETIRED_FLAG, lineTier, tierPriceFactor } from "../src/tiers.ts";
@@ -92,8 +92,10 @@ for (const piece of ARRANGE_PIECES) {
   const state = unlocked();
   const line = LINE_IDS.includes(piece);
   const initial = copiesOwned(state, piece);
+  // House pieces stop at one per house mount.
+  const extra = HOUSE_PIECES.includes(piece) ? HOUSE_SLOTS.length - initial : 3;
   let last = 0;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < extra; i++) {
     const before = state.credits;
     const price = copyPrice(piece, copiesOwned(state, piece));
     assert.equal(buy(state, piece), "Bought", `${piece} copy ${i + 1}`);
@@ -102,7 +104,7 @@ for (const piece of ARRANGE_PIECES) {
     assert.ok(price > last, `${piece}: price rises`);
     last = price;
   }
-  assert.equal(copiesOwned(state, piece), initial + 3);
+  assert.equal(copiesOwned(state, piece), initial + extra);
 
   if (line) {
     for (const tier of [2, 3]) {
@@ -127,12 +129,12 @@ for (const piece of ARRANGE_PIECES) {
 
   // Move the first copy to a lawn cell and a house-side cell.
   const key = copyKey(piece, 0);
-  for (const side of ["L2-", "HL"]) {
+  for (const side of HOUSE_PIECES.includes(piece) ? ["R"] : ["L2-", "HL"]) {
     if (FLAT_PIECES.includes(piece) && side === "HL") continue;
     storeCopy(state, key);
     // Clear the other copies of this defense so wide flat marks have room to move.
     if (FLAT_PIECES.includes(piece)) for (let i = 1; i < copiesOwned(state, piece); i++) storeCopy(state, copyKey(piece, i));
-    const target = SLOT_IDS.find((slot) => slot.startsWith(side) && slotAllows(slot, piece) && placeCopy(state, key, slot));
+    const target = [...SLOT_IDS, ...HOUSE_SLOTS].find((slot) => slot.startsWith(side) && slotAllows(slot, piece) && placeCopy(state, key, slot));
     assert.ok(target, `${piece}: moves to a ${side} cell`);
   }
 

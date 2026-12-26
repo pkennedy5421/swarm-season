@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { SAVE_VERSION } from "../src/data.ts";
 import { buy, migrateSave, newGame, startWave, tick } from "../src/game.ts";
 import { copyKey, ownedCopies, placeCopy, placeKind, putBack, slotOf, spotOf, storeCopy } from "../src/arrange.ts";
-import { ARRANGE_PIECES, FENCE_Y, FLAT_PIECES, HOME_COLS, HOME_ROWS, SLOT_IDS, cellBox, slotAllows, slotPlacement } from "../src/layout.ts";
+import { ARRANGE_PIECES, FENCE_Y, FLAT_PIECES, HOME_COLS, HOME_ROWS, HOUSE_PIECES, SLOT_IDS, cellBox, slotAllows, slotPlacement } from "../src/layout.ts";
 import { configureYard, laneScale, mapLaneX } from "../src/yard.ts";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
-const STANDING = ARRANGE_PIECES.filter((piece) => !FLAT_PIECES.includes(piece));
+const STANDING = ARRANGE_PIECES.filter((piece) => !FLAT_PIECES.includes(piece) && !HOUSE_PIECES.includes(piece));
 const ADDED = ["HL", "HR"].flatMap((side) => Array.from({ length: HOME_ROWS }, (_, row) => `${side}${row}-2`));
 
 function alone(piece) {

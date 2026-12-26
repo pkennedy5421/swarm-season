@@ -1,4 +1,4 @@
-import { BUGS, DEFENSE_POWER, GUNS, LINEAR_COPIES, MAX_GUN_LEVEL, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
+import { BUGS, DEFENSE_POWER, GUNS, LINEAR_COPIES, MAX_GUN_LEVEL, MAX_WAVE, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
 import {
   EMERGENCY_PATCH,
   SPRINKLER_RANGE,
@@ -16,7 +16,8 @@ import {
   type GameState,
 } from "./game";
 import { GUIDE_TIPS } from "./guide";
-import { ARRANGE_PIECES, type PieceId } from "./layout";
+import { ARRANGE_PIECES, HOUSE_PIECES, HOUSE_SLOTS, type PieceId } from "./layout";
+import { NIGHT, nightWaves } from "./night";
 import { storedCopies } from "./arrange";
 import {
   GUN_MARK_POWERS,
@@ -348,7 +349,7 @@ function houseInfo(tier: number, what: string, lock: string): ShedInfo {
 export function shedInfo(state: GameState, id: string): ShedInfo | null {
   if (id.startsWith("equip:")) return shedInfo(state, id.slice(6));
   const info = baseInfo(state, id);
-  if (info && (ARRANGE_PIECES as string[]).includes(id)) info.stats.push(copies(state, id as PieceId));
+  if (info && (ARRANGE_PIECES as string[]).includes(id) && !(HOUSE_PIECES as string[]).includes(id)) info.stats.push(copies(state, id as PieceId));
   return info;
 }
 
@@ -554,6 +555,24 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
         what: "A watchtower that shoots the nearest bug anywhere in the yard. The Walled Homestead brings the first.",
         stats: [`${def(N.towerHit)} damage every ${N.towerEvery} s, shots pass through one bug`, "Needs the Walled Homestead", NO_IRONBACK],
       };
+    case "floodLight": {
+      const owned = copiesOwned(state, "floodLight");
+      const next = state.mode === "longNight" ? undefined : nightWaves(state.wave, state.wave + 20)[0];
+      const shown = next && state.mode === "rematch" ? next - MAX_WAVE : next;
+      return {
+        what: "A flood lamp bolted to the house. On a night attack it lights its side of the lawn, so you and your turrets see bugs long before they reach the fence.",
+        stats: [
+          "Night attacks come every 5 to 7 waves: the yard goes dark and bugs stay hidden until they reach your front fence",
+          `Each light covers its half of the lane, a little past the middle, out to near the far edge of the yard. Two light it all`,
+          "Turrets, roof guns and homing shots only aim at bugs they can see",
+          `Night attacks pay ${Math.round(NIGHT.clearBonus * 100)}% more clear bonus`,
+          `Only on the house: ${HOUSE_SLOTS.length} mounts, one light each. Needs the Cabin`,
+          `You have ${owned} of ${HOUSE_SLOTS.length}.${owned < HOUSE_SLOTS.length ? ` The next costs ${copyPrice("floodLight", owned)}.` : ""}${shown ? ` Next night attack: wave ${shown}.` : ""}`,
+        ],
+        good: "Night attacks, especially fliers and fast bugs that would reach the fence unseen.",
+        weak: "Does nothing in daylight. Yard Lamps also light a small pool around themselves at night.",
+      };
+    }
     case "stronghold":
       return {
         what: "Adds a second, twin-barrel roof mount.",

@@ -5,6 +5,7 @@ import * as data from "../src/data.ts";
 import { buy, copiesOwned, copyPrice, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 import { roomFor } from "../src/arrange.ts";
 import { getWavePlan } from "../src/modes.ts";
+import { bugVisible } from "../src/night.ts";
 
 const { BUGS, ELEMENTS } = data;
 // main before this change had no ECONOMY export; these were its numbers.
@@ -36,7 +37,7 @@ const STRATEGIES = {
 
 /** What a sensible player buys first, then everything else the Shed sells, extra posts, poles, sprinklers and burners included. `gun:N` levels the held gun (the newest bought) to N. */
 const SHOPPING = [
-  "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
+  "nailGun", "fence", "spikes", "cabin", "floodLight", "glue", "gun:3", "zap", "snap", "plank", "cottage", "floodLight", "fence2", "gun:5",
   "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "gun:9", "steel", "lobPot",
   "brick", "fence3", "lance", "gun:12", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
   "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
@@ -144,7 +145,7 @@ function jitterPlan(plan, rand) {
 }
 
 function aim(state, rand, spread) {
-  const living = state.bugs.filter((bug) => bug.alive && !bug.dug && !bug.faded && bug.y > 0);
+  const living = state.bugs.filter((bug) => bug.alive && !bug.dug && !bug.faded && bug.y > 0 && bugVisible(state, bug));
   if (!living.length) return;
   const bridge = state.bridges.find((item) => item.hp > 0);
   if (bridge && !living.some((bug) => bug.y > 200)) {

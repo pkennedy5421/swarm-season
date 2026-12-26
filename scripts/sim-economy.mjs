@@ -6,6 +6,7 @@
 import { BUGS, ELEMENTS, ECONOMY, GUNS, MAX_GUN_LEVEL, PRICES } from "../src/data.ts";
 import { buy, copyPrice, enterLongNight, gunLevelOf, leaveLongNight, longNightUnlocked, newGame, repairCost, startWave, tick } from "../src/game.ts";
 import { getWavePlan } from "../src/modes.ts";
+import { bugVisible } from "../src/night.ts";
 /** The standard build the catalogue counts; copies past these are unlimited and cost more. */
 const MAX_COPIES = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3 };
 import { LINE_IDS, evolvePrice, gunMarkPrice } from "../src/tiers.ts";
@@ -26,7 +27,7 @@ const STRATEGIES = {
 
 /** sim-difficulty's shopping order, then the guns it leaves out. `gun:N` levels the held gun to N. */
 const SHOPPING = [
-  "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
+  "nailGun", "fence", "spikes", "cabin", "floodLight", "glue", "gun:3", "zap", "snap", "plank", "cottage", "floodLight", "fence2", "gun:5",
   "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "gun:9", "steel", "lobPot",
   "brick", "fence3", "lance", "gun:12", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
   "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
@@ -80,7 +81,7 @@ function seeded(seed) {
 }
 
 function aim(state, rand, spread) {
-  const living = state.bugs.filter((bug) => bug.alive && !bug.dug && !bug.faded && bug.y > 0);
+  const living = state.bugs.filter((bug) => bug.alive && !bug.dug && !bug.faded && bug.y > 0 && bugVisible(state, bug));
   if (!living.length) return;
   const bridge = state.bridges.find((item) => item.hp > 0);
   if (bridge && !living.some((bug) => bug.y > 200)) {

@@ -112,7 +112,8 @@ export type PieceId =
   | "scarecrow"
   | "yardLamp"
   | "beeBox"
-  | "repairBench";
+  | "repairBench"
+  | "floodLight";
 
 /** Art box around a piece's ground contact, which sits `foot` below its gameplay point. */
 export const PIECE_ART: Record<PieceId | "decoy" | "roofGun" | "roofGun2", { hw: number; h: number; foot: number; bar?: boolean }> = {
@@ -132,6 +133,7 @@ export const PIECE_ART: Record<PieceId | "decoy" | "roofGun" | "roofGun2", { hw:
   yardLamp: { hw: 12, h: 46, foot: 10 },
   beeBox: { hw: 15, h: 34, foot: 10 },
   repairBench: { hw: 17, h: 34, foot: 10 },
+  floodLight: { hw: 12, h: 22, foot: 15 },
   decoy: { hw: 24, h: 34, foot: 12 },
   roofGun: { hw: 15, h: 27, foot: 10 },
   roofGun2: { hw: 15, h: 27, foot: 10 },
@@ -280,11 +282,31 @@ export type SlotId = string;
 
 export const ARRANGE_PIECES: PieceId[] = [
   "glue", "saltRing", "snap", "popPots", "thumper", "sprinkler", "burnerVent", "zapPole", "lobPot",
-  "nail", "tower", "scarecrow", "yardLamp", "beeBox",
+  "nail", "tower", "scarecrow", "yardLamp", "beeBox", "floodLight",
 ];
 
 /** Ground marks: never shrunk, drawn under everything, and may share ground with standing pieces. */
 export const FLAT_PIECES: PieceId[] = ["glue", "saltRing"];
+
+/** Mounts on the house itself, left and right eave. Kept apart from the grid's cells. */
+export const HOUSE_SLOTS: SlotId[] = ["RL", "RR"];
+/** Pieces that stand only on a house mount, never in a grid cell. */
+export const HOUSE_PIECES: PieceId[] = ["floodLight"];
+
+export function isHouseSlot(slot: SlotId): boolean {
+  return HOUSE_SLOTS.includes(slot);
+}
+
+/** A house mount on the current view: high on the house's front corner, so its beam clears the wall. */
+export function houseMountPlacement(tier: number, slot: SlotId): Placement {
+  const [left, top, right, bottom] = houseBounds(Math.max(2, tier));
+  const w = right - left;
+  const h = bottom - top;
+  const x = slot === "RL" ? left + w * 0.13 : right - w * 0.13;
+  const y = top + h * 0.56;
+  const scale = Math.min(1, w / (178 * defenseScale()));
+  return { x, y, ground: y + PIECE_ART.floodLight.foot * defenseScale() * scale, scale };
+}
 
 export const LAWN_ROWS = 3;
 export const LAWN_COLS = 8;
@@ -334,7 +356,8 @@ export function cellBox(fenceRowIndex: number, slot: SlotId): [number, number, n
 
 /** True if `piece` can stand in `slot`: anything fits any cell, but a ground mark needs lawn room for its width. */
 export function slotAllows(slot: SlotId, piece: PieceId): boolean {
-  if (!SLOT_SET.has(slot)) return false;
+  if (isHouseSlot(slot)) return HOUSE_PIECES.includes(piece);
+  if (!SLOT_SET.has(slot) || HOUSE_PIECES.includes(piece)) return false;
   if (!FLAT_PIECES.includes(piece)) return true;
   if (!isLawnSlot(slot)) return false;
   const box = cellBox(0, slot);

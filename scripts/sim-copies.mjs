@@ -2,7 +2,7 @@
 // once the grid is full the rest wait in the shed.
 import { PRICES } from "../src/data.ts";
 import { burnerSpots, buy, copiesOwned, copyPrice, newGame, nailPostSpots, sprinklerSpots, startWave, tick } from "../src/game.ts";
-import { ARRANGE_PIECES, SLOT_IDS } from "../src/layout.ts";
+import { ARRANGE_PIECES, HOUSE_SLOTS, SLOT_IDS } from "../src/layout.ts";
 import { ownedCopies, placedSpots, slotOf, storedCopies } from "../src/arrange.ts";
 
 const failures = [];
@@ -29,13 +29,13 @@ for (const id of ARRANGE_PIECES) {
     last = price;
   }
 }
-// Two of each of the 14 defenses is 28 pieces; four more Nail Posts make six, and other defenses fill the rest.
+// Two of each of the 14 grid defenses is 28 pieces, and two Flood Lights fill the house mounts; four more Nail Posts make six, and other defenses fill the rest.
 for (let i = 0; i < 4; i++) buy(state, "nail");
-while (ownedCopies(state).length < SLOT_IDS.length) {
+while (ownedCopies(state).length < SLOT_IDS.length + HOUSE_SLOTS.length) {
   const id = ["sprinkler", "zapPole", "burnerVent", "scarecrow"].sort((a, b) => copiesOwned(state, a) - copiesOwned(state, b))[0];
   if (buy(state, id) !== "Bought") break;
 }
-check(ownedCopies(state).length === SLOT_IDS.length && ownedCopies(state).every((key) => slotOf(state, key)), "every piece bought so far stands in its own cell", storedCopies(state));
+check(ownedCopies(state).length === SLOT_IDS.length + HOUSE_SLOTS.length && ownedCopies(state).every((key) => slotOf(state, key)), "every piece bought so far stands in its own cell", storedCopies(state));
 
 // Every Nail Post shoots during a real wave.
 state.wave = 22;
@@ -78,7 +78,7 @@ placedSpots(state, "zapPole").forEach((pole, i) => {
 });
 
 // Keep buying: the grid fills, and then copies wait in the shed.
-while (ownedCopies(state).filter((key) => slotOf(state, key)).length < SLOT_IDS.length) buy(state, "sprinkler");
+while (ownedCopies(state).filter((key) => SLOT_IDS.includes(slotOf(state, key))).length < SLOT_IDS.length) buy(state, "sprinkler");
 check(buy(state, "beeBox") === "Bought" && storedCopies(state).includes(`beeBox:${copiesOwned(state, "beeBox") - 1}`), "a copy bought with the grid full waits in the shed");
 
 if (failures.length) {

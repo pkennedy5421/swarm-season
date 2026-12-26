@@ -3,7 +3,7 @@
  * applies to every copy, so each copy keeps its Arrange slot. No DOM.
  */
 
-import { GUNS, PRICES, type FenceMaterial, type GunId } from "./data";
+import { COPY_PAST_CAP_JUMP, COPY_PRICE_GROWTH, GUNS, LINEAR_COPIES, PRICES, type FenceMaterial, type GunId } from "./data";
 import type { GameState } from "./game";
 import { seasonName, seasonReached } from "./seasons";
 
@@ -75,9 +75,16 @@ export function tierPriceFactor(tier: number): number {
   return Math.pow(TIER_PRICE_STEP, tier - 1);
 }
 
-/** Evolving a line: the next tier's price for every copy the yard holds. */
+/**
+ * Evolving a line: the next tier's price for every copy the yard holds. Copies past the old caps climb as their
+ * purchase prices do, so buying extras first and evolving afterwards doesn't skip the tier's price.
+ */
 export function evolvePrice(line: LineId, tier: number, copies: number): number {
-  return Math.round((PRICES[line] * tierPriceFactor(tier + 1) * Math.max(1, copies)) / 50) * 50;
+  const count = Math.max(1, copies);
+  const linear = LINEAR_COPIES[line] ?? 1;
+  let weight = Math.min(count, linear);
+  for (let i = linear; i < count; i++) weight += COPY_PAST_CAP_JUMP * COPY_PRICE_GROWTH ** (i - linear);
+  return Math.round((PRICES[line] * tierPriceFactor(tier + 1) * weight) / 50) * 50;
 }
 
 /* ---------- guns ---------- */

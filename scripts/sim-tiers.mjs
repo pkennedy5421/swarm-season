@@ -2,7 +2,7 @@
 // and hits harder; guns reach Mk II at level 12; retired Shed items are refunded in full and built in elsewhere.
 import { GUNS, MAX_GUN_LEVEL, PRICES, SAVE_VERSION } from "../src/data.ts";
 import { buy, copyPrice, evolveLock, gunPower, migrateSave, newGame, scarecrowMax, startWave, tick } from "../src/game.ts";
-import { MAX_COPIES } from "../src/layout.ts";
+import { SLOT_IDS } from "../src/layout.ts";
 import { placeCopy, slotOf, storeCopy } from "../src/arrange.ts";
 import { shedInfo } from "../src/shedInfo.ts";
 import {
@@ -53,11 +53,12 @@ function yard(trophies) {
 
 // Evolve in place: the price is per copy, every copy keeps its slot, and the yard hits harder.
 const state = yard(["queen", "pinch", "granny", "rumble", "lantern"]);
-placeCopy(state, "nail:1", "tower") || placeCopy(state, "nail:1", "scarecrow");
+placeCopy(state, "nail:1", SLOT_IDS.find((slot) => !Object.values(state.yardLayout).includes(slot)));
 storeCopy(state, "nail:2");
-const before = JSON.stringify(state.yardLayout);
+const layoutJson = (layout) => JSON.stringify(Object.entries(layout).sort(([a], [b]) => a.localeCompare(b)));
+const before = layoutJson(state.yardLayout);
 for (const line of LINE_IDS) {
-  const copies = line in MAX_COPIES ? 3 : 1;
+  const copies = ["nail", "zapPole", "sprinkler", "burnerVent"].includes(line) ? 3 : 1;
   const price = evolvePrice(line, 1, copies);
   check(price === Math.round((PRICES[line] * 2.5 * copies) / 50) * 50, `${line}: Tier II costs 2.5x per copy`, price);
   const credits = state.credits;
@@ -65,9 +66,9 @@ for (const line of LINE_IDS) {
   check(lineTier(state, line) === 2 && lineName(state, line) === LINES[line].names[1], `${line}: now ${LINES[line].names[1]}`, lineName(state, line));
   check(buy(state, `evolve:${line}`) !== "Bought", `${line}: no Tier III yet`);
 }
-check(JSON.stringify(state.yardLayout) === before, "evolving moves nothing in Arrange yard", { before, after: state.yardLayout });
+check(layoutJson(state.yardLayout) === before, "evolving moves nothing in Arrange yard", { before, after: state.yardLayout });
 check(slotOf(state, "nail:2") === null, "a stored copy stays stored and evolves too");
-check(state.scarecrowHp === 90 * TIER_POWER[1] && scarecrowMax(state) === 144, "Straw Golem: 144 health", state.scarecrowHp);
+check(state.scarecrowHps[0] === 90 * TIER_POWER[1] && scarecrowMax(state) === 144, "Straw Golem: 144 health", state.scarecrowHps);
 // Zap Poles, Sprinklers and Burner Vents are at their cap of 3 here; Nail Posts go to 8.
 {
   const next = copyPrice("nail", 3, 2);
@@ -121,6 +122,7 @@ check(nail && Math.abs(nail.damage - 8 * TIER_POWER[1]) < 1e-9, "Rivet Turret: 1
   old.yardLayout = { "lookoutBell:0": "lookoutBell", "repairBench:0": "repairBench" };
   delete old.tiers;
   delete old.gunMarks;
+  old.paid = Object.fromEntries(RETIRED.map((item) => [item, [PRICES[item]]]));
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
   const refund = RETIRED.reduce((sum, item) => sum + PRICES[item], 0);
   check(migrated.version === SAVE_VERSION && migrated.credits === 1000 + refund, `v16 save: +${refund} refunded`, migrated.credits);

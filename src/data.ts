@@ -2,7 +2,12 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 20;
+/**
+ * Save versions, each migration running once in order:
+ * 16 paid ledger and Undo; 17 per-gun levels; 18 tier lines and retired items; 19 seasons and Spring Rematch;
+ * 20 Summer and Long Night return; 21 Autumn, Hail Cannon and Summer Villa; 22 Arrange grid and unlimited copies.
+ */
+export const SAVE_VERSION = 22;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 
@@ -970,10 +975,15 @@ export const MAX_GUN_LEVEL = 12;
 /** A newly bought gun starts at this share of the best level among the guns already owned, rounded up. */
 export const NEW_GUN_LEVEL_SHARE = 0.5;
 
-/** Each extra Nail Post, Zap Pole or Sprinkler costs this much more of the base price than the one before. */
+/** Each extra copy of a defense costs this much more of the base price than the one before. */
 export const COPY_PRICE_STEP = 0.5;
 /** Burner Vents climb faster: each one burns a whole column of the lawn. */
 export const BURNER_COPY_STEP = 1;
+/** Copies sold at the gentle step above: what the yard used to hold of each (plus the Homestead's free Watchtower). Pieces not listed had one. */
+export const LINEAR_COPIES: Record<string, number> = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3, tower: 2 };
+/** The first copy past those costs this many times its stepped price, and each one after `COPY_PRICE_GROWTH` times more again. */
+export const COPY_PAST_CAP_JUMP = 4;
+export const COPY_PRICE_GROWTH = 1.6;
 
 export const PRICES = {
   fence: 900,
@@ -996,6 +1006,8 @@ export const PRICES = {
   lookoutBell: 4350,
   burnerVent: 7200,
   saltRing: 6600,
+  /** Each Watchtower past the one the Walled Homestead brings. */
+  tower: 12000,
   nail: 1650,
   plank: 2250,
   stone: 4800,

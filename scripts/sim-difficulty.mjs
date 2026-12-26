@@ -1,8 +1,9 @@
 // Win rate per wave band for idle, casual and active players who all spend the same earned Credits.
-// npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,rematch,night] [--json=out.json] [--report]
+// npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,rematch,night] [--json=out.json] [--report] [--extras]
 // --report prints the numbers without failing on the targets.
 import * as data from "../src/data.ts";
-import { buy, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
+import { buy, copiesOwned, copyPrice, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
+import { roomFor } from "../src/arrange.ts";
 import { getWavePlan } from "../src/modes.ts";
 
 const { BUGS, ELEMENTS } = data;
@@ -46,6 +47,9 @@ const SHOPPING = [
   "hail", "villa",
   ...["nail", "zapPole", "sprinkler", "burnerVent", "lobPot", "snap", "glue", "beeBox", "yardLamp", "scarecrow", "thumper"].map((line) => `evolve:${line}`), "mark:lance",
 ];
+
+/** What --extras keeps buying, in turn. */
+const EXTRAS = ["nail", "zapPole", "sprinkler", "burnerVent", "lobPot"];
 
 const planCache = new Map();
 function payingPlan(mode, wave) {
@@ -99,6 +103,15 @@ function gearUp(state, mode, wave) {
       const reached = gunLevelOf(state);
       buy(state, "gun");
       if (gunLevelOf(state) === reached) break;
+    }
+  }
+  // --extras: copies are unlimited, so spend what's left on more turrets while the yard has free cells.
+  if ("extras" in args) {
+    for (let i = 0; i < 200; i++) {
+      const piece = EXTRAS[i % EXTRAS.length];
+      if (!roomFor(state, piece) || buy(state, piece) !== "Bought") {
+        if (EXTRAS.every((each) => !roomFor(state, each) || state.credits < copyPrice(each, copiesOwned(state, each)))) break;
+      }
     }
   }
   state.houseHp = state.houseMax;

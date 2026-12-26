@@ -99,7 +99,8 @@ let flash = 0;
 let shake = 0;
 const SHAKE_TIME = 0.45;
 
-const reducedMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionPreference = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+const reducedMotion = motionPreference?.matches ?? false;
 
 const CLOD_COLORS = ["#5a4630", "#6e5638", "#4a3a26", "#7a8a48", "#56702e", "#8a7350"];
 const EMBER_COLORS = ["#fff4c0", "#ffd060", "#ff9a30", "#ff6a20"];
@@ -356,6 +357,13 @@ export function bombBlast(before: BugLook[], after: { id: number; alive: boolean
 
 export function blastsActive(): boolean {
   return flash > 0 || shake > 0 || flung.length + bits.length + puffs.length + rings.length + marks.length + glows.length > 0;
+}
+
+/** Hold a cleared yard until the airborne explosion ends. Ground scorch and splats are leftover decals
+ *  that linger for several seconds, so they don't hold up the next screen. */
+export function holdForBlast(): boolean {
+  if (motionPreference?.matches) return false;
+  return flash > 0 || shake > 0 || flung.length + bits.length + puffs.length + rings.length + glows.length > 0;
 }
 
 export function stepBlasts(dt: number): void {

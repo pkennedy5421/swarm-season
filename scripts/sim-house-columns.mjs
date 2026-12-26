@@ -39,11 +39,15 @@ for (const side of ["HL", "HR"]) {
     const centers = boxes.map((box) => (box[0] + box[2]) / 2).sort((a, b) => a - b);
     assert.ok(Math.abs(centers[1] - centers[0] - (centers[2] - centers[1])) < 1e-9, `${side} row ${row}: evenly spaced`);
     for (const box of boxes) {
-      assert.ok(Math.abs(box[2] - box[0] - 24.5) < 1e-9);
+      assert.ok(Math.abs(box[2] - box[0] - (boxes[0][2] - boxes[0][0])) < 1e-9);
       assert.equal(box[1], boxes[0][1]);
       assert.equal(box[3], boxes[0][3]);
     }
-    for (const col of [0, 1]) assert.equal(slotPlacement(0, `${side}${row}-${col}`, "nail").x, originalX[side][col]);
+    // Existing copies keep their slot ids and move only slightly to make room for clear gaps.
+    for (const col of [0, 1]) {
+      const x = slotPlacement(0, `${side}${row}-${col}`, "nail").x;
+      assert.ok(Math.abs(x - originalX[side][col]) <= 12, `${side}${row}-${col}: existing column moved too far`);
+    }
     const added = slotPlacement(0, `${side}${row}-2`, "nail").x;
     assert.ok(Math.abs(added - 195) < Math.abs(originalX[side][side === "HL" ? 1 : 0] - 195), "added column is nearest the house");
   }

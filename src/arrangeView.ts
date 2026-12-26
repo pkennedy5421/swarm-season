@@ -2,7 +2,7 @@
 
 import type { GameState } from "./game";
 import { occupantOf, ownedCopies, parseCopyKey, placeKind, placedSpots, type PlaceKind } from "./arrange";
-import { PIECE_ART, SLOT_IDS, fenceRow, placementRect, slotPlacement, type PieceId, type SlotId } from "./layout";
+import { PIECE_ART, SLOT_IDS, fenceRow, homeCellRect, placementRect, slotPlacement, type PieceId, type SlotId } from "./layout";
 import { defenseScale, pieceScale } from "./yard";
 import { LINE_IDS, lineName, type LineId } from "./tiers";
 
@@ -193,6 +193,10 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
 /** A cell's ground marker: as wide as the widest standing piece would be there. */
 function markerAt(state: GameState, slot: SlotId): { x: number; ground: number; rx: number; scale: number } {
   const at = slotPlacement(fenceRow(state), slot, "sprinkler");
+  if (at.clip) {
+    const [left, top, right, bottom] = homeCellRect(slot);
+    return { x: (left + right) / 2, ground: (top + bottom) / 2, rx: (right - left) * 0.36, scale: 0.6 };
+  }
   return { x: at.x, ground: at.ground, rx: PIECE_ART.sprinkler.hw * defenseScale() * at.scale, scale: Math.max(0.6, at.scale) };
 }
 

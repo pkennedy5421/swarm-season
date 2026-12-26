@@ -5,7 +5,7 @@
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
 import { SCARECROW_HP, ZAP_FLASH_LIFE, defenseActive, scarecrowMax, sprinklerRange, zapPoleRange, type GameState } from "./game";
 import type { LiveSlotKey } from "./modes";
-import { PIECE_ART, roofGun2At, roofGunAt, roofScale, type PieceId } from "./layout";
+import { HOME_ART, PIECE_ART, roofGun2At, roofGunAt, roofScale, type PieceId } from "./layout";
 import { pieceCount, placedSpots } from "./arrange";
 import { defenseScale, laneScale } from "./yard";
 import { houseArtRect } from "./sprites";
@@ -17,6 +17,8 @@ type Sprite = { canvas: HTMLCanvasElement; left: number; top: number; w: number;
 
 const INK = "#1a120a";
 const OUTLINE = 1.2;
+/** True while painting a piece in the smaller cells beside the house. */
+let homeDrawing = false;
 
 /* ---------- sprite cache ---------- */
 
@@ -118,7 +120,7 @@ function drawTierMark(ctx: G, id: PieceId, x: number, ground: number, tier: numb
   ctx.globalAlpha = 0.55;
   ctx.fillStyle = "rgba(255,206,92,0.5)";
   ctx.beginPath();
-  ctx.ellipse(x, ground - 2, Math.min(art.hw, 30) + 4, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, ground - 2, homeDrawing ? (HOME_ART[id]?.hw ?? art.hw) : Math.min(art.hw, 30) + 4, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
   const top = ground - Math.min(art.h, 60) - 6;
@@ -442,11 +444,12 @@ function paintLamp(g: G): void {
 
 function drawLamp(ctx: G, state: GameState, x: number, y: number, scale: number): void {
   const pulse = 0.85 + Math.sin(state.time * 3) * 0.15;
-  const glow = ctx.createRadialGradient(x, y - 36, 2, x, y - 36, 24);
+  const radius = homeDrawing ? 12 : 24;
+  const glow = ctx.createRadialGradient(x, y - 36, 2, x, y - 36, radius);
   glow.addColorStop(0, "rgba(255,226,120,0.6)");
   glow.addColorStop(1, "rgba(255,226,120,0)");
   ctx.globalAlpha = pulse;
-  oval(ctx, x, y - 36, 24, 24, glow);
+  oval(ctx, x, y - 36, radius, radius, glow);
   ctx.globalAlpha = 1;
   put(ctx, bake("lamp", 11, 47, scale, paintLamp), x, y);
 }
@@ -849,11 +852,29 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false
       const tier = tierOf(state, id);
       pieces.push({
         base,
-        draw: () =>
-          grown(ctx, spot.x, base, () => {
-            draw(spot.x, base, copy);
-            drawTierMark(ctx, id, spot.x, base, tier);
-          }, spot.scale),
+        draw: () => {
+          const paint = () =>
+            grown(ctx, spot.x, base, () => {
+              draw(spot.x, base, copy);
+              drawTierMark(ctx, id, spot.x, base, tier);
+            }, spot.scale);
+          if (!spot.clip) {
+            paint();
+            return;
+          }
+          const [left, top, right, bottom] = spot.clip;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(left, top, right - left, bottom - top);
+          ctx.clip();
+          homeDrawing = true;
+          try {
+            paint();
+          } finally {
+            homeDrawing = false;
+            ctx.restore();
+          }
+        },
       });
     });
   };

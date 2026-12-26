@@ -163,6 +163,11 @@ canvas.addEventListener("pointermove", onPointerMove);
 canvas.addEventListener("pointerup", onPointerUp);
 canvas.addEventListener("pointercancel", onPointerUp);
 window.addEventListener("keydown", (event) => {
+  if (notice === "confirm-sell" && event.key === "Escape") {
+    event.preventDefault();
+    onAction("sell-cancel");
+    return;
+  }
   if (notice) return;
   if (event.code === "Space") {
     event.preventDefault();
@@ -1251,23 +1256,29 @@ function askSell(target: { item: string; copy: number | undefined }): void {
 
 function sellNoticeHtml(): string {
   const quote = pendingSell ? sellQuote(state, pendingSell.item, pendingSell.copy) : null;
+  const where = state.phase === "arrange" ? " in-arrange" : "";
+  const dialog = `role="dialog" aria-modal="true" aria-labelledby="sell-title"`;
   if (!quote?.ok) {
-    return `<div class="panel notice">
-      <h1>Can't sell that</h1>
+    return `<div class="panel notice sell-notice${where}" ${dialog}>
+      <h1 id="sell-title">Can't sell that yet</h1>
       <p>${quote?.reason ?? "Nothing picked"}</p>
-      <div class="panel-actions"><button data-act="sell-cancel">Back</button></div>
+      <div class="panel-actions"><button data-act="sell-cancel" data-focus>Back</button></div>
     </div>`;
   }
   const leaves = quote.placed ? `<p class="muted">It comes out of the yard.</p>` : "";
-  const ends = state.undo.length ? `<p class="muted">Selling keeps everything bought before it: Undo ends for those.</p>` : "";
-  return `<div class="panel notice sell-notice">
-    <h1>Sell ${quote.label}?</h1>
-    <p>You get back <strong>${quote.refund} Credits</strong>, ${Math.round(SELL_SHARE * 100)}% of the ${quote.paid} paid.</p>
+  const ends = state.undo.length ? `<p class="muted">Selling also ends Undo for your other purchases.</p>` : "";
+  const share = Math.round(SELL_SHARE * 100);
+  const basis = quote.estimated
+    ? `${share}% of ${quote.paid}, its estimated price from before the Shed kept receipts`
+    : `${share}% of the ${quote.paid} paid`;
+  return `<div class="panel notice sell-notice${where}" ${dialog}>
+    <h1 id="sell-title">Sell ${quote.label}?</h1>
+    <p>You get back <strong>${quote.refund} Credits</strong>, ${basis}.</p>
     ${leaves}
     ${ends}
     <div class="panel-actions">
       <button class="danger" data-act="sell-confirm" data-arm disabled>Sell for ${quote.refund}</button>
-      <button data-act="sell-cancel">Keep it</button>
+      <button data-act="sell-cancel" data-focus>Keep it</button>
     </div>
   </div>`;
 }
@@ -1364,6 +1375,7 @@ function renderUi(): void {
     button.addEventListener("click", () => onAction(button.getAttribute("data-act") || ""));
   });
   // Destructive buttons arm after a beat so a double tap on the button underneath can't hit them.
+  overlay.querySelector<HTMLButtonElement>("button[data-focus]")?.focus();
   overlay.querySelectorAll<HTMLButtonElement>("button[data-arm]").forEach((button) => {
     window.setTimeout(() => {
       button.disabled = false;
@@ -1505,7 +1517,7 @@ function undoBarHtml(): string {
   if (!last) return "";
   const earlier = state.undo.length - 1;
   const more = earlier > 0 ? ` · ${earlier} more before it` : "";
-  return `<div class="undo-bar" role="status">
+  return `<div class="undo-bar">
     <p>Bought <strong>${last.label}</strong> for ${last.paid}<small>Full refund until the next wave${more}</small></p>
     <button class="secondary" data-act="undo">Undo</button>
   </div>`;
@@ -1711,9 +1723,13 @@ function item(id: string, title: string, detail: string, label: string, disabled
 function refundButton(id: string): string {
   if (lastPurchase(state)?.item === id) return `<button class="secondary refund" data-act="undo">Undo</button>`;
   const quote = sellQuote(state, id);
-  if (quote.ok) return `<button class="secondary refund" data-act="sell:${id}" aria-label="Sell ${quote.label} for ${quote.refund}">Sell</button>`;
+  // The gun card shows the next level; its Sell takes the current one.
+  const text = id === "gun" ? `Sell L${state.gunLevel}` : "Sell";
+  if (quote.ok) return `<button class="secondary refund" data-act="sell:${id}" aria-label="Sell ${quote.label} for ${quote.refund}">${text}</button>`;
   // Tappable so a phone can read why it can't go yet.
-  if (/first/.test(quote.reason)) return `<button class="secondary refund blocked" data-act="sell:${id}">Sell</button>`;
+  if (/first/.test(quote.reason)) {
+    return `<button class="secondary refund blocked" data-act="sell:${id}" aria-disabled="true" aria-label="Sell ${quote.label}: ${quote.reason}">${text}</button>`;
+  }
   return "";
 }
 

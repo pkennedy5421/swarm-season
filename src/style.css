@@ -259,11 +259,12 @@ button.danger {
 .item small { display: block; color: #6a5840; font-weight: 500; }
 .item-buttons {
   display: flex;
-  gap: 6px;
+  gap: 10px;
   align-items: center;
   flex-shrink: 0;
 }
-.item-buttons .refund { padding: 8px 10px; font-size: 13px; }
+/* 44 px tall: on a just-bought copy, Undo sits beside an active Buy. */
+.item-buttons .refund { min-height: 44px; min-width: 52px; padding: 8px 10px; font-size: 13px; }
 .item-buttons .refund.blocked { opacity: 0.6; }
 
 /* The last purchase, with Undo, until the next wave. */
@@ -281,12 +282,18 @@ button.danger {
 }
 .undo-bar p { min-width: 0; }
 .undo-bar small { display: block; color: #6a5840; font-size: 12px; }
-.undo-bar button { padding: 8px 16px; flex-shrink: 0; }
+.undo-bar button { min-height: 44px; padding: 8px 16px; flex-shrink: 0; }
 
 /* A short card at the bottom, so the yard and a piece picked in Arrange yard stay in view. */
 .panel.sell-notice {
   height: auto;
   align-self: end;
+}
+
+/* From Arrange yard the card takes the Arrange panel's place at the top, clear of the fences and the house. */
+.panel.sell-notice.in-arrange {
+  align-self: start;
+  padding-bottom: 14px;
 }
 .muted { color: #6a5840; }
 .meta-row { margin-top: 4px; }
@@ -920,5 +927,18 @@ button.danger {
   .arrange-tray .row {
     flex-direction: column;
     overflow: visible;
+  }
+
+  /* A sell confirm from Arrange yard stands where the Arrange panel was. */
+  .panel.sell-notice.in-arrange {
+    position: fixed;
+    left: 8px;
+    top: 8px;
+    width: calc(var(--yard-left) - 18px);
+    padding: 16px 14px;
+  }
+
+  .panel.sell-notice.in-arrange h1 {
+    font-size: 26px;
   }
 }

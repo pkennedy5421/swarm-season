@@ -91,7 +91,7 @@ function everything() {
 {
   const state = unlocked();
   for (const item of everything()) buy(state, item);
-  const sellable = [...SINGLES.filter((id) => !["spikes", "tallNet", "deepFoot"].includes(id)), "spikes", "tallNet", "deepFoot", "fence", "fence2", "fence3", ...MATERIALS.slice().reverse(), ...GUN_IDS, ...HELPERS];
+  const sellable = [...SINGLES.filter((id) => !["spikes", "tallNet", "deepFoot"].includes(id)), "spikes", "tallNet", "deepFoot", ...MATERIALS.slice().reverse(), "fence", "fence2", "fence3", ...GUN_IDS, ...HELPERS];
   for (const item of sellable) {
     const paid = state.paid[item].at(-1);
     const credits = state.credits;
@@ -179,15 +179,57 @@ function everything() {
   for (const item of ["cabin", "fence", "spikes", "plank", "stone", "salt"]) buy(state, item);
   check(!sellQuote(state, "pellet").ok, "the starter Pellet can't be sold");
   check(!sellQuote(state, "cabin").ok, "a house can't be sold");
-  check(sellQuote(state, "fence").reason.includes("Spikes"), "the fence waits for its add-ons", sellQuote(state, "fence"));
+  check(sellQuote(state, "fence").reason.includes("Stone"), "the fence waits for its rebuilds", sellQuote(state, "fence"));
   check(sellQuote(state, "plank").reason.includes("Stone"), "only the newest rebuild sells", sellQuote(state, "plank"));
   check(!sellQuote(state, "repair").ok, "repairs can't be sold");
+  sellItem(state, "stone");
+  sellItem(state, "plank");
+  check(sellQuote(state, "fence").reason.includes("Spikes"), "the fence waits for its add-ons", sellQuote(state, "fence"));
   state.fenceHp -= 100;
   sellItem(state, "spikes");
   check(sellQuote(state, "fence").reason.includes("Mend"), "a damaged fence must be mended first", sellQuote(state, "fence"));
+  // Owned but never paid for (a future reward, a debug save): nothing to refund.
+  state.glueOwned = true;
+  check(sellQuote(state, "glue").reason === "Not bought in the Shed" && sellItem(state, "glue") === "Not bought in the Shed", "an unpaid item can't be sold", sellQuote(state, "glue"));
   state.gunId = "salt";
   sellItem(state, "salt");
   check(state.gunId === "pellet", "selling the held gun switches back to the Pellet", state.gunId);
+}
+
+// 7b. Selling the fence and buying it back never stacks a rebuild's bonus.
+{
+  for (const material of MATERIALS) {
+    const state = unlocked();
+    buy(state, "fence");
+    for (const step of MATERIALS.slice(0, MATERIALS.indexOf(material) + 1)) buy(state, step);
+    const max = state.fenceMax;
+    check(!sellQuote(state, "fence").ok && sellItem(state, "fence").includes("first"), `${material}: the fence can't be sold under a rebuild`);
+    check(state.fenceOwned && state.fenceMax === max, `${material}: the fence is untouched`);
+    for (let loop = 0; loop < 4; loop++) {
+      for (const step of MATERIALS.slice(0, MATERIALS.indexOf(material) + 1).reverse()) sellItem(state, step);
+      sellItem(state, "fence");
+      buy(state, "fence");
+      check(state.fenceMax === 230 && state.fenceHp === 230, `${material} loop ${loop}: a rebought fence is a picket fence`, state.fenceMax);
+      for (const step of MATERIALS.slice(0, MATERIALS.indexOf(material) + 1)) buy(state, step);
+      check(state.fenceMax === max, `${material} loop ${loop}: rebuilding gives the same fence as before`, { max, now: state.fenceMax });
+    }
+  }
+  // Bought with a rebuild already on record and a scaled max (how the loop used to compound), the fence still starts from its base.
+  const scaled = unlocked();
+  Object.assign(scaled, { fenceMaterial: "plank", fenceMax: 437, fenceHp: 0 });
+  buy(scaled, "fence");
+  check(scaled.fenceMax === 437 && scaled.fenceHp === 437, "a fence bought on Plank gets Plank health, not Plank twice", scaled.fenceMax);
+  // The other rows were already built from their base; a rebuilt yard rebuys them at the material's health.
+  const state = unlocked();
+  for (const item of ["cabin", "cottage", "farmhouse", "brick", "fence", "fence2", "fence3", "plank"]) buy(state, item);
+  const rows = [state.fence2Max, state.fence3Max];
+  for (let loop = 0; loop < 3; loop++) {
+    sellItem(state, "fence2");
+    sellItem(state, "fence3");
+    buy(state, "fence2");
+    buy(state, "fence3");
+  }
+  check(state.fence2Max === rows[0] && state.fence3Max === rows[1], "outer rows don't grow from selling and rebuying", { rows, now: [state.fence2Max, state.fence3Max] });
 }
 
 // 8. Undo details: a damaged house stays damaged, the held gun comes back, Live Yard needs the Cottage again, layout moves stay.
@@ -232,9 +274,9 @@ function everything() {
   useBugBomb(state);
   state.phase = "shed";
   const quote = sellQuote(state, "bugBomb");
-  check(quote.ok && quote.refund === Math.floor(PRICES.bugBomb * SELL_SHARE) && state.paid.bugBomb.length === 1, "one Bug Bomb left to sell", { quote, paid: state.paid.bugBomb });
+  check(quote.ok && quote.refund === Math.floor(PRICES.bugBomb * SELL_SHARE), "one Bug Bomb left to sell", quote);
   sellItem(state, "bugBomb");
-  check(state.bugBombs === 0 && !sellQuote(state, "bugBomb").ok, "none left after selling it");
+  check(state.bugBombs === 0 && !state.paid.bugBomb && !sellQuote(state, "bugBomb").ok, "none left after selling it", state.paid.bugBomb);
 }
 
 // 10. Save round trip and the v13 migration.
@@ -270,7 +312,7 @@ function roundTrip(state) {
   const state = unlocked(50_000);
   for (const item of ["cabin", "fence", "nail", "nail", "salt", "gun"]) buy(state, item);
   const loaded = roundTrip(state);
-  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 14, "saves are v14", loaded.version);
+  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 15, "saves are v15", loaded.version);
   check(JSON.stringify(sorted(loaded.paid)) === JSON.stringify(sorted(state.paid)), "the ledger survives a save", loaded.paid);
   check(loaded.undo.length === 6, "the undo list survives a save between waves", loaded.undo.length);
   const credits = loaded.credits;
@@ -289,18 +331,52 @@ function roundTrip(state) {
   phaseAfterLoad(away);
   check(away.phase === "catch" && away.undo.length === 0, "an Overnight Catch ends undo", { phase: away.phase, undo: away.undo.length });
 
-  // A v13 save: no ledger, so owned items are priced at today's list price.
+  // A v13 save: no ledger, so owned items count at half of today's price, marked as estimates.
   const old = structuredClone(state);
   delete old.paid;
+  delete old.paidEstimated;
   delete old.undo;
+  delete old.hudOpen;
   old.version = 13;
   const migrated = roundTrip(old);
-  check(JSON.stringify(sorted(migrated.paid)) === JSON.stringify(sorted({ salt: [GUNS.salt.price], nail: [copyPrice("nail", 0), copyPrice("nail", 1)], gun: [PRICES.gunLevel(2)], cabin: [PRICES.cabin], fence: [PRICES.fence] })), "v13 ledger from list prices", migrated.paid);
+  const half = (price) => Math.round(price / 2);
+  const expected = { salt: [half(GUNS.salt.price)], nail: [half(copyPrice("nail", 0)), half(copyPrice("nail", 1))], gun: [half(PRICES.gunLevel(2))], cabin: [half(PRICES.cabin)], fence: [half(PRICES.fence)] };
+  check(JSON.stringify(sorted(migrated.paid)) === JSON.stringify(sorted(expected)), "v13 ledger at half of list", migrated.paid);
+  check(migrated.paidEstimated.nail === 2 && sellQuote({ ...migrated, phase: "shed" }, "nail").estimated, "migrated prices are marked as estimates", migrated.paidEstimated);
   check(migrated.undo.length === 0, "v13 save starts with nothing to undo");
-  // A save that bumped to v14 without the ledger (another branch) still gets one.
-  const sibling = structuredClone(old);
-  sibling.version = 14;
-  check(migrateSave(sibling).paid.nail?.length === 2, "a v14 save without a ledger is filled in");
+  // Main's v14 save (HUD choice saved, no ledger) migrates the same way and drops any undo list.
+  const mainV14 = { ...structuredClone(old), version: 14, hudOpen: true, undo: structuredClone(state.undo) };
+  const fromMain = migrateSave(mainV14);
+  check(fromMain.paid.nail?.join() === expected.nail.join() && fromMain.hudOpen === true && fromMain.undo.length === 0, "a main v14 save gets a half-price ledger and no undo", { paid: fromMain.paid, undo: fromMain.undo.length });
+  // An undo entry with the wrong shape is dropped rather than crashing Undo.
+  const broken = structuredClone(state);
+  broken.undo.push({ item: "glue", paid: "lots" }, null, { item: "x", label: "x", paid: 5, gunId: "pellet", changes: [{ key: 3 }] });
+  check(migrateSave(broken).undo.length === state.undo.length, "malformed undo entries are dropped");
+  // A fence inflated by the preview build's sell-and-rebuy loop goes back on its base.
+  const inflated = structuredClone(state);
+  Object.assign(inflated, { version: 14, fenceMaterial: "plank", fenceMax: 1577, fenceHp: 1577 });
+  const fixed = migrateSave(inflated);
+  check(fixed.fenceMax === 437 && fixed.fenceHp === 437, "an inflated fence is rescaled on load", fixed.fenceMax);
+}
+
+// 11. A mid-campaign yard from before the price rises can't sell for more than it paid.
+{
+  const state = unlocked();
+  const yard = ["cabin", "cottage", "fence", "fence2", "plank", "stone", "nail", "nail", "nail", "nail", "zapPole", "sprinkler", "salt", "nailGun", "gun", "gun", "gun", "gun", "gun", "glue", "snap", "popPots", "thumper"];
+  for (const item of yard) buy(state, item);
+  const list = 1e9 - state.credits;
+  const old = structuredClone(state);
+  delete old.paid;
+  delete old.paidEstimated;
+  old.version = 13;
+  const migrated = migrateSave(old);
+  migrated.phase = "shed";
+  const before = migrated.credits;
+  for (let pass = 0; pass < 10; pass++) {
+    for (const item of [...new Set(yard)].reverse()) while (sellQuote(migrated, item).ok) sellItem(migrated, item);
+  }
+  const refunded = migrated.credits - before;
+  check(refunded > 0 && refunded <= list / 3, "migrated refunds stay under the lowest price ever paid (a third of list)", { refunded, list });
 }
 
 if (failures.length) {

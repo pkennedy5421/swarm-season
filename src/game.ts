@@ -51,7 +51,7 @@ import {
 } from "./guide";
 import { FENCE_Y, FENCE2_Y, FENCE3_Y, MAX_COPIES, roofGun2At, roofGunAt, type MultiPiece } from "./layout";
 import { pieceCount, placedSpots, settleYard, spotOf, standingSpots, zapPoleReachSpots, type YardLayout } from "./arrange";
-import { clearUndo, purchaseSnapshot, reconcileLedger, recordPurchase, type PaidLedger, type UndoEntry } from "./sell";
+import { backfillLedger, clearUndo, purchaseSnapshot, reconcileLedger, recordPurchase, validUndoEntry, type PaidLedger, type UndoEntry } from "./sell";
 import { defenseScale, laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
 
 export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily" | "arrange";
@@ -306,6 +306,8 @@ export interface GameState {
   yardLayout: YardLayout;
   /** Credits paid for each owned purchase, so a sale refunds a share of what was really paid. */
   paid: PaidLedger;
+  /** Per item, how many of its oldest ledger prices are estimates from a save made before prices were recorded. */
+  paidEstimated: Record<string, number>;
   /** Purchases since the last wave started, newest last. Undo takes them back in full. */
   undo: UndoEntry[];
   /** Campaign / Year Two wave to restore when leaving The Long Night. */
@@ -318,6 +320,8 @@ export interface GameState {
 }
 
 export { FENCE_Y, FENCE2_Y, FENCE3_Y };
+/** Picket health of each fence row; rebuilds scale these, never a row's current max. */
+export const FENCE_BASE = { fence: 230, fence2: 320, fence3: 360 } as const;
 export const HOUSE_Y = 690;
 /** Free house patch after a loss; below 50% so the retry can't earn more than one star. */
 export const EMERGENCY_PATCH = 0.4;
@@ -362,13 +366,13 @@ export function newGame(): GameState {
     houseMax: 100,
     fenceOwned: false,
     fenceHp: 0,
-    fenceMax: 230,
+    fenceMax: FENCE_BASE.fence,
     fence2Owned: false,
     fence2Hp: 0,
-    fence2Max: 320,
+    fence2Max: FENCE_BASE.fence2,
     fence3Owned: false,
     fence3Hp: 0,
-    fence3Max: 360,
+    fence3Max: FENCE_BASE.fence3,
     fenceMaterial: "picket",
     glueOwned: false,
     spikesOwned: false,
@@ -461,6 +465,7 @@ export function newGame(): GameState {
     liveSlots: emptyLiveSlots(false),
     yardLayout: {},
     paid: {},
+    paidEstimated: {},
     undo: [],
     campaignWave: 1,
     campaignPhase: "shed",
@@ -566,10 +571,19 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.phase === "arrange") merged.phase = "shed";
   if (merged.uiReturn === "arrange") merged.uiReturn = "shed";
   settleYard(merged);
-  // Before v14 nothing recorded what was paid: owned items count at today's Shed prices.
-  if (!raw.paid || typeof raw.paid !== "object" || Array.isArray(raw.paid)) merged.paid = {};
-  if (!Array.isArray(raw.undo) || merged.phase === "play" || merged.phase === "resume" || merged.uiReturn === "resume") merged.undo = [];
-  reconcileLedger(merged);
+  // Before v15 nothing recorded what was paid. Shed prices have risen up to 3x, so owned items count at half of today's price.
+  const hadLedger = Boolean(raw.paid) && typeof raw.paid === "object" && !Array.isArray(raw.paid);
+  if (!hadLedger) merged.paid = {};
+  if (!hadLedger || !raw.paidEstimated || typeof raw.paidEstimated !== "object") merged.paidEstimated = {};
+  backfillLedger(merged, !hadLedger);
+  // An undo entry holds raw field values from the build that wrote it, so it never crosses an update.
+  const sameBuild = (raw.version ?? 0) === SAVE_VERSION;
+  const midWave = merged.phase === "play" || merged.phase === "resume" || merged.uiReturn === "resume";
+  merged.undo = sameBuild && !midWave && Array.isArray(raw.undo) ? raw.undo.filter(validUndoEntry) : [];
+  // A preview build let a sold-and-rebought fence stack its rebuild bonus; put every row back on its base.
+  const version = raw.version ?? 0;
+  const offBase = (["fence", "fence2", "fence3"] as const).some((row) => merged[`${row}Owned`] && merged[`${row}Max`] !== fenceMaxFor(merged.fenceMaterial, FENCE_BASE[row]));
+  if (version >= 10 && version < 15 && offBase) rescaleFences(merged);
   delete (merged as typeof single).nailHp;
   delete (merged as typeof single).nailCd;
   delete (merged as typeof single).zapPoleCd;
@@ -2245,17 +2259,17 @@ export function buy(state: GameState, item: string): string {
 function buyItem(state: GameState, item: string): string {
   if (item === "fence" && !state.fenceOwned) return pay(state, PRICES.fence, () => {
     state.fenceOwned = true;
-    state.fenceHp = fenceMaxFor(state.fenceMaterial, state.fenceMax);
-    state.fenceMax = state.fenceHp;
+    state.fenceMax = fenceMaxFor(state.fenceMaterial, FENCE_BASE.fence);
+    state.fenceHp = state.fenceMax;
   });
   if (item === "fence2" && !state.fence2Owned && state.houseTier >= 3) return pay(state, PRICES.fence2, () => {
     state.fence2Owned = true;
-    state.fence2Max = fenceMaxFor(state.fenceMaterial, 320);
+    state.fence2Max = fenceMaxFor(state.fenceMaterial, FENCE_BASE.fence2);
     state.fence2Hp = state.fence2Max;
   });
   if (item === "fence3" && !state.fence3Owned && state.houseTier >= 5) return pay(state, PRICES.fence3, () => {
     state.fence3Owned = true;
-    state.fence3Max = fenceMaxFor(state.fenceMaterial, 360);
+    state.fence3Max = fenceMaxFor(state.fenceMaterial, FENCE_BASE.fence3);
     state.fence3Hp = state.fence3Max;
   });
   if (item === "plank" && state.fenceMaterial === "picket" && state.fenceOwned) return pay(state, PRICES.plank, () => {
@@ -2456,9 +2470,9 @@ export function rescaleFences(state: GameState): void {
   const ratio1 = state.fenceOwned ? state.fenceHp / Math.max(1, state.fenceMax) : 1;
   const ratio2 = state.fence2Owned ? state.fence2Hp / Math.max(1, state.fence2Max) : 1;
   const ratio3 = state.fence3Owned ? state.fence3Hp / Math.max(1, state.fence3Max) : 1;
-  state.fenceMax = fenceMaxFor(state.fenceMaterial, 230);
-  state.fence2Max = fenceMaxFor(state.fenceMaterial, 320);
-  state.fence3Max = fenceMaxFor(state.fenceMaterial, 360);
+  state.fenceMax = fenceMaxFor(state.fenceMaterial, FENCE_BASE.fence);
+  state.fence2Max = fenceMaxFor(state.fenceMaterial, FENCE_BASE.fence2);
+  state.fence3Max = fenceMaxFor(state.fenceMaterial, FENCE_BASE.fence3);
   if (state.fenceOwned) state.fenceHp = Math.max(1, Math.round(state.fenceMax * ratio1));
   if (state.fence2Owned) state.fence2Hp = Math.max(1, Math.round(state.fence2Max * ratio2));
   if (state.fence3Owned) state.fence3Hp = Math.max(1, Math.round(state.fence3Max * ratio3));

@@ -3,7 +3,7 @@
 import { GUNS, PRICES, type FenceMaterial, type GunId } from "./data";
 import { copyPrice, rescaleFences, syncLiveSlotsFromOwned, type GameState } from "./game";
 import { copyKey, parseCopyKey, pieceCount, settleYard, slotOf } from "./arrange";
-import { MAX_COPIES, type MultiPiece } from "./layout";
+import { ARRANGE_PIECES, MAX_COPIES, type MultiPiece, type PieceId } from "./layout";
 import type { LiveSlotKey } from "./modes";
 
 /** Share of what was paid that a sale gives back. */
@@ -127,7 +127,7 @@ function ownedUnits(state: GameState, item: string): number {
   return 0;
 }
 
-/** Today's Shed price of unit `index` of `item`, for saves from before the ledger. */
+/** Today's Shed price of unit `index` of `item`. */
 function listPrice(item: string, index: number): number {
   if (isMultiItem(item)) return copyPrice(item, index);
   if (item === "gun") return PRICES.gunLevel(index + 2);
@@ -138,27 +138,66 @@ function listPrice(item: string, index: number): number {
 
 const LEDGER_ITEMS = [...Object.keys(ITEM_NAMES).filter((item) => item !== "repair")];
 
-/** Matches the ledger to what is owned: units used up or lost are dropped, units from older saves are priced at today's list price. */
+/** The prices on record for `item`, newest last, never more than are owned. */
+function ledgerOf(state: GameState, item: string): number[] {
+  const owned = ownedUnits(state, item);
+  if (owned <= 0) return [];
+  return (state.paid?.[item] ?? []).filter((price) => Number.isFinite(price) && price >= 0).slice(0, owned);
+}
+
+/**
+ * Drops prices of units used up or gone. A unit with no price on record was never paid for, so it stays unsellable:
+ * only `backfillLedger` adds prices, and only while migrating a save from before the ledger.
+ */
 export function reconcileLedger(state: GameState): void {
   const paid: PaidLedger = {};
+  const estimated: Record<string, number> = {};
   for (const item of LEDGER_ITEMS) {
-    const owned = ownedUnits(state, item);
-    if (owned <= 0) continue;
-    const prices = (state.paid?.[item] ?? []).filter((price) => Number.isFinite(price) && price >= 0).slice(0, owned);
-    while (prices.length < owned) prices.push(listPrice(item, prices.length));
+    const prices = ledgerOf(state, item);
+    if (!prices.length) continue;
     paid[item] = prices;
+    const guessed = Math.min(state.paidEstimated?.[item] ?? 0, prices.length);
+    if (guessed > 0) estimated[item] = guessed;
   }
   state.paid = paid;
+  state.paidEstimated = estimated;
+}
+
+/** Shed prices have gone up to 3x over time, so half of today's covers what any old save paid: a sale then never beats the price. */
+export const LEGACY_PRICE_SHARE = 0.5;
+
+/** For a save from before the ledger, prices every owned unit at `LEGACY_PRICE_SHARE` of today's list, marked as estimates. */
+export function backfillLedger(state: GameState, legacy: boolean): void {
+  if (legacy) {
+    const paid: PaidLedger = {};
+    const estimated: Record<string, number> = {};
+    for (const item of LEDGER_ITEMS) {
+      const owned = ownedUnits(state, item);
+      if (owned <= 0) continue;
+      paid[item] = Array.from({ length: owned }, (_, i) => Math.round(listPrice(item, i) * LEGACY_PRICE_SHARE));
+      estimated[item] = owned;
+    }
+    state.paid = paid;
+    state.paidEstimated = estimated;
+  }
+  reconcileLedger(state);
 }
 
 /* ---------- undo ---------- */
 
-/** Fields a purchase never rolls back: money is refunded separately, and the layout, held gun and screens are the player's. */
+/**
+ * Fields a purchase never rolls back: money is refunded separately, and the layout, held gun, screens and settings are
+ * the player's. Undo restores every other field a purchase changed, so a new field that isn't part of the yard
+ * (a setting, a counter, a store record) belongs here.
+ */
 const NOT_UNDONE = new Set<string>([
   "version",
   "credits",
   "paid",
+  "paidEstimated",
   "undo",
+  "hudOpen",
+  "store",
   "yardLayout",
   "gunId",
   "message",
@@ -219,6 +258,22 @@ export function recordPurchase(state: GameState, item: string, paid: number, bef
   if (state.undo.length > UNDO_LIMIT) state.undo.splice(0, state.undo.length - UNDO_LIMIT);
 }
 
+/** An undo entry from a save is used only if it has the shape this build writes. */
+export function validUndoEntry(entry: unknown): entry is UndoEntry {
+  if (!plainObject(entry)) return false;
+  const { item, label, paid, gunId, changes } = entry as Partial<UndoEntry>;
+  return (
+    typeof item === "string" &&
+    typeof label === "string" &&
+    typeof paid === "number" &&
+    Number.isFinite(paid) &&
+    paid >= 0 &&
+    typeof gunId === "string" &&
+    Array.isArray(changes) &&
+    changes.every((change) => plainObject(change) && typeof change.key === "string" && (change.sub === undefined || typeof change.sub === "string"))
+  );
+}
+
 /** Purchases can be undone or sold only from the Shed or Arrange yard, never with a wave under way. */
 export function betweenWaves(state: GameState): boolean {
   return state.phase === "shed" || state.phase === "arrange";
@@ -240,6 +295,7 @@ export function undoPurchase(state: GameState): string {
       else record[change.key] = change.value;
       continue;
     }
+    if (!plainObject(record[change.key])) record[change.key] = {};
     const inner = record[change.key] as Record<string, unknown>;
     if (change.value === undefined) delete inner[change.sub];
     else inner[change.sub] = change.value;
@@ -270,6 +326,8 @@ export interface SellQuote {
   reason: string;
   label: string;
   paid: number;
+  /** The price is a migration estimate, not a recorded payment. */
+  estimated: boolean;
   refund: number;
   /** The copy that would go, for pieces bought several times. */
   copy: number | null;
@@ -294,19 +352,19 @@ function copyToSell(state: GameState, piece: MultiPiece): number {
 }
 
 function blocked(label: string, reason: string): SellQuote {
-  return { ok: false, reason, label, paid: 0, refund: 0, copy: null, placed: false };
+  return { ok: false, reason, label, paid: 0, estimated: false, refund: 0, copy: null, placed: false };
 }
 
-/** What selling one unit of `item` would pay, or why it can't be sold. `copy` picks a copy of a multi piece. */
+/** What selling one unit of `item` would pay, or why it can't be sold. `copy` picks a copy of a multi piece. Read-only. */
 export function sellQuote(state: GameState, item: string, copy?: number): SellQuote {
-  reconcileLedger(state);
   const name = ITEM_NAMES[item] ?? item;
   if (!betweenWaves(state)) return blocked(name, "Only between waves");
   if (item === "pellet") return blocked(name, "The starter gun stays");
   if ((HOUSES as readonly string[]).includes(item)) return blocked(name, "Houses can only be undone");
   if (item === "repair") return blocked(name, "Repairs can only be undone");
-  const prices = state.paid[item];
-  if (!prices?.length) return blocked(name, "Not owned");
+  if (ownedUnits(state, item) <= 0) return blocked(name, "Not owned");
+  const prices = ledgerOf(state, item);
+  if (!prices.length) return blocked(name, "Not bought in the Shed");
   let pick: number | null = null;
   let label = name;
   if (isMultiItem(item)) {
@@ -319,13 +377,18 @@ export function sellQuote(state: GameState, item: string, copy?: number): SellQu
   if ((MATERIALS as string[]).includes(item) && state.fenceMaterial !== item) {
     return blocked(label, `Sell ${ITEM_NAMES[state.fenceMaterial]} first`);
   }
+  if (item === "fence" && state.fenceMaterial !== "picket") {
+    return blocked(label, `Sell ${ITEM_NAMES[state.fenceMaterial]} first`);
+  }
   if (item === "fence" && (state.spikesOwned || state.tallNetOwned || state.deepFootOwned)) {
     return blocked(label, "Sell Spikes, Tall Netting and Deep Footing first");
   }
   if (damaged(state, item, pick)) return blocked(label, "Mend it first in Repairs");
   const paid = prices[prices.length - 1];
-  const placed = pick !== null ? slotOf(state, copyKey(item as MultiPiece, pick)) !== null : item in SLOT_PIECES;
-  return { ok: true, reason: "", label, paid, refund: Math.floor(paid * SELL_SHARE), copy: pick, placed };
+  const estimated = prices.length <= (state.paidEstimated?.[item] ?? 0);
+  const piece = item as PieceId;
+  const placed = ARRANGE_PIECES.includes(piece) && slotOf(state, copyKey(piece, pick ?? 0)) !== null;
+  return { ok: true, reason: "", label, paid, estimated, refund: Math.floor(paid * SELL_SHARE), copy: pick, placed };
 }
 
 function setFlag(state: GameState, key: keyof GameState, on: boolean): void {
@@ -357,6 +420,7 @@ function removeCopy(state: GameState, piece: MultiPiece, copy: number): void {
 
 /** Sells one unit of `item` for `SELL_SHARE` of what was paid for the newest unit. Ends undo for earlier purchases. */
 export function sellItem(state: GameState, item: string, copy?: number): string {
+  reconcileLedger(state);
   const quote = sellQuote(state, item, copy);
   if (!quote.ok) return quote.reason;
   if (isMultiItem(item)) removeCopy(state, item, quote.copy!);

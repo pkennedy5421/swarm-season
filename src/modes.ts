@@ -145,7 +145,7 @@ export const SUMMER = { hp: 3.3, hpPerWave: 0.03, lanceDepth: 9 };
  * wave 110. Elite and boss waves (every fifth) keep the plain climb: their bosses are tuned on it. */
 export const AUTUMN = { hp: 5, hpPerWave: 0.045, markFrom: 110, markHp: 0.8, markHpPerWave: 0.05, lanceDepth: 9 };
 /** Winter opens a little past Autumn's close and climbs the same way, faster once Tier IV and Mk IV open after wave 160. */
-export const WINTER = { hp: 8, hpPerWave: 0.06, markFrom: 160, markHp: 1.2, markHpPerWave: 0.07, lanceDepth: 9 };
+export const WINTER = { hp: 7, hpPerWave: 0.05, markFrom: 160, markHp: 1, markHpPerWave: 0.06, lanceDepth: 9 };
 /** Waves 5 and up get tougher skins before the late ramp joins in. */
 export const EARLY = { hpPerWave: 0.07, hpCap: 0.5, speedPerWave: 0.012, speedCap: 0.12, chewPerWave: 0.06, chewCap: 0.6 };
 

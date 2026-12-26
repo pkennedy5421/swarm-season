@@ -13,8 +13,8 @@ export const WINTER_LAST = 200;
 export const WINTER_YARDS: Yard[] = [
   { name: "Snow Drift", intros: ["springtail", "iceBorer", "snowMoth"], elite: "snowplow", boss: "yetiWeevil", patterns: ["column", "tide"], fodder: "sandFlea", lead: "glacierBeetle", runner: "iceSkater" },
   { name: "Frozen Pond", intros: ["iceSkater", "frostTick", "glacierBeetle"], elite: "iceMantis", boss: "pondSkater", patterns: ["stampede", "pincer"], fodder: "sandFlea", lead: "glacierBeetle", runner: "iceSkater" },
-  { name: "Greenhouse", intros: ["aphid", "orchidBee"], elite: "thornBeetle", boss: "orchidMantis", patterns: ["tide", "column"], fodder: "aphid", lead: "glacierBeetle", runner: "iceSkater" },
-  { name: "Attic", intros: ["silverfish", "cobweb"], elite: "atticRoach", boss: "dustQueen", patterns: ["pincer", "stampede"], fodder: "sandFlea", lead: "hiveWorker", runner: "silverfish" },
+  { name: "Greenhouse", intros: ["aphid", "orchidBee"], elite: "thornBeetle", boss: "orchidMantis", patterns: ["tide", "column"], fodder: "sandFlea", lead: "glacierBeetle", runner: "iceSkater" },
+  { name: "Attic", intros: ["silverfish", "cobweb"], elite: "atticRoach", boss: "dustQueen", patterns: ["pincer", "stampede"], fodder: "sandFlea", lead: "hiveWorker", runner: "iceSkater" },
   { name: "Hive Core", intros: ["hiveDrone", "hiveWorker"], elite: "royalGuard", boss: "hiveMother", patterns: ["tide", "pincer"], fodder: "sandFlea", lead: "hiveWorker", runner: "iceSkater" },
 ];
 

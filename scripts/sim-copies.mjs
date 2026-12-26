@@ -1,9 +1,9 @@
-// Up to 8 Nail Posts, 3 Zap Poles, 3 Sprinklers and 3 Burner Vents: the Shed stops at the cap, each copy costs
-// more, and every copy works from its own spot in a wave.
+// Every yard defense can be bought again and again: each copy costs more, works from its own cell in a wave, and
+// once the grid is full the rest wait in the shed.
 import { PRICES } from "../src/data.ts";
 import { burnerSpots, buy, copiesOwned, copyPrice, newGame, nailPostSpots, sprinklerSpots, startWave, tick } from "../src/game.ts";
-import { MAX_COPIES, copySpots, zapPoleReaches } from "../src/layout.ts";
-import { storedCopies } from "../src/arrange.ts";
+import { ARRANGE_PIECES, SLOT_IDS } from "../src/layout.ts";
+import { ownedCopies, placedSpots, slotOf, storedCopies } from "../src/arrange.ts";
 
 const failures = [];
 const check = (ok, label, detail) => {
@@ -11,30 +11,27 @@ const check = (ok, label, detail) => {
 };
 
 const state = newGame();
-state.credits = 1_000_000;
+state.credits = 1e12;
 state.stars = Array(50).fill(3);
 state.trophies = ["queen", "pinch", "granny", "rumble", "lantern"];
-for (const house of ["cabin", "cottage", "farmhouse", "brick"]) buy(state, house);
+for (const house of ["cabin", "cottage", "farmhouse", "brick", "homestead"]) buy(state, house);
 for (const item of ["fence", "fence2", "fence3"]) buy(state, item);
 
-for (const id of Object.keys(MAX_COPIES)) {
-  check(copyPrice(id, 0) === PRICES[id], `${id}: first copy at the listed price`, copyPrice(id, 0));
+// Two of every piece (the Watchtower's first came with the Homestead), each dearer than the last.
+for (const id of ARRANGE_PIECES) {
+  if (id !== "tower") check(copyPrice(id, 0) === PRICES[id], `${id}: first copy at the listed price`, copyPrice(id, 0));
   let last = 0;
-  for (let i = 0; i < MAX_COPIES[id] + 2; i++) {
-    const before = state.credits;
+  while (copiesOwned(state, id) < 2) {
     const price = copyPrice(id, copiesOwned(state, id));
-    const result = buy(state, id);
-    if (i < MAX_COPIES[id]) {
-      check(result === "Bought" && before - state.credits === price, `${id} #${i + 1}: bought at ${price}`, result);
-      check(price > last, `${id} #${i + 1}: costs more than the one before`, { price, last });
-      last = price;
-    } else {
-      check(result !== "Bought" && state.credits === before, `${id}: no copy past ${MAX_COPIES[id]}`, result);
-    }
+    const before = state.credits;
+    check(buy(state, id) === "Bought" && before - state.credits === price, `${id} #${copiesOwned(state, id)}: bought at ${price}`);
+    check(price > last, `${id}: each copy costs more`, { price, last });
+    last = price;
   }
-  check(copiesOwned(state, id) === MAX_COPIES[id], `${id}: owns the cap`, copiesOwned(state, id));
-  check(new Set(copySpots(state, id, MAX_COPIES[id]).map((s) => `${s.x},${s.y}`)).size === MAX_COPIES[id], `${id}: every copy has its own spot`);
 }
+// Two of each is 32 pieces; four more Nail Posts fill the 36 cells exactly.
+for (let i = 0; i < 4; i++) buy(state, "nail");
+check(ownedCopies(state).length === SLOT_IDS.length && ownedCopies(state).every((key) => slotOf(state, key)), "every piece bought so far stands in its own cell", storedCopies(state));
 
 // Every Nail Post shoots during a real wave.
 state.wave = 22;
@@ -49,13 +46,13 @@ for (let i = 0; i < 60 * 30 && state.phase === "play"; i++) {
   for (const shot of state.shots) {
     if (shot.look !== "nailPost") continue;
     posts.forEach((post, n) => {
-      if (Math.hypot(shot.x - post.x, shot.y - post.y) < 8) shotsFrom.add(n);
+      if (post && Math.hypot(shot.x - post.x, shot.y - post.y) < 8) shotsFrom.add(n);
     });
   }
 }
-check(shotsFrom.size === MAX_COPIES.nail, `all ${MAX_COPIES.nail} Nail Posts fired`, [...shotsFrom]);
+check(shotsFrom.size === 6, "all 6 Nail Posts fired", [...shotsFrom]);
 
-/** A tough walker held still at each spot for a second, with nothing else in the yard. */
+/** A tough walker held still at each spot for a second. */
 function holdBugsAt(spots) {
   startWave(state);
   state.time = 9999;
@@ -69,21 +66,19 @@ function holdBugsAt(spots) {
   return bugs;
 }
 
-check(storedCopies(state).length === 0, "nothing waits in the shed", storedCopies(state));
-check(burnerSpots(state).length === MAX_COPIES.burnerVent, "every Burner Vent stands in the yard", burnerSpots(state).length);
-burnerSpots(state).forEach((vent, i) => {
-  const [bug] = holdBugsAt([{ x: vent.x, y: vent.y - 20 }]);
-  check(bug.hp < 900, `burner vent ${i + 1} burns a bug in its flame`, bug.hp);
+holdBugsAt(burnerSpots(state).map((vent) => ({ x: vent.x, y: vent.y - 20 }))).forEach((bug, i) => check(bug.hp < 900, `burner vent ${i + 1} burns a bug in its flame`, bug.hp));
+holdBugsAt(sprinklerSpots(state)).forEach((bug, i) => check(bug.hp < 900, `sprinkler ${i + 1} hurts a bug on it`, bug.hp));
+placedSpots(state, "zapPole").forEach((pole, i) => {
+  const [bug] = holdBugsAt([pole]);
+  check(bug.hp < 900 && state.zapPoleCds[i] > 0, `zap pole ${i + 1} arcs at a bug beside it`, { hp: bug.hp, cds: state.zapPoleCds });
 });
 
-holdBugsAt(sprinklerSpots(state)).forEach((bug, i) => check(bug.hp < 900, `sprinkler ${i + 1} hurts a bug on it`, bug.hp));
-zapPoleReaches(state, MAX_COPIES.zapPole).forEach((reach, i) => {
-  const [bug] = holdBugsAt([reach]);
-  check(bug.hp < 900 && state.zapPoleCds[i] > 0, `zap pole ${i + 1} arcs at a bug in its reach`, { hp: bug.hp, cds: state.zapPoleCds });
-});
+// Keep buying: the grid fills, and then copies wait in the shed.
+while (ownedCopies(state).filter((key) => slotOf(state, key)).length < SLOT_IDS.length) buy(state, "sprinkler");
+check(buy(state, "beeBox") === "Bought" && storedCopies(state).includes(`beeBox:${copiesOwned(state, "beeBox") - 1}`), "a copy bought with the grid full waits in the shed");
 
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log(`copies ok: ${MAX_COPIES.nail} Nail Posts, ${MAX_COPIES.zapPole} Zap Poles, ${MAX_COPIES.sprinkler} Sprinklers, ${MAX_COPIES.burnerVent} Burner Vents, each working from its own spot`);
+console.log(`copies ok: every defense buys again at a rising price, ${SLOT_IDS.length} cells fill, then copies wait in the shed; every copy works from its own cell`);

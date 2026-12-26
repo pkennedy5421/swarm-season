@@ -3,10 +3,10 @@
  */
 
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
-import { ZAP_FLASH_LIFE, defenseActive, sprinklerRange, zapPoleRange, type GameState } from "./game";
+import { SCARECROW_HP, ZAP_FLASH_LIFE, defenseActive, sprinklerRange, zapPoleRange, type GameState } from "./game";
 import type { LiveSlotKey } from "./modes";
 import { PIECE_ART, roofGun2At, roofGunAt, type PieceId } from "./layout";
-import { pieceCount, placedSpots, zapPoleReachSpots } from "./arrange";
+import { pieceCount, placedSpots } from "./arrange";
 import { defenseScale, laneScale } from "./yard";
 import { houseArtRect } from "./sprites";
 
@@ -108,9 +108,12 @@ function groundOf(id: keyof typeof PIECE_ART, y: number): number {
   return y + PIECE_ART[id].foot * defenseScale();
 }
 
-/** Draws a piece grown by the desktop defense scale around its ground contact. Bakes already carry the extra resolution. */
-function grown(ctx: G, x: number, ground: number, draw: () => void): void {
-  const grow = defenseScale();
+/**
+ * Draws a piece grown by the desktop defense scale around its ground contact, and by `fit` when it is shrunk
+ * to fit its yard cell. Bakes already carry the extra resolution.
+ */
+function grown(ctx: G, x: number, ground: number, draw: () => void, fit = 1): void {
+  const grow = defenseScale() * fit;
   if (grow === 1) {
     draw();
     return;
@@ -379,10 +382,10 @@ function paintScarecrow(g: G, dead: boolean): void {
   line(g, dead ? "#4e463e" : "#a0301c", 2.4, -7, -50.5 + tilt, 7, -50.5 - tilt);
 }
 
-function drawScarecrow(ctx: G, state: GameState, x: number, y: number, scale: number, bar: Bar): void {
-  const dead = state.scarecrowHp <= 0;
+function drawScarecrow(ctx: G, hp: number, x: number, y: number, scale: number, bar: Bar): void {
+  const dead = hp <= 0;
   put(ctx, bake(dead ? "scarecrowDead" : "scarecrow", 15, 56, scale, (g) => paintScarecrow(g, dead)), x, y);
-  if (!dead) bar(x - 14, y + 4, 28, state.scarecrowHp / 90, "#c8a060");
+  if (!dead) bar(x - 14, y + 4, 28, hp / SCARECROW_HP, "#c8a060");
 }
 
 /* ---------- Yard Lamp ---------- */
@@ -776,18 +779,16 @@ export function drawYardDecals(ctx: G, state: GameState, arranging = false): voi
     ctx.restore();
   };
   if (shows(state, "zapPole", arranging)) {
-    for (const reach of zapPoleReachSpots(state)) if (reach) range(reach.x, reach.y, zapPoleRange(), "rgba(150,226,255,0.6)");
+    for (const pole of placedSpots(state, "zapPole")) if (pole) range(pole.x, pole.y, zapPoleRange(), "rgba(150,226,255,0.6)");
   }
   if (shows(state, "sprinkler", arranging)) {
     for (const head of placedSpots(state, "sprinkler")) if (head) range(head.x, head.y, sprinklerRange(), "rgba(214,242,255,0.6)");
   }
   const flat = (id: "glue" | "saltRing", paint: (g: G) => void) => {
     const art = PIECE_ART[id];
-    const at = placedSpots(state, id)[0];
-    if (!at) return;
-    const x = at.x;
-    const ground = groundOf(id, at.y);
-    grown(ctx, x, ground, () => put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), x, ground));
+    for (const at of placedSpots(state, id)) {
+      if (at) grown(ctx, at.x, at.ground, () => put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), at.x, at.ground), at.scale);
+    }
   };
   if (shows(state, "glue", arranging)) flat("glue", paintGlue);
   if (shows(state, "saltRing", arranging)) flat("saltRing", paintSaltRing);
@@ -802,18 +803,19 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false
     if (!show) return;
     placedSpots(state, id).forEach((spot, copy) => {
       if (!spot) return;
-      const base = groundOf(id, spot.y);
-      pieces.push({ base, draw: () => grown(ctx, spot.x, base, () => draw(spot.x, base, copy)) });
+      const base = spot.ground;
+      pieces.push({ base, draw: () => grown(ctx, spot.x, base, () => draw(spot.x, base, copy), spot.scale) });
     });
   };
   const still = (key: string, id: PieceId, paint: (g: G) => void) => (x: number, y: number) => {
     const art = PIECE_ART[id];
     put(ctx, bake(key, art.hw, art.h, scale, paint), x, y);
   };
-  const armed = state.snapReady <= 0;
+  const armed = (copy: number) => (state.snapReadys[copy] ?? 0) <= 0;
+  const spent = (copy: number) => Boolean(state.popPotsSpent[copy]);
 
-  add("snap", shows(state, "snap", arranging), still(armed ? "snap" : "snapSprung", "snap", (g) => paintSnap(g, armed)));
-  add("popPots", shows(state, "popPots", arranging), still(state.popPotsUsed ? "popPotsUsed" : "popPots", "popPots", (g) => paintPopPots(g, state.popPotsUsed)));
+  add("snap", shows(state, "snap", arranging), (x, y, i) => still(armed(i) ? "snap" : "snapSprung", "snap", (g) => paintSnap(g, armed(i)))(x, y));
+  add("popPots", shows(state, "popPots", arranging), (x, y, i) => still(spent(i) ? "popPotsUsed" : "popPots", "popPots", (g) => paintPopPots(g, spent(i)))(x, y));
   add("lobPot", shows(state, "lobPot", arranging), still("lobPot", "lobPot", paintLobPot));
   add("lookoutBell", state.lookoutBellOwned, still("bell", "lookoutBell", paintBell));
   add("repairBench", state.repairBenchOwned, still("bench", "repairBench", paintBench));
@@ -823,7 +825,7 @@ export function yardPieces(ctx: G, state: GameState, bar: Bar, arranging = false
   add("burnerVent", shows(state, "burnerVent", arranging), (x, y) => drawBurner(ctx, state, x, y, scale));
   add("nail", shows(state, "nail", arranging), (x, y, i) => drawNail(ctx, state, x, y, scale, bar, state.nailHps[i]));
   add("tower", state.towerOwned, (x, y) => drawTower(ctx, state, x, y, scale));
-  add("scarecrow", shows(state, "scarecrow", arranging), (x, y) => drawScarecrow(ctx, state, x, y, scale, bar));
+  add("scarecrow", shows(state, "scarecrow", arranging), (x, y, i) => drawScarecrow(ctx, state.scarecrowHps[i] ?? SCARECROW_HP, x, y, scale, bar));
   add("yardLamp", shows(state, "yardLamp", arranging), (x, y) => drawLamp(ctx, state, x, y, scale));
   add("beeBox", shows(state, "beeBox", arranging), (x, y) => drawBeeBox(ctx, state, x, y, scale));
 

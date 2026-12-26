@@ -2,7 +2,7 @@ export const W = 390;
 export const H = 780;
 export const STEP = 1 / 60;
 export const SAVE_KEY = "swarm-season-save";
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 /** Campaign chapter clear (Lantern Moth). Year Two continues past this. */
 export const MAX_WAVE = 50;
 
@@ -842,10 +842,14 @@ export const GUNS: Record<
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
 };
 
-/** Each extra Nail Post, Zap Pole or Sprinkler costs this much more of the base price than the one before. */
+/** Each extra copy of a defense costs this much more of the base price than the one before. */
 export const COPY_PRICE_STEP = 0.5;
 /** Burner Vents climb faster: each one burns a whole column of the lawn. */
 export const BURNER_COPY_STEP = 1;
+/** Copies sold at the gentle step above: what the yard used to hold of each (plus the Homestead's free Watchtower). Pieces not listed had one. */
+export const LINEAR_COPIES: Record<string, number> = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3, tower: 2 };
+/** Past those, every copy also costs this many times more than the one before. */
+export const COPY_PRICE_GROWTH = 1.35;
 
 export const PRICES = {
   fence: 900,
@@ -868,6 +872,8 @@ export const PRICES = {
   lookoutBell: 4350,
   burnerVent: 7200,
   saltRing: 6600,
+  /** Each Watchtower past the one the Walled Homestead brings. */
+  tower: 12000,
   nail: 1650,
   plank: 2250,
   stone: 4800,

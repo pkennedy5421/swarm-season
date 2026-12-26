@@ -22,6 +22,7 @@ import {
   ZAP_FLASH_LIFE,
   buy,
   copiesOwned,
+  defenseLock,
   copyPrice,
   defenseActive,
   enterLongNight,
@@ -85,9 +86,9 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
-import { placeCopy, placeKind, placedSpots, putBack, slotOf, storeCopy, storedCopies } from "./arrange";
+import { placeCopy, placeKind, placedSpots, putBack, roomFor, slotOf, storeCopy, storedCopies } from "./arrange";
 import { copyAt, copyName, drawArrange, targetAt, type ArrangeUi } from "./arrangeView";
-import { FENCE_ART, MAX_COPIES, SIDE_CLEAR, type MultiPiece } from "./layout";
+import { FENCE_ART, SIDE_CLEAR, type PieceId } from "./layout";
 import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, remapLaneX, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
@@ -1621,24 +1622,25 @@ function defenseItems(): string {
     item("stone", "Stone Rebuild", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Done" : state.fenceMaterial !== "plank" ? "Needs plank first" : "Hard stone fences", state.fenceMaterial === "stone" || state.fenceMaterial === "steel" ? "Owned" : state.fenceMaterial !== "plank" ? "Locked" : `${PRICES.stone}`, state.fenceMaterial === "stone" || state.fenceMaterial === "steel" || state.fenceMaterial !== "plank"),
     item("steel", "Steel Rebuild", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "stone" ? "Needs stone first" : "Steel fences", state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "stone" ? "Locked" : `${PRICES.steel}`, state.fenceMaterial === "steel" || state.fenceMaterial === "glowglass" || state.fenceMaterial !== "stone"),
     item("glowglass", "Glowglass Rebuild", state.fenceMaterial === "glowglass" ? "Done" : state.fenceMaterial !== "steel" ? "Needs steel first" : "Glowglass fences", state.fenceMaterial === "glowglass" ? "Owned" : state.fenceMaterial !== "steel" ? "Locked" : `${PRICES.glowglass}`, state.fenceMaterial === "glowglass" || state.fenceMaterial !== "steel"),
-    item("glue", "Glue Patch", state.glueOwned ? "Owned" : "Slows bugs and stops a roll", state.glueOwned ? "Owned" : `${PRICES.glue}`, state.glueOwned),
+    copyItem("glue", "Glue Patch", "Slows bugs and stops a roll"),
     item("spikes", "Spikes", state.spikesOwned ? "Owned" : "Hurts bugs while they chew", state.spikesOwned ? "Owned" : state.fenceOwned ? `${PRICES.spikes}` : "Needs fence", state.spikesOwned || !state.fenceOwned),
     item("tallNet", "Tall Netting", state.tallNetOwned ? "Owned" : "Stops Pogo Fleas", state.tallNetOwned ? "Owned" : state.fenceOwned ? `${PRICES.tallNet}` : "Needs fence", state.tallNetOwned || !state.fenceOwned),
-    item("snap", "Snap Trap", state.snapOwned ? "Owned" : "One hard hit, then resets", state.snapOwned ? "Owned" : `${PRICES.snap}`, state.snapOwned),
-    item("popPots", "Pop Pots", state.popPotsOwned ? "Owned" : "Burst when jumpers land", state.popPotsOwned ? "Owned" : `${PRICES.popPots}`, state.popPotsOwned),
-    item("thumper", "Thumper", state.thumperOwned ? "Owned" : "Shakes diggers and sleepers", state.thumperOwned ? "Owned" : `${PRICES.thumper}`, state.thumperOwned),
+    copyItem("snap", "Snap Trap", "One hard hit, then resets"),
+    copyItem("popPots", "Pop Pots", "Burst when jumpers land"),
+    copyItem("thumper", "Thumper", "Shakes diggers and sleepers"),
     item("deepFoot", "Deep Footing", state.deepFootOwned ? "Owned" : "Stops Tunnelers", state.deepFootOwned ? "Owned" : state.fenceOwned ? `${PRICES.deepFoot}` : "Needs fence", state.deepFootOwned || !state.fenceOwned),
-    copyItem("nail", "Nail Post", "Shoots the nearest bug", cabinLock()),
-    copyItem("sprinkler", "Sprinkler", "Slows and hurts nearby bugs", cabinLock()),
-    copyItem("zapPole", "Zap Pole", "Chips nearby bugs", cabinLock()),
-    item("lobPot", "Lob Pot", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Needs the cottage" : "Lobs splash damage", state.lobPotOwned ? "Owned" : state.houseTier < 3 ? "Locked" : `${PRICES.lobPot}`, state.lobPotOwned || state.houseTier < 3),
-    item("yardLamp", "Yard Lamp", state.yardLampOwned ? "Owned" : "Pulls moths and gnats", state.yardLampOwned ? "Owned" : `${PRICES.yardLamp}`, state.yardLampOwned),
-    item("scarecrow", "Scarecrow", state.scarecrowOwned ? "Owned" : "Absorbs hits near the house", state.scarecrowOwned ? "Owned" : `${PRICES.scarecrow}`, state.scarecrowOwned),
-    item("beeBox", "Bee Box", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Clear wave 22 first" : "Friendly bees sting bugs", state.beeBoxOwned ? "Owned" : (state.stars[21] ?? 0) === 0 ? "Locked" : `${PRICES.beeBox}`, state.beeBoxOwned || (state.stars[21] ?? 0) === 0),
-    item("repairBench", "Repair Bench", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Clear wave 25 first" : "Mends fences during a wave", state.repairBenchOwned ? "Owned" : (state.stars[24] ?? 0) === 0 ? "Locked" : `${PRICES.repairBench}`, state.repairBenchOwned || (state.stars[24] ?? 0) === 0),
-    item("lookoutBell", "Lookout Bell", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Clear wave 26 first" : "Earlier digger warnings", state.lookoutBellOwned ? "Owned" : (state.stars[25] ?? 0) === 0 ? "Locked" : `${PRICES.lookoutBell}`, state.lookoutBellOwned || (state.stars[25] ?? 0) === 0),
-    copyItem("burnerVent", "Burner Vent", "Cone of flame", (state.stars[26] ?? 0) === 0 ? "Clear wave 27 first" : null),
-    item("saltRing", "Salt Ring", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Clear wave 30 first" : "Hurts soft bugs, dries slime", state.saltRingOwned ? "Owned" : (state.stars[29] ?? 0) === 0 ? "Locked" : `${PRICES.saltRing}`, state.saltRingOwned || (state.stars[29] ?? 0) === 0),
+    copyItem("nail", "Nail Post", "Shoots the nearest bug"),
+    copyItem("sprinkler", "Sprinkler", "Slows and hurts nearby bugs"),
+    copyItem("zapPole", "Zap Pole", "Chips nearby bugs"),
+    copyItem("lobPot", "Lob Pot", "Lobs splash damage"),
+    copyItem("yardLamp", "Yard Lamp", "Pulls moths and gnats"),
+    copyItem("scarecrow", "Scarecrow", "Absorbs hits near the house"),
+    copyItem("beeBox", "Bee Box", "Friendly bees sting bugs"),
+    copyItem("repairBench", "Repair Bench", "Mends fences during a wave"),
+    copyItem("lookoutBell", "Lookout Bell", "Earlier digger warnings"),
+    copyItem("burnerVent", "Burner Vent", "Cone of flame"),
+    copyItem("saltRing", "Salt Ring", "Hurts soft bugs, dries slime"),
+    copyItem("tower", "Watchtower", "Shoots the nearest bug"),
     item("cabin", "Cabin", state.houseTier >= 2 ? "Built" : (state.stars[4] ?? 0) === 0 ? "Clear wave 5 first" : "Turret post and more health", state.houseTier >= 2 ? "Built" : `${PRICES.cabin}`, state.houseTier >= 2 || (state.stars[4] ?? 0) === 0),
     item("cottage", "Cottage", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Needs Queen Crumb Trophy" : "Second fence row", state.houseTier >= 3 ? "Built" : !state.trophies.includes("queen") ? "Locked" : `${PRICES.cottage}`, state.houseTier >= 3 || !state.trophies.includes("queen")),
     item("farmhouse", "Farmhouse", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Clear wave 16 first" : "Roof gun and more health", state.houseTier >= 4 ? "Built" : (state.stars[15] ?? 0) === 0 ? "Locked" : `${PRICES.farmhouse}`, state.houseTier >= 4 || (state.stars[15] ?? 0) === 0),
@@ -1718,18 +1720,17 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
 
-function cabinLock(): string | null {
-  return state.houseTier < 2 ? "Needs the cabin" : null;
-}
-
-/** A piece the Shed sells several of: shows how many the yard has and what the next one costs. `lock` says why it can't be bought yet. */
-function copyItem(id: MultiPiece, title: string, detail: string, lock: string | null): string {
+/**
+ * A yard defense: how many the player has (and how many wait in the shed) and what the next one costs. There
+ * is no cap; past the yard's free spots a new one waits in the shed.
+ */
+function copyItem(id: PieceId, title: string, detail: string): string {
   const owned = copiesOwned(state, id);
-  const max = MAX_COPIES[id];
-  const full = owned >= max;
-  const name = owned ? `${title} ${owned}/${max}` : title;
-  const note = full ? `All ${max} bought` : lock ?? (owned ? `Add another: ${detail.toLowerCase()}` : detail);
-  return item(id, name, note, full ? "Owned" : lock ? "Locked" : `${copyPrice(id, owned)}`, full || Boolean(lock));
+  const lock = defenseLock(state, id);
+  const stored = storedCopies(state).filter((key) => key.startsWith(`${id}:`)).length;
+  const name = owned ? `${title} ×${owned}` : title;
+  const note = lock ?? (!owned ? detail : !roomFor(state, id) ? "Yard full: the next waits in the shed" : stored ? `${stored} in the shed · add another` : `Add another: ${detail.toLowerCase()}`);
+  return item(id, name, note, lock ? "Locked" : `${copyPrice(id, owned)}`, Boolean(lock));
 }
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {

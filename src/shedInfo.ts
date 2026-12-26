@@ -1,7 +1,8 @@
 import { BUGS, DEFENSE_POWER, GUNS, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
 import { EMERGENCY_PATCH, SPRINKLER_RANGE, ZAP_POLE_DAMAGE, ZAP_POLE_JUMPS, ZAP_POLE_RANGE, copiesOwned, copyPrice, type GameState } from "./game";
 import { GUIDE_TIPS } from "./guide";
-import { MAX_COPIES, type MultiPiece } from "./layout";
+import { ARRANGE_PIECES, type PieceId } from "./layout";
+import { storedCopies } from "./arrange";
 
 /**
  * Numbers the game keeps inline in game.ts. scripts/sim-shed-info.mjs reads them back out of game.ts,
@@ -107,11 +108,12 @@ function tipBugs(state: GameState, pattern: RegExp): string[] {
   return (Object.keys(GUIDE_TIPS) as BugKind[]).filter((kind) => state.guide[kind]?.discovered && pattern.test(GUIDE_TIPS[kind])).map((kind) => BUGS[kind].name);
 }
 
-function copies(state: GameState, id: MultiPiece): string {
+/** Copy line for any yard defense: there is no cap, only room in the yard. */
+function copies(state: GameState, id: PieceId): string {
   const owned = copiesOwned(state, id);
-  const max = MAX_COPIES[id];
-  if (owned >= max) return `Yard holds up to ${max}. You have all ${max}.`;
-  return `Yard holds up to ${max}. You have ${owned}; the next costs ${copyPrice(id, owned)}.`;
+  const stored = storedCopies(state).filter((key) => key.startsWith(`${id}:`)).length;
+  const where = owned ? ` You have ${owned}${stored ? ` (${stored} in the shed)` : ""}.` : "";
+  return `No limit: copies fill free yard spots, then wait in the shed.${where} The next costs ${copyPrice(id, owned)}.`;
 }
 
 /** Guns whose shots a Magnet Scarab pulls and a Rhino Plow mound blocks. */
@@ -238,6 +240,12 @@ function houseInfo(tier: number, what: string, lock: string): ShedInfo {
 /** Description for a Shed card by its buy id, or null for a card that sells nothing. */
 export function shedInfo(state: GameState, id: string): ShedInfo | null {
   if (id.startsWith("equip:")) return shedInfo(state, id.slice(6));
+  const info = baseInfo(state, id);
+  if (info && (ARRANGE_PIECES as string[]).includes(id)) info.stats.push(copies(state, id as PieceId));
+  return info;
+}
+
+function baseInfo(state: GameState, id: string): ShedInfo | null {
   if (id in GUNS) return gunInfo(state, id as GunId);
   const held = gunStats(state.gunId, state.gunLevel);
   switch (id) {
@@ -331,7 +339,6 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
         stats: [
           `${def(N.nailPostHit)} damage every ${N.nailPostEvery} s (${num((N.nailPostHit * DEFENSE_POWER) / N.nailPostEvery)}/s), reaches the whole yard, nails pass through one bug`,
           `${N.nailPostHp} health: bugs can chew it, sip it, web it or pounce on it`,
-          copies(state, "nail"),
           "Needs the Cabin",
           NO_IRONBACK,
         ],
@@ -344,7 +351,6 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           `${def(N.sprinklerHit)} damage every ${N.sprinklerEvery} s (${num((N.sprinklerHit * DEFENSE_POWER) / N.sprinklerEvery)}/s) to each bug within ${SPRINKLER_RANGE}`,
           `Walking bugs in the spray move at ${pct(N.sprinklerSlow)} speed; washes away stink clouds`,
           "Overlapping sprays don't stack",
-          copies(state, "sprinkler"),
           "Needs the Cabin",
           NO_IRONBACK,
         ],
@@ -356,7 +362,6 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
         stats: [
           `Every ${N.zapPoleEvery} s: ${def(ZAP_POLE_DAMAGE)} damage, then jumps to ${ZAP_POLE_JUMPS} more bugs (×${N.chainFalloff} each jump)`,
           `Reach ${ZAP_POLE_RANGE} from its dotted ring; hits fliers`,
-          copies(state, "zapPole"),
           "Needs the Cabin",
           NO_IRONBACK,
         ],
@@ -413,7 +418,6 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           `${def(N.burnerHit)} damage every ${N.burnerEvery} s (${num((N.burnerHit * DEFENSE_POWER) / N.burnerEvery)}/s) to every bug in its column, slows them to ${pct(N.burnSlow)}`,
           "Burns away Spore Puffer patches",
           "Overlapping flames don't stack",
-          copies(state, "burnerVent"),
           "Clear wave 27 first",
           NO_IRONBACK,
         ],
@@ -453,6 +457,11 @@ export function shedInfo(state: GameState, id: string): ShedInfo | null {
           `Roof gun: ${pct(N.roofShareHomestead)} of your gun's damage every ${N.roofEveryHomestead} s`,
           "Needs the Granny Longlegs Trophy",
         ],
+      };
+    case "tower":
+      return {
+        what: "A watchtower that shoots the nearest bug anywhere in the yard. The Walled Homestead brings the first.",
+        stats: [`${def(N.towerHit)} damage every ${N.towerEvery} s, shots pass through one bug`, "Needs the Walled Homestead", NO_IRONBACK],
       };
     case "stronghold":
       return {

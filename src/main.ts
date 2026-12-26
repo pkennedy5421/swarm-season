@@ -107,6 +107,8 @@ import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
+import { suggestPurchase } from "./suggestions";
+import { revealSuggestion, suggestionHtml } from "./suggestionView";
 import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
 import {
   MAX_MARK,
@@ -1452,6 +1454,7 @@ function renderUi(): void {
       <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
       ${news}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
+      ${suggestionHtml(state)}
       <div class="panel-actions">
         <div class="row">
           <button data-act="${lost ? "retry" : "next"}">${nextLabel}</button>
@@ -1601,7 +1604,7 @@ function shedHtml(): string {
         ${shop.enabled ? `<button class="${tab === "store" ? "" : "secondary"}" data-act="tab:store">Store</button>` : ""}
       </div>
     </div>
-    ${undoBarHtml()}
+    <div class="shed-advice">${suggestionHtml(state)}${undoBarHtml()}</div>
     <div class="shop">
       ${tab === "offense" ? offenseItems(gunCost) : ""}
       ${tab === "defense" ? defenseItems() : ""}
@@ -1700,6 +1703,7 @@ function wonHtml(): string {
       <p>${body}</p>
       ${rematchDone ? "" : `<p>${end.next}</p>`}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
+      ${suggestionHtml(state)}
       <div class="row panel-actions">
         ${main}
         <button class="secondary" data-act="shed">Dot's Shed</button>
@@ -2096,6 +2100,17 @@ function onAction(act: string): void {
   }
   if (act === "arrange" || act.startsWith("arrange-")) {
     onArrangeAction(act);
+    return;
+  }
+  if (act.startsWith("suggest:")) {
+    if (state.phase !== "result" && state.phase !== "won" && state.phase !== "shed") return;
+    const suggestion = suggestPurchase(state);
+    if (!suggestion) return;
+    state.phase = "shed";
+    state.shedTab = suggestion.tab;
+    persist();
+    renderUi();
+    revealSuggestion(overlay, suggestion.id);
     return;
   }
   if (act.startsWith("tab:")) {

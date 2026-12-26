@@ -842,8 +842,10 @@ export const GUNS: Record<
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
 };
 
-/** Every gun levels on its own; a newly bought gun starts at level 1. */
+/** Every gun levels on its own, up to this. */
 export const MAX_GUN_LEVEL = 12;
+/** A newly bought gun starts at this share of the best level among the guns already owned, rounded up. */
+export const NEW_GUN_LEVEL_SHARE = 0.5;
 
 /** Each extra Nail Post, Zap Pole or Sprinkler costs this much more of the base price than the one before. */
 export const COPY_PRICE_STEP = 0.5;

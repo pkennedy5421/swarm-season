@@ -35,8 +35,8 @@ const STRATEGIES = {
 const SHOPPING = [
   "nailGun", "fence", "spikes", "cabin", "glue", "gun:3", "zap", "snap", "plank", "cottage", "fence2", "gun:5",
   "thumper", "stone", "zapPole", "nail", "farmhouse", "gun:7", "firework", "steel", "lobPot", "repairBench",
-  "brick", "fence3", "gun:9", "lance", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
-  "homestead", "nail", "sprinkler", "gun:12", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
+  "brick", "fence3", "gun:9", "lance", "gun:12", "nail", "sprinkler", "zapPole", "glowglass", "burnerVent", "beeBox",
+  "homestead", "nail", "sprinkler", "burnerVent", "stronghold", "fortress", "burnerVent", "nail", "nail", "nail", "nail", "sprinkler",
   "popPots", "tallNet", "deepFoot", "yardLamp", "scarecrow", "lookoutBell", "saltRing",
 ];
 

@@ -4,6 +4,7 @@ import {
   GUNS,
   MAX_GUN_LEVEL,
   MAX_WAVE,
+  NEW_GUN_LEVEL_SHARE,
   PRICES,
   SAVE_VERSION,
   STEP,
@@ -2226,6 +2227,12 @@ export function gunLevelOf(state: { gunId: GunId; gunLevels: Partial<Record<GunI
   return state.gunLevels[gun] ?? 1;
 }
 
+/** The level a gun bought now starts at. */
+export function newGunLevel(state: GameState): number {
+  const best = Math.max(1, ...state.ownedGuns.map((gun) => gunLevelOf(state, gun)));
+  return Math.max(1, Math.ceil(best * NEW_GUN_LEVEL_SHARE));
+}
+
 export function copiesOwned(state: GameState, id: MultiPiece): number {
   return pieceCount(state, id);
 }
@@ -2374,8 +2381,8 @@ function buyItem(state: GameState, item: string): string {
                       : (state.stars[40] ?? 0) > 0 && state.trophies.includes("rumble");
       if (!need) return "Locked";
       return pay(state, GUNS[gun].price, () => {
+        state.gunLevels[gun] = newGunLevel(state);
         state.ownedGuns.push(gun);
-        state.gunLevels[gun] = 1;
         state.gunId = gun;
       });
     }

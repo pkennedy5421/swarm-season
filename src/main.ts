@@ -1503,6 +1503,14 @@ function saveStatusHtml(): string {
   return "";
 }
 
+/** A bug's last word for the Field Guide grid, or its first word when another bug ends the same way ("Float", "Sun"). */
+function shortName(kind: BugKind): string {
+  const words = BUGS[kind].name.split(" ");
+  const last = words[words.length - 1];
+  const shared = (Object.keys(BUGS) as BugKind[]).some((other) => other !== kind && BUGS[other].name.split(" ").slice(-1)[0] === last);
+  return shared && words.length > 1 ? words[0] : last;
+}
+
 function guideHtml(): string {
   const focus = state.guideFocus;
   if (focus && BUGS[focus]) {
@@ -1526,7 +1534,7 @@ function guideHtml(): string {
         const known = entry?.discovered;
         return `<button class="guide-cell ${known ? "" : "locked"}" data-act="guide:${kind}" style="--bug:${known ? def.color : "#2a3622"}">
           <span class="dot"></span>
-          <small>${known ? def.name.split(" ").slice(-1)[0] : "???"}</small>
+          <small>${known ? shortName(kind) : "???"}</small>
         </button>`;
       })
       .join("");

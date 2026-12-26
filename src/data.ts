@@ -644,9 +644,10 @@ export const LATE = {
 
 /**
  * Waves 34-41 come before the Lance and were a wall for anyone not aiming hard; wave 48 opens on two
- * Spore Puffers. Their swarm and Ironbacks shrink by these shares so the climb stays smooth.
+ * Spore Puffers. Their swarm and Ironbacks shrink by these shares so the climb stays smooth. Wave 29 grows instead:
+ * with the Repair Bench and Lookout Bell built in, the Credits they cost buy enough to make it a walkover.
  */
-export const LATE_EASE: Record<number, number> = { 34: 0.92, 35: 0.9, 36: 0.85, 37: 0.78, 38: 0.88, 39: 0.88, 41: 0.92, 48: 0.8 };
+export const LATE_EASE: Record<number, number> = { 29: 1.1, 34: 0.92, 35: 0.9, 36: 0.85, 37: 0.78, 38: 0.88, 39: 0.88, 41: 0.92, 48: 0.8 };
 /** The same for Year Two, by the campaign wave it remixes: Phase Moths (87) and the Prism Beetle elite (95). */
 export const YEAR_TWO_EASE: Record<number, number> = { 37: 0.8, 45: 0.75 };
 

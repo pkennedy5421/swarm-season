@@ -59,7 +59,7 @@ import {
   type GuideEntry,
 } from "./guide";
 import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_SLOTS, decoyPosition, fenceRow, roofGun2At, roofGunAt, type PieceId } from "./layout";
-import { NIGHT, bugVisible, nightAttack } from "./night";
+import { NIGHT, bugVisible, nightAttack, sight } from "./night";
 import { SEASONS, seasonAfterClearing, seasonReached } from "./seasons";
 import {
   GUN_MARK_NAMES,
@@ -2867,13 +2867,13 @@ function nearestBug(state: GameState, x: number, y: number, skipCloud = false, a
 function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false, auto = false, laneRange = true): Bug | null {
   let best: Bug | null = null;
   let bestD = range;
-  const dark = nightAttack(state);
+  const see = sight(state);
   for (const bug of state.bugs) {
     if (!bug.alive || bug.kind === "egg") continue;
     if (auto && bug.ironback) continue;
     if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
     if (bug.faded) continue;
-    if (dark && !bugVisible(state, bug)) continue;
+    if (see && !see(bug.x, bug.y)) continue;
     const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
     if (reach > range) continue;
     let d = reach;

@@ -95,17 +95,21 @@ export function lampPools(state: GameState): { x: number; y: number; r: number }
   return standingSpots(state, "yardLamp").map((spot) => ({ x: spot.x, y: spot.y, r: NIGHT.lampRadius }));
 }
 
-/** Whether the player and the yard's turrets can see a bug at (x, y). Always true outside a night attack. */
-export function visibleAt(state: GameState, x: number, y: number): boolean {
-  if (!nightAttack(state)) return true;
-  if (y >= revealLine(state)) return true;
-  for (const beam of floodBeams(state)) {
-    const [left, top, right, bottom] = beam.area;
-    if (x >= left && x <= right && y >= top && y <= bottom) return true;
-  }
-  return lampPools(state).some((pool) => laneDist(x, y, pool.x, pool.y) <= pool.r);
+/**
+ * What the player and the yard's turrets can see on a night attack, as a test of (x, y), or null by day when
+ * everything shows. Built once per frame or search, since the lights don't move mid-call.
+ */
+export function sight(state: GameState): ((x: number, y: number) => boolean) | null {
+  if (!nightAttack(state)) return null;
+  const reveal = revealLine(state);
+  const areas = floodBeams(state).map((beam) => beam.area);
+  const pools = lampPools(state);
+  return (x, y) =>
+    y >= reveal ||
+    areas.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom) ||
+    pools.some((pool) => laneDist(x, y, pool.x, pool.y) <= pool.r);
 }
 
 export function bugVisible(state: GameState, bug: { x: number; y: number }): boolean {
-  return visibleAt(state, bug.x, bug.y);
+  return sight(state)?.(bug.x, bug.y) ?? true;
 }

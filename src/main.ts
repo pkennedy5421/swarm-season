@@ -98,7 +98,7 @@ import {
   yardTextureForWave,
 } from "./paint";
 import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
-import { bugVisible } from "./night";
+import { sight } from "./night";
 import { drawNight, drawNightBanner, nightCue, nightNote } from "./nightView";
 import { placeCopy, placeKind, placedSpots, putBack, roomFor, slotOf, storeCopy, storedCopies } from "./arrange";
 import { copyAt, copyName, drawArrange, targetAt, type ArrangeUi } from "./arrangeView";
@@ -676,7 +676,8 @@ function draw(): void {
   drawNight(ctx, state, viewW);
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
   for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
-  for (const bug of state.bugs) if (bug.alive && bugVisible(state, bug)) drawBug(bug);
+  const see = sight(state);
+  for (const bug of state.bugs) if (bug.alive && (!see || see(bug.x, bug.y))) drawBug(bug);
   drawFenceChips(ctx, state.fenceChips);
   drawShots(ctx, state.shots, state.time);
   for (const flash of state.zapFlashes) drawZapFlash(flash);

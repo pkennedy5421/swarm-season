@@ -308,6 +308,8 @@ export interface GameState {
   campaignPhase: Phase;
   longNightWave: number;
   longNightBest: number;
+  /** Player preference: show the full wave info boxes. Hidden by default so they don't cover bugs. */
+  hudOpen: boolean;
 }
 
 export { FENCE_Y, FENCE2_Y, FENCE3_Y };
@@ -457,6 +459,7 @@ export function newGame(): GameState {
     campaignPhase: "shed",
     longNightWave: 1,
     longNightBest: 0,
+    hudOpen: false,
   };
 }
 
@@ -540,6 +543,8 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.campaignPhase) merged.campaignPhase = "shed";
   if (merged.longNightWave == null || merged.longNightWave < 1) merged.longNightWave = 1;
   if (merged.longNightBest == null) merged.longNightBest = 0;
+  // Before v14 this lived in its own storage key; every save starts hidden again.
+  if (typeof merged.hudOpen !== "boolean") merged.hudOpen = false;
   // Before v12 each of these was a single piece with its own health and cooldown fields.
   const single = raw as Partial<GameState> & { nailHp?: number; nailCd?: number; zapPoleCd?: number };
   if (!Array.isArray(single.nailHps)) merged.nailHps = single.nailOwned ? [single.nailHp ?? merged.nailMax] : [];

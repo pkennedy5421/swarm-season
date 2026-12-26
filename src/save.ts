@@ -1,5 +1,6 @@
 import { SAVE_KEY, SAVE_VERSION } from "./data";
 import { migrateSave, type GameState } from "./game";
+import { isNativeApp, readMirror, writeMirror } from "./native";
 
 export const BACKUP_PREFIX = `${SAVE_KEY}-backup-`;
 
@@ -15,6 +16,37 @@ export type WriteResult = "saved" | "blocked" | "failed";
 // While set, writeSave refuses to touch SAVE_KEY so an unreadable save (or one
 // another tab owns) is never replaced by this tab's state.
 let writesBlocked = false;
+
+// In the app, iOS may evict WebView storage, so the save is also kept in native
+// preferences (UserDefaults / SharedPreferences). The web never uses the mirror.
+let mirrored: string | null | undefined;
+
+function mirror(raw: string | null): void {
+  if (!isNativeApp || raw === mirrored) return;
+  mirrored = raw;
+  writeMirror(SAVE_KEY, raw).catch(() => {
+    mirrored = undefined;
+  });
+}
+
+/** In the app, puts the mirrored save back into localStorage when the WebView lost it. Call before loadSave. */
+export async function restoreSaveMirror(): Promise<void> {
+  if (!isNativeApp) return;
+  try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current) {
+      mirrored = undefined;
+      return;
+    }
+    const raw = await readMirror(SAVE_KEY);
+    if (raw) {
+      localStorage.setItem(SAVE_KEY, raw);
+      mirrored = raw;
+    }
+  } catch {
+    // Storage or the native bridge is unavailable: loadSave reports it.
+  }
+}
 
 export function loadSave(): LoadResult {
   let raw: string | null;
@@ -67,8 +99,10 @@ export function backupRaw(raw: string): string | null {
 
 export function writeSave(state: GameState): WriteResult {
   if (writesBlocked) return "blocked";
+  const raw = JSON.stringify(state);
+  mirror(raw);
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    localStorage.setItem(SAVE_KEY, raw);
     return "saved";
   } catch {
     return "failed";
@@ -91,6 +125,7 @@ export function allowSaves(): void {
 /** Backs up the current save, then removes it. Returns the backup key, if one was made. */
 export function clearSave(): string | null {
   let backupKey: string | null = null;
+  mirror(null);
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) backupKey = backupRaw(raw);

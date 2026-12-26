@@ -3,3 +3,17 @@ dist
 
 # Review screenshots are linked from PRs by commit SHA; keep them out of the published app.
 codereviews/**/*.png
+
+# Mobile (Capacitor) build outputs and signing material. Never commit keystores or their passwords.
+assets/
+*.apk
+*.aab
+*.jks
+*.keystore
+android/keystore.properties
+android/app/build/
+android/build/
+android/.gradle/
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/

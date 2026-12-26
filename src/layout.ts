@@ -248,16 +248,37 @@ export function zapPoleReaches(fences: { fence2Owned: boolean; fence3Owned: bool
  * following the outermost fence row when another row is bought.
  */
 export type SlotId = string;
-export type SlotZone = "front" | "lawn" | "home" | "glue" | "salt";
+export type SlotZone = "front" | "lawn" | "home" | "glue" | "salt" | "fenceLawn" | "raised";
 
 export const ARRANGE_PIECES: PieceId[] = [
   "glue", "saltRing", "snap", "popPots", "thumper", "sprinkler", "burnerVent", "zapPole", "lobPot",
   "lookoutBell", "repairBench", "nail", "tower", "scarecrow", "yardLamp", "beeBox",
 ];
 
+/**
+ * Open spots no piece starts on, measured like the rest of the lawn: `near` is ground units from the line
+ * just clear of the outermost fence. They share ground with the Glue Patch, Salt Ring and fence-line slots,
+ * so each takes a piece only while nothing placed overlaps it.
+ */
+const OPEN_SLOTS: Record<SlotId, { x: number; near: number; zone: SlotZone }> = {
+  // Across the Glue Patch's band.
+  open1: { x: 138, near: -76, zone: "lawn" },
+  open2: { x: 176, near: -76, zone: "lawn" },
+  open3: { x: 214, near: -76, zone: "lawn" },
+  open4: { x: 252, near: -76, zone: "lawn" },
+  // On the fence line, either side of the Salt Ring's middle.
+  open5: { x: 168, near: -2, zone: "fenceLawn" },
+  open6: { x: 222, near: -2, zone: "fenceLawn" },
+  // Just above the right-hand fence-line slots, for pieces too tall for them.
+  open7: { x: 272, near: -4, zone: "raised" },
+  open8: { x: 311, near: -4, zone: "raised" },
+  open9: { x: 352, near: -4, zone: "raised" },
+};
+
 export const SLOT_IDS: SlotId[] = [
   ...ARRANGE_PIECES,
   ...(Object.keys(MAX_COPIES) as MultiPiece[]).flatMap((id) => EXTRAS[0][id].map((_, i) => `${id}${i + 2}`)),
+  ...Object.keys(OPEN_SLOTS),
 ];
 
 const FRONT_SLOTS = ["snap", "popPots", "thumper", "sprinkler", "burnerVent", "burnerVent2"];
@@ -265,6 +286,7 @@ const HOME_SLOTS = ["zapPole", "tower", "nail", "scarecrow", "yardLamp", "beeBox
 
 const SLOT_ZONE: Record<SlotId, SlotZone> = Object.fromEntries(
   SLOT_IDS.map((slot): [SlotId, SlotZone] => {
+    if (slot in OPEN_SLOTS) return [slot, OPEN_SLOTS[slot].zone];
     if (slot === "glue") return [slot, "glue"];
     if (slot === "saltRing") return [slot, "salt"];
     if (FRONT_SLOTS.includes(slot)) return [slot, "front"];
@@ -284,6 +306,10 @@ const ZONE_PIECES: Record<SlotZone, PieceId[]> = {
   home: ["zapPole", "nail", "lookoutBell", "repairBench", "tower", "scarecrow", "yardLamp", "beeBox"],
   glue: ["glue"],
   salt: ["saltRing"],
+  // Fence-line ground with room for lawn pieces too.
+  fenceLawn: ["snap", "popPots", "thumper", "sprinkler", "burnerVent", "zapPole", "nail", "lobPot", "lookoutBell", "repairBench", "tower", "scarecrow", "yardLamp", "beeBox"],
+  // Over fence-line slots, which already take the fence-line pieces.
+  raised: ["zapPole", "nail", "lobPot", "lookoutBell", "repairBench", "tower", "scarecrow", "yardLamp", "beeBox"],
 };
 
 /**
@@ -334,6 +360,8 @@ export function fenceRow(fences: { fence2Owned: boolean; fence3Owned: boolean })
 
 /** A slot's spot on the phone yard: its x and the ground line its owner's art stands on. */
 function slotBase(row: number, slot: SlotId): { x: number; ground: number } {
+  const open = OPEN_SLOTS[slot];
+  if (open) return { x: open.x, ground: FRONT_FENCES[row] - FENCE_ART.above - 10 + open.near };
   const { owner, copy } = parseSlot(slot);
   const spot = copy === 0 ? SPOTS[row][owner] : EXTRAS[row][owner as MultiPiece][copy - 1];
   return { x: spot.x, ground: spot.y + PIECE_ART[owner].foot };

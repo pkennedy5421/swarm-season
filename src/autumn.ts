@@ -23,8 +23,8 @@ const SUMMER_CARRY: BugKind[] = ["dung", "cornBorer", "cricket", "katydid", "ear
 /** Autumn opens a little past Summer's close and climbs. */
 export const AUTUMN_RAMP = { depth: 43, depthPerWave: 0.2 };
 /** Per-wave share of the late ramp's swarm and Ironbacks. The Bat-wing Moth (130), the Headless Stag (140) and the
- * Frost Widow (150) bring a swarm of their own, and 135 and 149 were walls even for sharp aim. */
-export const AUTUMN_EASE: Record<number, number> = { 130: 0.65, 135: 0.75, 140: 0.5, 149: 0.85, 150: 0.7 };
+ * Frost Widow (150) bring a swarm of their own, and 135, 142, 143 and 149 were walls even for sharp aim. */
+export const AUTUMN_EASE: Record<number, number> = { 130: 0.65, 135: 0.75, 140: 0.5, 142: 0.75, 143: 0.75, 149: 0.85, 150: 0.7 };
 
 const AUTUMN: SeasonWaves = { first: AUTUMN_FIRST, yards: AUTUMN_YARDS, carry: SUMMER_CARRY, ramp: AUTUMN_RAMP, ease: AUTUMN_EASE, packs: ["glowDart", "sandFlea", "strider"], stretch: 1.3 };
 const plans = new Map<number, Spawn[]>();

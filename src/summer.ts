@@ -65,8 +65,8 @@ const SPRING_CARRY: BugKind[] = ["glowDart", "glowHornet", "glowShield", "magnet
 /** Late-ramp depth: Summer opens as hard as Spring's last waves and climbs from there. */
 export const SUMMER_RAMP = { depth: 33, depthPerWave: 0.2 };
 /** Per-wave share of the late ramp's swarm and Ironbacks. 53 (Dung Rollers arrive), 64 (a Shield Column into a
- * Pincer) and the Locust King's finale were walls even for sharp aim. */
-export const SUMMER_EASE: Record<number, number> = { 53: 0.8, 64: 0.8, 100: 0.75 };
+ * Pincer), 63 (Katydids arrive) and the Locust King's finale were walls even for sharp aim. */
+export const SUMMER_EASE: Record<number, number> = { 53: 0.8, 63: 0.7, 64: 0.8, 100: 0.45 };
 
 function hash(n: number): number {
   const x = Math.sin(n * 12.9898) * 43758.5453;

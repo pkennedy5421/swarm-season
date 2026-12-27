@@ -2636,6 +2636,21 @@ export function buy(state: GameState, item: string): string {
   return result;
 }
 
+let checkingPurchase = false;
+
+/** Uses the purchase rules themselves to tell whether an item can be bought now, without changing the game. */
+export function canPurchase(state: GameState, item: string): boolean {
+  // The free emergency patch is available only when the house has fallen.
+  if (item === "patch") return state.houseHp <= 0;
+  if (item === "liveYard" || item.startsWith("equip:")) return false;
+  checkingPurchase = true;
+  try {
+    return buyItem(state, item) === "Bought";
+  } finally {
+    checkingPurchase = false;
+  }
+}
+
 function buyItem(state: GameState, item: string): string {
   if ((ARRANGE_PIECES as string[]).includes(item)) return buyCopy(state, item as PieceId);
   if (item === "fence" && !state.fenceOwned) return pay(state, PRICES.fence, () => {
@@ -2890,6 +2905,7 @@ export function repairCost(state: GameState): number {
 
 function pay(state: GameState, cost: number, apply: () => void): string {
   if (state.credits < cost) return "Need more Credits";
+  if (checkingPurchase) return "Bought";
   state.credits -= cost;
   apply();
   return "Bought";

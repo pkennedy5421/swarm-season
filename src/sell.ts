@@ -31,9 +31,9 @@ export interface UndoEntry {
 }
 
 const ALL_GUNS = Object.keys(GUNS) as GunId[];
-const GUN_IDS: GunId[] = ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"];
+const GUN_IDS: GunId[] = ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail", "drone"];
 const MATERIALS: FenceMaterial[] = ["picket", "plank", "stone", "steel", "glowglass"];
-const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "villa"] as const;
+const HOUSES = ["cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "villa", "lodge"] as const;
 const HELPERS = { bugBomb: "bugBombs", patchKit: "patchKits", picnicDecoy: "picnicDecoys" } as const;
 /** One-off items owned through a single flag. */
 const FLAGS: Record<string, keyof GameState> = {
@@ -99,6 +99,7 @@ export const ITEM_NAMES: Record<string, string> = {
   stronghold: "Stronghold",
   fortress: "Fortress",
   villa: "Summer Villa",
+  lodge: "Winter Lodge",
   tower: "Watchtower",
   bugBomb: "Bug Bomb",
   patchKit: "Patch Kit",

@@ -5,6 +5,7 @@ import { buy, enterLongNight, migrateSave, newGame, repairCost, startWave, tick 
 import { sellItem, undoPurchase } from "../src/sell.ts";
 import { suggestPurchase } from "../src/suggestions.ts";
 import { GUNS, STEP } from "../src/data.ts";
+import { LINE_IDS } from "../src/tiers.ts";
 
 function fresh(wave = 1, credits = 0) {
   const s = newGame();
@@ -188,7 +189,28 @@ function late() {
   }
 }
 
-for (const id of ["repair", "fence", "cabin", "gun", "salt", "glue", "evolve", "mark"]) {
+// Autumn's victory screen: Winter is reached, so the Winter Lodge and Drone Controller are on sale at once.
+for (const phase of ["won", "shed"]) {
+  const s = fresh(150, 1_300_000);
+  s.phase = phase;
+  s.season = 4;
+  s.trophies = ["queen", "pinch", "granny", "rumble", "lantern", "sandQueen", "thunderCicada", "matriarch", "ringmaster", "locustKing", "gourdGolem", "scarecrowMantis", "batwing", "headlessStag", "frostWidow"];
+  give(s, ["fence", "glue", "cabin", "cottage", "farmhouse", "brick", "homestead", "stronghold", "fortress", "villa", "nailGun", "zap", "firework", "lance"]);
+  s.gunId = "lance";
+  s.gunLevels.lance = 12;
+  // A full Autumn yard: every fence and material, every defense at Tier III, and a Starlance.
+  give(s, ["fence2", "fence3", "plank", "stone", "steel", "glowglass", "snap", "thumper", "lobPot", "yardLamp", "scarecrow", "beeBox", "saltRing", "popPots"]);
+  give(s, ["nail", "nail", "nail", "zapPole", "zapPole", "sprinkler", "sprinkler", "burnerVent", "burnerVent"]);
+  give(s, [...LINE_IDS.flatMap((line) => [`evolve:${line}`, `evolve:${line}`]), "mark:lance", "mark:lance"]);
+  check(s, "lodge", `Autumn cleared (${phase}): the Winter Lodge`);
+  give(s, ["lodge"]);
+  check(s, "drone", `Autumn cleared (${phase}), Lodge built: the Drone Controller`);
+  s.season = 3;
+  const before = suggestPurchase(s);
+  assert.notEqual(before?.id, "drone", "the Drone Controller waits for Winter");
+}
+
+for (const id of ["repair", "fence", "cabin", "gun", "salt", "glue", "evolve", "mark", "lodge", "drone"]) {
   assert.ok(seen.has(id), `never suggested ${id}`);
 }
 console.log(JSON.stringify({ ok: true, checks, suggested: [...seen].sort() }));

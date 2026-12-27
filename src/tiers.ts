@@ -9,33 +9,38 @@ import { seasonName, seasonReached } from "./seasons";
 
 export type LineId = "nail" | "zapPole" | "sprinkler" | "burnerVent" | "lobPot" | "snap" | "glue" | "beeBox" | "yardLamp" | "scarecrow" | "thumper";
 
-/** Highest tier the Shed sells. Tier IV comes with Winter. */
-export const MAX_TIER = 3;
+/** Highest tier the Shed sells. */
+export const MAX_TIER = 4;
 /** Strength of a line's damage, slow, pull or health by tier, against Tier I. */
-export const TIER_POWER = [1, 1.6, 2.5];
+export const TIER_POWER = [1, 1.6, 2.5, 4];
 /** Each tier costs this many times the one before, per copy. */
 export const TIER_PRICE_STEP = 2.5;
 /** The season that opens each tier (index = tier). Tier II opens on reaching Summer, by clearing Spring's wave 50. */
 export const TIER_SEASON = [0, 1, 2, 3, 4];
 /** From Tier III on, a tier also needs its blueprint: the trophy of that season's first boss. */
-export const TIER_BLUEPRINT: (string | null)[] = [null, null, null, "gourdGolem", null];
-/** Mk II guns open with Tier II, Mk III with Tier III (same season and blueprint). */
+export const TIER_BLUEPRINT: (string | null)[] = [null, null, null, "gourdGolem", "yetiWeevil"];
+/** How the lock text names each blueprint. */
+const BLUEPRINT_TEXT: Record<string, string> = {
+  gourdGolem: "the Gourd Golem's blueprint (Autumn wave 110)",
+  yetiWeevil: "the Yeti Weevil's blueprint (Winter wave 160)",
+};
+/** Mk II guns open with Tier II, Mk III with Tier III and Mk IV with Tier IV (same season and blueprint). */
 export const MARK_TIER = 2;
-export const MAX_MARK = 3;
+export const MAX_MARK = 4;
 
 /** Each line's names by tier, and what the next evolve does (Tier II, then Tier III). */
-export const LINES: Record<LineId, { names: [string, string, string]; evolve: [string, string] }> = {
-  nail: { names: ["Nail Post", "Rivet Turret", "Bolt Cannon"], evolve: ["Heavier rivets", "Cannon bolts"] },
-  zapPole: { names: ["Zap Pole", "Tesla Coil", "Storm Mast"], evolve: ["Stronger arcs", "Storm arcs"] },
-  sprinkler: { names: ["Sprinkler", "Frost Mister", "Frost Fogger"], evolve: ["Icy spray", "Freezing fog"] },
-  burnerVent: { names: ["Burner Vent", "Flame Jet", "Magma Vent"], evolve: ["Hotter flame", "Molten flame"] },
-  lobPot: { names: ["Lob Pot", "Mortar Pot", "Cluster Mortar"], evolve: ["Bigger shells", "Cluster shells"] },
-  snap: { names: ["Snap Trap", "Bear Trap", "Crusher Plate"], evolve: ["Harder bite", "Crushing plate"] },
-  glue: { names: ["Glue Patch", "Tar Pit", "Amber Pool"], evolve: ["Thicker tar", "Amber that sets"] },
-  beeBox: { names: ["Bee Box", "Hornet Hive", "Drone Bay"], evolve: ["Hornets sting harder", "Drones"] },
-  yardLamp: { names: ["Yard Lamp", "Zapper Lamp", "Beacon"], evolve: ["Brighter pull", "A beacon's pull"] },
-  scarecrow: { names: ["Scarecrow", "Straw Golem", "Iron Sentinel"], evolve: ["Tougher decoy", "Iron decoy"] },
-  thumper: { names: ["Thumper", "Seismic Post", "Quake Drum"], evolve: ["Deeper pounding", "Quakes"] },
+export const LINES: Record<LineId, { names: [string, string, string, string]; evolve: [string, string, string] }> = {
+  nail: { names: ["Nail Post", "Rivet Turret", "Bolt Cannon", "Rail Spire"], evolve: ["Heavier rivets", "Cannon bolts", "Rail slugs"] },
+  zapPole: { names: ["Zap Pole", "Tesla Coil", "Storm Mast", "Ion Pylon"], evolve: ["Stronger arcs", "Storm arcs", "Ion arcs"] },
+  sprinkler: { names: ["Sprinkler", "Frost Mister", "Frost Fogger", "Cryo Tower"], evolve: ["Icy spray", "Freezing fog", "Deep freeze"] },
+  burnerVent: { names: ["Burner Vent", "Flame Jet", "Magma Vent", "Plasma Vent"], evolve: ["Hotter flame", "Molten flame", "Plasma"] },
+  lobPot: { names: ["Lob Pot", "Mortar Pot", "Cluster Mortar", "Seeker Mortar"], evolve: ["Bigger shells", "Cluster shells", "Seeking shells"] },
+  snap: { names: ["Snap Trap", "Bear Trap", "Crusher Plate", "Singularity Plate"], evolve: ["Harder bite", "Crushing plate", "A plate that pulls"] },
+  glue: { names: ["Glue Patch", "Tar Pit", "Amber Pool", "Stasis Field"], evolve: ["Thicker tar", "Amber that sets", "Stasis"] },
+  beeBox: { names: ["Bee Box", "Hornet Hive", "Drone Bay", "Nanite Hive"], evolve: ["Hornets sting harder", "Drones", "Nanites"] },
+  yardLamp: { names: ["Yard Lamp", "Zapper Lamp", "Beacon", "Searchlight Array"], evolve: ["Brighter pull", "A beacon's pull", "Searchlights"] },
+  scarecrow: { names: ["Scarecrow", "Straw Golem", "Iron Sentinel", "Mirror Sentinel"], evolve: ["Tougher decoy", "Iron decoy", "Mirror decoy"] },
+  thumper: { names: ["Thumper", "Seismic Post", "Quake Drum", "Fault Line"], evolve: ["Deeper pounding", "Quakes", "A fault line"] },
 };
 /** Roman numeral for a tier, as badges and Shed text show it. */
 export function tierNumeral(tier: number): string {
@@ -66,13 +71,17 @@ export function tierUnlocked(state: Pick<GameState, "season"> & Partial<Pick<Gam
 export function tierSeasonLock(tier = 2, state?: Pick<GameState, "season">): string {
   const index = Math.min(tier, TIER_SEASON.length - 1);
   const season = TIER_SEASON[index];
-  if (state && seasonReached(state) >= season && TIER_BLUEPRINT[index] === "gourdGolem") return "Needs the Gourd Golem's blueprint (Autumn wave 110)";
+  const blueprint = TIER_BLUEPRINT[index];
+  if (state && seasonReached(state) >= season && blueprint) return `Needs ${BLUEPRINT_TEXT[blueprint]}`;
   return `Opens in ${seasonName(season)}: clear ${seasonName(season - 1)} first`;
 }
 
+/** Tier IV (and Mk IV) costs this many times Tier III: Winter pays the most, so its top step is the steepest. */
+export const TIER_IV_STEP = 3;
+
 /** Price factor for pieces bought at this tier. */
 export function tierPriceFactor(tier: number): number {
-  return Math.pow(TIER_PRICE_STEP, tier - 1);
+  return tier >= 4 ? Math.pow(TIER_PRICE_STEP, 2) * TIER_IV_STEP : Math.pow(TIER_PRICE_STEP, tier - 1);
 }
 
 /**
@@ -100,6 +109,7 @@ export const GUN_MARK_NAMES: Record<GunId, string> = {
   firework: "Rocket Pod",
   lance: "Prism Lance",
   hail: "Blizzard Cannon",
+  drone: "Drone Swarm",
 };
 export const GUN_MARK3_NAMES: Record<GunId, string> = {
   pellet: "Buzzsaw Repeater",
@@ -112,11 +122,25 @@ export const GUN_MARK3_NAMES: Record<GunId, string> = {
   firework: "Rocket Battery",
   lance: "Starlance",
   hail: "Avalanche Cannon",
+  drone: "Drone Fleet",
+};
+export const GUN_MARK4_NAMES: Record<GunId, string> = {
+  pellet: "Gatling Popper",
+  salt: "Shard Storm",
+  nailGun: "Gauss Nailer",
+  soaker: "Absolute Soaker",
+  spud: "Spud Barrage",
+  zap: "Tempest Rifle",
+  torch: "Nova Torch",
+  firework: "Skyfall Battery",
+  lance: "Sunlance",
+  hail: "Glacier Cannon",
+  drone: "Drone Armada",
 };
 /** Damage of a Mk II gun against Mk I at the same level. */
 export const GUN_MARK_POWER = 1.35;
 /** Damage by mark (index = mark - 1). */
-export const GUN_MARK_POWERS = [1, GUN_MARK_POWER, 1.8];
+export const GUN_MARK_POWERS = [1, GUN_MARK_POWER, 1.8, 2.4];
 
 export function gunMark(state: Pick<GameState, "gunMarks">, gun: GunId): number {
   return Math.max(1, Math.min(MAX_MARK, state.gunMarks?.[gun] ?? 1));
@@ -124,7 +148,7 @@ export function gunMark(state: Pick<GameState, "gunMarks">, gun: GunId): number 
 
 /** A gun's name at a mark (its current mark by default). */
 export function markName(gun: GunId, mark: number): string {
-  return mark >= 3 ? GUN_MARK3_NAMES[gun] : mark === 2 ? GUN_MARK_NAMES[gun] : GUNS[gun].name;
+  return mark >= 4 ? GUN_MARK4_NAMES[gun] : mark >= 3 ? GUN_MARK3_NAMES[gun] : mark === 2 ? GUN_MARK_NAMES[gun] : GUNS[gun].name;
 }
 
 export function gunName(state: Pick<GameState, "gunMarks">, gun: GunId): string {

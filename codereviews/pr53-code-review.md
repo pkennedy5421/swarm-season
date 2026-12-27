@@ -81,17 +81,25 @@ Because escort offspring no longer pay, the active economy run earns about 7% le
 
 The Winter Lodge now costs **1,000,000 Credits** (`PRICES.lodge` in `src/data.ts`), so it again absorbs Autumn's leftover Credits when Winter opens.
 
+### Merging `main` at `09de304` (PRs 54-56)
+
+`main` then added night attacks with Flood Lights (#55), the Shed's purchasable filter (#54) and silver armor for gun-only bugs (#56). The merge was clean, and Winter keeps `SAVE_VERSION` 23 (`main` is on 22).
+
+The difficulty sim now counts the 50% night clear bonus, so its gear-up can afford the 500,000-Credit Drone Controller by wave 163 instead of 167. That purchase comes before Tier IV in the sim's buying order, and the sim never holds the Drone, so Nail Posts and Zap Poles stay at Tier III. Winter waves 163 and 167 then fell from 100% to 0% for active players. Both are now eased, 163 to 0.75 and 167 to 0.85, and win 100% in 12-trial runs.
+
 ### Verification
 
+Run on `main` at `09de304`:
+
 - `npx tsc --noEmit` and `npm run build` pass.
-- All 31 short sims pass.
-- `sim-difficulty --bands=autumn,winter` passes. Active players win 97% of Autumn and 97% of Winter waves, with no wave below 50%.
+- All 33 short sims pass, including `main`'s new `sim-night` and `sim-shed-filter`.
+- `sim-difficulty --bands=autumn,winter` passes. Active players win 97% of Autumn waves (lowest 50%) and 99% of Winter waves (lowest 67%).
 - `sim-economy` passes:
-  - Active: 6 losses; 1,060,959 Credits at wave 150 and 270,296 at wave 155; Winter pays 58,448 Credits a wave over 111.9 minutes; whole Shed bought before wave 198; 371,465 unspent at the end.
-  - Casual: finishes all 200 waves; 218,682 Credits at wave 155; whole Shed bought before wave 200; 253,991 unspent at the end.
+  - Active: 7 losses; 1,071,297 Credits at wave 150 and 270,292 at wave 155; Winter pays 59,141 Credits a wave over 112.0 minutes; whole Shed bought before wave 198; 408,268 unspent at the end.
+  - Casual: finishes all 200 waves; 633,330 Credits at wave 155, which only the active run caps; whole Shed bought before wave 200; 248,120 unspent at the end.
 - `sim-late-defense` passes.
-- Playwright compared this branch with `main`:
+- Playwright compared this branch with `main` at `09de304`:
   - On the Autumn victory screen, this branch suggests the Winter Lodge and `main` suggests the Bug Bomb.
   - Once the Lodge is built, this branch suggests the Drone Controller.
-  - Continuing from Spring Rematch and from The Long Night returns to Winter.
+  - Continuing from Spring Rematch opens Winter at 173/200, and leaving The Long Night returns to Winter 173/200.
   - Drone darts fire and home on wave 176.

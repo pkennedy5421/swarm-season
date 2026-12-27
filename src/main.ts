@@ -1459,8 +1459,8 @@ function renderUi(): void {
     overlay.innerHTML = `<div class="panel">
       <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${displayWave(state)} done`}</h1>
       <p>${lost ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
-      ${night ? "" : nightLine(lost ? state.wave : state.wave + 1)}
       ${news}
+      ${night ? "" : nightLine(lost ? state.wave : state.wave + 1)}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
       ${suggestionHtml(state)}
       <div class="panel-actions">

@@ -22,6 +22,7 @@ import {
   HOUSE_Y,
   ZAP_FLASH_LIFE,
   buy,
+  canPurchase,
   copiesOwned,
   evolveLock,
   gunLevelOf,
@@ -193,6 +194,10 @@ let state = saved ?? newGame();
 ensureDaily(state);
 if (saved) phaseAfterLoad(state);
 else touchActivity(state);
+/** Session-only view filter; every new session starts with the whole Shed visible. */
+let shedPurchasableOnly = false;
+let renderedShed = "";
+let shedRefreshTimer = 0;
 let paused = false;
 /** The wave a Bug Bomb cleared, before its drops finish and the rewards settle. */
 let bombCleared: GameState | null = null;
@@ -270,6 +275,7 @@ window.addEventListener("keydown", (event) => {
   }
   if (notice) return;
   if (event.code === "Space") {
+    if ((event.target as HTMLElement | null)?.id === "shed-purchasable") return;
     event.preventDefault();
     if (!event.repeat) togglePause();
   }
@@ -374,6 +380,18 @@ function frame(now: number): void {
   if (bombEnding && !notice && !paused && countdown <= 0 && !holdForBlast()) {
     bombEnding = null;
     renderUi();
+  }
+  shedRefreshTimer += dt;
+  if (shedRefreshTimer >= 0.25) {
+    shedRefreshTimer = 0;
+    if (shedPurchasableOnly && !notice && state.phase === "shed" && !shop.adBeforeWave && shedHtml() !== renderedShed) {
+      const scroll = overlay.querySelector<HTMLElement>(".panel.shed .shop")?.scrollTop ?? 0;
+      const filterFocused = document.activeElement?.id === "shed-purchasable";
+      renderUi();
+      const list = overlay.querySelector<HTMLElement>(".panel.shed .shop");
+      if (list) list.scrollTop = scroll;
+      if (filterFocused) overlay.querySelector<HTMLInputElement>("#shed-purchasable")?.focus({ preventScroll: true });
+    }
   }
   saveTimer += dt;
   if (saveTimer >= 2) {
@@ -1491,7 +1509,18 @@ function renderUi(): void {
   } else if (state.phase === "won") {
     overlay.innerHTML = wonHtml();
   } else if (state.phase === "shed") {
-    overlay.innerHTML = shedHtml();
+    renderedShed = shedHtml();
+    overlay.innerHTML = renderedShed;
+    overlay.querySelector<HTMLInputElement>("#shed-purchasable")?.addEventListener("change", (event) => {
+      const checkbox = event.currentTarget as HTMLInputElement;
+      if (shop.adBeforeWave) {
+        checkbox.checked = shedPurchasableOnly;
+        return;
+      }
+      shedPurchasableOnly = checkbox.checked;
+      renderUi();
+      overlay.querySelector<HTMLInputElement>("#shed-purchasable")?.focus({ preventScroll: true });
+    });
   } else if (state.phase === "arrange") {
     overlay.innerHTML = arrangeHtml();
   } else if (state.phase === "guide") {
@@ -1607,9 +1636,27 @@ function shedHtml(): string {
   ]
     .filter(Boolean)
     .join("");
+  let content =
+    tab === "offense" ? offenseItems(gunCost) :
+    tab === "defense" ? defenseItems() :
+    tab === "repairs" ? repairItems(repair) :
+    tab === "helpers" ? helperItems() :
+    tab === "store" ? storeItems() : "";
+  if (shedPurchasableOnly && !content.includes('<div class="item')) {
+    content += `<div class="shed-empty" role="status">
+      <strong>No purchasable items in this section</strong>
+      <p class="muted">Uncheck “Purchasable only” to see all items, or check another section.</p>
+    </div>`;
+  }
   return `<div class="panel shed">
     <div class="shed-head">
-      <h1>Dot's Shed</h1>
+      <div class="shed-title">
+        <h1>Dot's Shed</h1>
+        <label class="shed-filter" title="Show only unlocked items you can afford and buy now">
+          <input type="checkbox" id="shed-purchasable" ${shedPurchasableOnly ? "checked" : ""} ${shop.adBeforeWave ? "disabled" : ""}>
+          <span>Purchasable only</span>
+        </label>
+      </div>
       <div class="shed-status">
         <p>${state.credits} Credits · House tier ${state.houseTier} · ${state.fenceMaterial} fence</p>
         <p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
@@ -1627,11 +1674,7 @@ function shedHtml(): string {
     </div>
     <div class="shed-advice">${suggestionHtml(state)}${undoBarHtml()}</div>
     <div class="shop">
-      ${tab === "offense" ? offenseItems(gunCost) : ""}
-      ${tab === "defense" ? defenseItems() : ""}
-      ${tab === "repairs" ? repairItems(repair) : ""}
-      ${tab === "helpers" ? helperItems() : ""}
-      ${tab === "store" ? storeItems() : ""}
+      ${content}
     </div>
     <div class="row panel-actions">
       <button data-act="back">${backLabel}</button>
@@ -2051,6 +2094,7 @@ function starterLeft(): string {
 }
 
 function storeRow(act: string, title: string, detail: string, label: string, disabled: boolean, extra = "", buttonClass = ""): string {
+  if (shedPurchasableOnly && (!act.startsWith("iap:") || disabled || shop.adBeforeWave)) return "";
   return `<div class="item store-item ${extra}"><div><strong>${title}</strong><small>${detail}</small></div>
     <button ${buttonClass ? `class="${buttonClass}" ` : ""}data-act="${act}" ${disabled ? "disabled" : ""}>${label}</button></div>`;
 }
@@ -2074,6 +2118,7 @@ function copyItem(id: PieceId, title: string, detail: string): string {
 }
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {
+  if (shedPurchasableOnly && (disabled || !canPurchase(state, id))) return "";
   return `<div class="item"><div><strong>${title}</strong><small>${detail}</small></div>
     <div class="item-buttons">${refundButton(id)}<button data-act="buy:${id}" ${disabled ? "disabled" : ""}>${label}</button></div></div>`;
 }
@@ -2127,6 +2172,9 @@ function runAction(act: string): void {
     if (gated) {
       overlay.querySelectorAll("button").forEach((button) => {
         button.disabled = true;
+      });
+      overlay.querySelectorAll<HTMLInputElement>("#shed-purchasable").forEach((checkbox) => {
+        checkbox.disabled = true;
       });
       return;
     }
@@ -2187,6 +2235,8 @@ function onAction(act: string): void {
     if (!suggestion) return;
     state.phase = "shed";
     state.shedTab = suggestion.tab;
+    // An explicit request to show a suggested item reveals it even when it cannot be bought yet.
+    if (shedPurchasableOnly && !canPurchase(state, suggestion.id)) shedPurchasableOnly = false;
     persist();
     renderUi();
     revealSuggestion(overlay, suggestion.id);
@@ -2432,6 +2482,7 @@ function onAction(act: string): void {
     if (!savesBlocked()) clearSave();
     const { hudOpen, store } = state;
     state = newGame();
+    shedPurchasableOnly = false;
     state.hudOpen = hudOpen;
     state.store = store;
     notice = null;

@@ -139,6 +139,8 @@ export type ShotLook = GunId | "nailPost" | "tower" | "lobPot" | "roof";
 
 export interface Shot {
   look?: ShotLook;
+  /** Armor behavior of the gun that fired this shot, independent of its remaining pierce count. */
+  armorPierce?: boolean;
   x: number;
   y: number;
   vx: number;
@@ -335,6 +337,8 @@ export interface GameState {
   season: number;
   trophies: string[];
   message: string;
+  /** Outcome of the last settled wave. Optional for saves made before it was recorded. */
+  waveOutcome?: "won" | "lost";
   paidOut: boolean;
   lastGain: number;
   shedTab: "offense" | "defense" | "repairs" | "helpers" | "store";
@@ -687,7 +691,8 @@ export function migrateSave(raw: GameState): GameState {
   backfillLedger(merged, !hadLedger);
   // An undo entry holds raw field values from the build that wrote it, so it never crosses an update.
   const sameBuild = (raw.version ?? 0) === SAVE_VERSION;
-  const midWave = merged.phase === "play" || merged.phase === "resume" || merged.uiReturn === "resume";
+  const suspended = merged.phase === "catch" || merged.phase === "guide" || merged.phase === "daily" || merged.phase === "seasons";
+  const midWave = merged.phase === "play" || merged.phase === "resume" || (suspended && merged.uiReturn === "resume");
   merged.undo = sameBuild && !midWave && Array.isArray(raw.undo) ? raw.undo.filter(validUndoEntry) : [];
   // v18: Tall Netting, Deep Footing, the Lookout Bell and the Repair Bench are built into other pieces.
   // Owned ones refund what was paid for them, once.
@@ -707,8 +712,24 @@ export function migrateSave(raw: GameState): GameState {
   delete (merged as typeof single).zapPoleCd;
   if ((raw.version ?? 0) < 10 && merged.fenceOwned) rescaleFences(merged);
   if ((raw.version ?? 0) < 12) restartChangedWave(merged);
+  const resultScreen =
+    merged.phase === "result" ||
+    ((merged.phase === "catch" || merged.phase === "guide" || merged.phase === "daily" || merged.phase === "seasons") && merged.uiReturn === "result");
+  if (merged.waveOutcome !== "won" && merged.waveOutcome !== "lost") {
+    delete merged.waveOutcome;
+    if (resultScreen) merged.waveOutcome = waveLost(merged) ? "lost" : "won";
+  }
   ensureDaily(merged);
   return merged;
+}
+
+/** Whether the last settled wave was lost, including saves from before the outcome was stored. */
+export function waveLost(state: GameState): boolean {
+  if (state.waveOutcome === "lost" || state.waveOutcome === "won") return state.waveOutcome === "lost";
+  const message = typeof state.message === "string" ? state.message : "";
+  if (message.startsWith("The house fell") || message.startsWith("The Long Night ends") || state.houseHp <= 0) return true;
+  // A campaign or Rematch win always awards a star.
+  return state.mode !== "longNight" && state.paidOut && Array.isArray(state.stars) && Array.isArray(state.rematchStars) && waveStar(state) <= 0;
 }
 
 /** Every wave plan changed in v12 (closing swarms, Year Two Ironbacks), so a wave saved mid-fight starts over with the yard mended. */
@@ -814,10 +835,20 @@ function setWaveStar(state: GameState, stars: number): void {
   }
 }
 
+/** The campaign wave that continuing the campaign starts. */
+export function campaignResumeWave(state: Pick<GameState, "stars">): number {
+  return 1 + firstUncleared(state.stars, CAMPAIGN_LAST);
+}
+
 /** Back to the campaign at its first uncleared wave (Summer, once Spring is done). */
-export function resumeCampaign(state: GameState): void {
+export function resumeCampaign(state: GameState, seasonId?: number): void {
+  const wave = campaignResumeWave(state);
+  if (seasonId !== undefined) {
+    const season = SEASONS.find((item) => item.id === seasonId);
+    if (!season || !season.playable || season.id > seasonReached(state) || wave < season.first || wave > season.last) return;
+  }
   state.mode = "campaign";
-  state.wave = 1 + firstUncleared(state.stars, CAMPAIGN_LAST);
+  state.wave = wave;
   state.campaignWave = state.wave;
   syncLiveSlotsFromOwned(state);
   startWave(state);
@@ -857,6 +888,7 @@ export function enterLongNight(state: GameState): void {
 }
 
 export function leaveLongNight(state: GameState): void {
+  delete state.waveOutcome;
   state.mode = state.longNightReturn === "rematch" ? "rematch" : "campaign";
   state.wave = Math.max(1, state.campaignWave || 1);
   if (state.mode === "rematch") state.liveYard = true;
@@ -886,6 +918,7 @@ export function startWave(state: GameState): void {
   state.lanceTargetId = 0;
   state.spawned = 0;
   state.paidOut = false;
+  delete state.waveOutcome;
   state.lastGain = 0;
   state.fireCd = 0;
   state.nailCds = state.nailHps.map(() => 0);
@@ -1026,6 +1059,7 @@ function moveBugs(state: GameState, dt: number): void {
   const chirpBoost = state.bugs.some((bug) => bug.alive && BUGS[bug.kind].aura && !BUGS[bug.kind].boss) ? 1.35 : 1;
   const rings = defenseActive(state, "saltRing") ? standingSpots(state, "saltRing") : [];
   const snaps = defenseActive(state, "snap") ? placedSpots(state, "snap") : [];
+  for (let i = 0; i < state.snapReadys.length; i++) state.snapReadys[i] = Math.max(0, state.snapReadys[i] - dt);
   /** The standing Scarecrow nearest (x, y), with its copy index. */
   const crowNear = (x: number, y: number) =>
     defenseActive(state, "scarecrow") ? nearestPlaced(state, "scarecrow", x, y, laneDist, (copy) => state.scarecrowHps[copy] > 0) : null;
@@ -1234,8 +1268,6 @@ function moveBugs(state: GameState, dt: number): void {
         continue;
       }
     }
-
-    for (let i = 0; i < state.snapReadys.length; i++) state.snapReadys[i] = Math.max(0, state.snapReadys[i] - dt);
 
     const canHopFence = Boolean((def.hops || def.leap) && !fenceSpiked(state) && (def.leap || bug.hop % 0.7 < 0.28));
     if (!def.flying && !canHopFence && !onBridge) {
@@ -1492,6 +1524,7 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
     const ang = base + a;
     state.shots.push({
       look: state.gunId,
+      armorPierce: Boolean(gun.pierce),
       x: ox,
       y: oy,
       vx: Math.cos(ang) * speed,
@@ -1551,6 +1584,7 @@ function fireLance(state: GameState, dt: number, fireHeldGun: boolean): void {
     }
   } else {
     const killed = hitBug(state, target, {
+      armorPierce: Boolean(GUNS.lance.pierce),
       x: target.x,
       y: target.y,
       vx: 0,
@@ -1966,7 +2000,7 @@ function moveShots(state: GameState, dt: number): void {
         break;
       }
       if (shot.chain > 0) {
-        chainHit(state, bug, shot.damage * 0.7, shot.chain - 1, shot.from, shot.x, shot.y);
+        chainHit(state, bug, shot.damage * 0.7, shot.chain - 1, shot.from, shot.x, shot.y, ignoresArmor(shot));
         shot.life = 0;
         break;
       }
@@ -1989,8 +2023,9 @@ function moveShots(state: GameState, dt: number): void {
       const dx = lamp.x - bug.x;
       const dy = lamp.y - bug.y;
       const len = Math.hypot(dx, dy) || 1;
-      bug.x += (dx / len) * 18 * dt;
-      bug.y += (dy / len) * 10 * dt;
+      const pull = tierPower(state, "yardLamp");
+      bug.x += (dx / len) * 18 * pull * dt;
+      bug.y += (dy / len) * 10 * pull * dt;
     }
   }
 }
@@ -2024,6 +2059,7 @@ export function chainHit(
   from: Shot["from"],
   fromX: number,
   fromY: number,
+  armorPierce = false,
 ): { id: number; x: number; y: number }[] {
   let current: Bug | null = start;
   const hit = new Set<number>();
@@ -2035,6 +2071,7 @@ export function chainHit(
     hit.add(current.id);
     hops.push({ id: current.id, x: current.x, y: current.y });
     hitBug(state, current, {
+      armorPierce,
       x,
       y,
       vx: 0,
@@ -2096,6 +2133,13 @@ function bumpZapFlashes(state: GameState, dt: number): void {
   state.zapFlashes = state.zapFlashes.filter((flash) => flash.life > 0);
 }
 
+function ignoresArmor(shot: Shot): boolean {
+  if (shot.armorPierce !== undefined) return shot.armorPierce;
+  // Shots saved before armor behavior was recorded still name the gun that fired them.
+  if (shot.look && Object.prototype.hasOwnProperty.call(GUNS, shot.look)) return Boolean(GUNS[shot.look as GunId].pierce);
+  return false;
+}
+
 function hitBug(state: GameState, bug: Bug, shot: Shot): boolean {
   let damage = shot.damage * guideDamageBonus(state, bug.kind) * (shot.from === "gun" ? 1 : DEFENSE_POWER);
   if (bug.kind === "pinch" && bug.shielded) return false;
@@ -2142,7 +2186,7 @@ function hitBug(state: GameState, bug: Bug, shot: Shot): boolean {
     }
     return false;
   }
-  if (BUGS[bug.kind].shell && shot.from === "gun" && !GUNS[state.gunId]?.pierce && shot.pierce <= 0) damage *= 0.28;
+  if (BUGS[bug.kind].shell && shot.from === "gun" && !ignoresArmor(shot) && shot.pierce <= 0) damage *= 0.28;
   if (bug.kind === "pill" && !bug.curled) bug.curled = true;
   if (shot.slow) bug.charge = Math.max(0, bug.charge - 0.4);
   if (shot.burn > 0) {
@@ -2395,6 +2439,7 @@ function settle(state: GameState, lost: boolean): void {
   if (state.paidOut) return;
   const gained = convertPending(state, !lost);
   state.paidOut = true;
+  state.waveOutcome = lost ? "lost" : "won";
   state.lastGain = gained;
   if (!lost) {
     bumpDaily(state, "waves", 1);
@@ -2597,6 +2642,21 @@ export function buy(state: GameState, item: string): string {
   settleYard(state);
   if (result === "Bought") recordPurchase(state, item, credits - state.credits, before, gunId);
   return result;
+}
+
+let checkingPurchase = false;
+
+/** Uses the purchase rules themselves to tell whether an item can be bought now, without changing the game. */
+export function canPurchase(state: GameState, item: string): boolean {
+  // The free emergency patch is available only when the house has fallen.
+  if (item === "patch") return state.houseHp <= 0;
+  if (item === "liveYard" || item.startsWith("equip:")) return false;
+  checkingPurchase = true;
+  try {
+    return buyItem(state, item) === "Bought";
+  } finally {
+    checkingPurchase = false;
+  }
 }
 
 function buyItem(state: GameState, item: string): string {
@@ -2853,6 +2913,7 @@ export function repairCost(state: GameState): number {
 
 function pay(state: GameState, cost: number, apply: () => void): string {
   if (state.credits < cost) return "Need more Credits";
+  if (checkingPurchase) return "Bought";
   state.credits -= cost;
   apply();
   return "Bought";

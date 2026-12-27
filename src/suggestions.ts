@@ -101,10 +101,12 @@ const DEFENSES: DefensePlan[] = [
 function upcomingWave(state: GameState): { wave: number; longNightWave: number } {
   if (state.mode === "longNight") {
     const lost =
-      state.message.startsWith("The Long Night ends") ||
-      state.message.startsWith("The house fell") ||
-      state.houseHp <= 0 ||
-      state.bugs.some((bug) => bug.alive);
+      state.waveOutcome !== undefined
+        ? state.waveOutcome === "lost"
+        : state.message.startsWith("The Long Night ends") ||
+          state.message.startsWith("The house fell") ||
+          state.houseHp <= 0 ||
+          state.bugs.some((bug) => bug.alive);
     return { wave: state.wave, longNightWave: state.longNightWave + (state.paidOut && !lost ? 1 : 0) };
   }
   const last = state.mode === "rematch" ? REMATCH_MAX : CAMPAIGN_LAST;

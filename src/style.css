@@ -233,6 +233,85 @@ button.danger {
   display: contents;
 }
 
+.shed-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.shed-filter {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  color: var(--wood-deep);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.shed-filter input {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2px solid var(--wood-deep);
+  border-radius: 4px;
+  background: var(--cream);
+  cursor: pointer;
+}
+.shed-filter input:checked {
+  background: var(--moss);
+}
+.shed-filter input:checked::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid var(--cream);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.shed-title h1 {
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .shed-title { gap: 6px; }
+  .shed-title h1 { font-size: 26px; }
+  .shed-filter { font-size: 13px; gap: 5px; }
+}
+.shed-filter input:focus-visible {
+  outline: 3px solid var(--wood-deep);
+  outline-offset: 2px;
+}
+.shed-empty {
+  grid-column: 1 / -1;
+  flex: 0 0 auto;
+  padding: 24px 16px;
+  border: 1px dashed #b89a6a;
+  border-radius: 8px;
+  text-align: center;
+}
+.shed-empty p { margin-top: 6px; }
+
+@media (min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5) {
+  .panel.shed .shed-head .shed-title {
+    grid-area: title;
+    justify-content: flex-start;
+    gap: 20px;
+  }
+  .panel.shed .shed-filter {
+    font-size: 16px;
+  }
+}
+
 .shop {
   overflow: auto;
   display: flex;

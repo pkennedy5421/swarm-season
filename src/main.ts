@@ -1836,7 +1836,7 @@ function wonHtml(): string {
       <p>${body}</p>
       ${rematchDone ? "" : `<p>${end.next}</p>`}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
-      ${weeklyDone() ? "" : suggestionHtml(state)}
+      ${rematchDone ? "" : suggestionHtml(state)}
       <div class="row panel-actions">
         ${main}
         <button class="secondary" data-act="shed">Seed Shed</button>

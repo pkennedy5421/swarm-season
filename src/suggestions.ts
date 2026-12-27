@@ -7,6 +7,8 @@ import {
   defenseLock,
   evolveLock,
   gunLevelOf,
+  gunUnlocked,
+  houseUnlocked,
   markLock,
   newGunLevel,
   repairCost,
@@ -44,17 +46,17 @@ export interface Suggestion {
 
 type Candidate = Suggestion & { score: number };
 
-const cleared = (state: GameState, wave: number): boolean => (state.stars[wave - 1] ?? 0) > 0;
-
-const HOUSES: { id: "cabin" | "cottage" | "farmhouse" | "brick" | "homestead" | "stronghold" | "fortress" | "villa"; name: string; hp: number; benefit: string; open: (s: GameState) => boolean }[] = [
-  { id: "cabin", name: "Cabin", hp: 140, benefit: "unlocks Nail Posts, Sprinklers and Zap Poles", open: (s) => cleared(s, 5) },
-  { id: "cottage", name: "Cottage", hp: 180, benefit: "unlocks a second fence and Live Yard", open: (s) => s.trophies.includes("queen") },
-  { id: "farmhouse", name: "Farmhouse", hp: 220, benefit: "adds a roof gun", open: (s) => cleared(s, 16) },
-  { id: "brick", name: "Brick House", hp: 280, benefit: "unlocks a third fence", open: (s) => s.trophies.includes("pinch") },
-  { id: "homestead", name: "Walled Homestead", hp: 340, benefit: "adds a Watchtower", open: (s) => s.trophies.includes("granny") },
-  { id: "stronghold", name: "Stronghold", hp: 400, benefit: "adds a second roof mount", open: (s) => s.trophies.includes("rumble") },
-  { id: "fortress", name: "Fortress", hp: 480, benefit: "adds searchlights", open: (s) => s.trophies.includes("lantern") },
-  { id: "villa", name: "Summer Villa", hp: 560, benefit: "gives the house its highest health", open: (s) => s.trophies.includes("thunderCicada") },
+/** House upgrades in order: entry `i` is house tier `i + 2`, sold when the Shed's own check (`houseUnlocked`) allows. */
+const HOUSES: { id: "cabin" | "cottage" | "farmhouse" | "brick" | "homestead" | "stronghold" | "fortress" | "villa" | "lodge"; name: string; hp: number; benefit: string }[] = [
+  { id: "cabin", name: "Cabin", hp: 140, benefit: "unlocks Nail Posts, Sprinklers and Zap Poles" },
+  { id: "cottage", name: "Cottage", hp: 180, benefit: "unlocks a second fence and Live Yard" },
+  { id: "farmhouse", name: "Farmhouse", hp: 220, benefit: "adds a roof gun" },
+  { id: "brick", name: "Brick House", hp: 280, benefit: "unlocks a third fence" },
+  { id: "homestead", name: "Walled Homestead", hp: 340, benefit: "adds a Watchtower" },
+  { id: "stronghold", name: "Stronghold", hp: 400, benefit: "adds a second roof mount" },
+  { id: "fortress", name: "Fortress", hp: 480, benefit: "adds searchlights" },
+  { id: "villa", name: "Summer Villa", hp: 560, benefit: "a taller house for Summer" },
+  { id: "lodge", name: "Winter Lodge", hp: 660, benefit: "gives the house its highest health for Winter" },
 ];
 
 type Counter = (bug: BugDef, kind: BugKind) => boolean;
@@ -119,11 +121,7 @@ function active(state: GameState, id: PieceId): boolean {
   return placedSpots(state, id).some(Boolean);
 }
 
-function gunOpen(state: GameState, gun: GunId): boolean {
-  if (gun === "lance") return cleared(state, 41) && state.trophies.includes("rumble");
-  if (gun === "hail") return state.trophies.includes("sandQueen");
-  return gun === "pellet" || cleared(state, GUNS[gun].unlockWave);
-}
+const gunOpen = gunUnlocked;
 
 function expectedIncome(plan: Spawn[], progress: number): number {
   let income = ECONOMY.clearBase + ECONOMY.clearPerWave * progress;
@@ -239,7 +237,7 @@ export function suggestPurchase(state: GameState): Suggestion | null {
   }
 
   const upgrade = HOUSES[state.houseTier - 1];
-  if (upgrade && upgrade.open(state)) {
+  if (upgrade && houseUnlocked(state, state.houseTier + 1)) {
     const damaged = houseDamaged && state.houseHp > 0;
     const reason = damaged
       ? `Restores the house to full, with ${upgrade.hp} health`

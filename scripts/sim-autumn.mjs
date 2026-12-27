@@ -27,7 +27,7 @@ AUTUMN_YARDS.forEach((yard, y) => {
 });
 const autumnKinds = AUTUMN_YARDS.flatMap((yard) => [...yard.intros, yard.elite, yard.boss]);
 check(autumnKinds.length === 22 && autumnKinds.every((kind) => seen.has(kind)), "all 22 Autumn bugs turn up", autumnKinds.filter((kind) => !seen.has(kind)));
-check(CAMPAIGN_LAST === AUTUMN_LAST && getWavePlan({ mode: "campaign", wave: 123, longNightWave: 1, rng: 1 }) === autumnPlan(123), "campaign wave 123 is Autumn's");
+check(CAMPAIGN_LAST > AUTUMN_LAST && getWavePlan({ mode: "campaign", wave: 123, longNightWave: 1, rng: 1 }) === autumnPlan(123), "campaign wave 123 is Autumn's");
 check(chapterTitle(123, "campaign") === "Autumn · Cider Mill" && modeLabel("campaign", 123) === "Autumn", "Autumn labels", chapterTitle(123, "campaign"));
 check(waveCapLabel({ mode: "campaign", wave: 123, longNightWave: 1, longNightBest: 0 }) === "123/150", "Autumn counts to 150");
 

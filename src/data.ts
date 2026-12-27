@@ -5,9 +5,10 @@ export const SAVE_KEY = "swarm-season-save";
 /**
  * Save versions, each migration running once in order:
  * 16 paid ledger and Undo; 17 per-gun levels; 18 tier lines and retired items; 19 seasons and Spring Rematch;
- * 20 Summer and Long Night return; 21 Autumn, Hail Cannon and Summer Villa; 22 Arrange grid and unlimited copies.
+ * 20 Summer and Long Night return; 21 Autumn, Hail Cannon and Summer Villa; 22 Arrange grid and unlimited copies;
+ * 23 Winter, Tier IV, Mk IV, Winter Lodge and Drone Controller.
  */
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 
@@ -107,9 +108,32 @@ export type BugKind =
   | "scarecrowMantis"
   | "batwing"
   | "headlessStag"
-  | "frostWidow";
+  | "frostWidow"
+  // Winter
+  | "springtail"
+  | "iceBorer"
+  | "snowMoth"
+  | "iceSkater"
+  | "frostTick"
+  | "glacierBeetle"
+  | "aphid"
+  | "orchidBee"
+  | "silverfish"
+  | "cobweb"
+  | "hiveDrone"
+  | "hiveWorker"
+  | "snowplow"
+  | "iceMantis"
+  | "thornBeetle"
+  | "atticRoach"
+  | "royalGuard"
+  | "yetiWeevil"
+  | "pondSkater"
+  | "orchidMantis"
+  | "dustQueen"
+  | "hiveMother";
 
-export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance" | "hail";
+export type GunId = "pellet" | "salt" | "nailGun" | "soaker" | "spud" | "zap" | "torch" | "firework" | "lance" | "hail" | "drone";
 export type FenceMaterial = "picket" | "plank" | "stone" | "steel" | "glowglass";
 
 export const ELEMENTS: Record<ElementId, { name: string; credits: number; color: string }> = {
@@ -264,12 +288,35 @@ export const BUGS: Record<BugKind, BugDef> = {
   scarecrowMantis: { name: "Scarecrow Mantis", element: "queenstone", queenCredits: 12000, hp: 1600, speed: 10, radius: 40, houseDps: 22, fenceDps: 16, dash: true, boss: true, escort: "mite", color: "#b09050", accent: "#3a2a10" },
   batwing: { name: "Bat-wing Moth", element: "queenstone", queenCredits: 12000, hp: 1200, speed: 9, radius: 42, houseDps: 18, fenceDps: 0, flying: true, phase: true, boss: true, escort: "batMoth", color: "#2a1a2a", accent: "#a080a0" },
   headlessStag: { name: "Headless Stag", element: "queenstone", queenCredits: 12000, hp: 1400, speed: 11, radius: 42, houseDps: 24, fenceDps: 22, boss: true, escort: "mite", color: "#4a3a2a", accent: "#c83020" },
+  springtail: { name: "Snow Springtail", element: "waxolith", hp: 40, speed: 44, radius: 11, houseDps: 6, fenceDps: 5, hops: true, split: true, color: "#e8f0f8", accent: "#5a7a9a" },
+  iceBorer: { name: "Ice Borer", element: "carapacine", hp: 150, speed: 18, radius: 17, houseDps: 10, fenceDps: 14, dig: true, web: true, color: "#8ab8d8", accent: "#1a3a5a" },
+  snowMoth: { name: "Snow Moth", element: "chitinium", hp: 80, speed: 30, radius: 16, houseDps: 7, fenceDps: 0, flying: true, dust: true, color: "#f0f4f8", accent: "#8a9ab0" },
+  iceSkater: { name: "Ice Skater", element: "swarmium", hp: 40, speed: 70, radius: 12, houseDps: 6, fenceDps: 5, dash: true, color: "#6a9ac8", accent: "#1a2a4a" },
+  frostTick: { name: "Frost Tick", element: "swarmium", hp: 45, speed: 36, radius: 11, houseDps: 6, fenceDps: 4, pack: true, sip: true, color: "#9ab8d0", accent: "#2a3a5a" },
+  glacierBeetle: { name: "Glacier Beetle", element: "carapacine", hp: 180, speed: 15, radius: 19, houseDps: 12, fenceDps: 14, shell: true, crystal: true, color: "#a8d8f0", accent: "#2a5a7a" },
+  aphid: { name: "Greenhouse Aphid", element: "swarmium", hp: 34, speed: 30, radius: 11, houseDps: 5, fenceDps: 4, split: true, color: "#8ac848", accent: "#2a4a10" },
+  orchidBee: { name: "Orchid Bee", element: "chitinium", hp: 70, speed: 40, radius: 13, houseDps: 8, fenceDps: 0, flying: true, spore: true, color: "#d060c0", accent: "#3a1040" },
+  silverfish: { name: "Attic Silverfish", element: "chitinium", hp: 70, speed: 48, radius: 13, houseDps: 8, fenceDps: 8, phase: true, dash: true, color: "#b8c0c8", accent: "#3a4048" },
+  cobweb: { name: "Cobweb Spider", element: "chitinium", hp: 110, speed: 20, radius: 16, houseDps: 8, fenceDps: 6, web: true, pounce: true, color: "#5a5048", accent: "#d8d0c8" },
+  hiveDrone: { name: "Hive Drone", element: "swarmium", hp: 60, speed: 38, radius: 13, houseDps: 7, fenceDps: 0, flying: true, color: "#e8b020", accent: "#2a1a08" },
+  hiveWorker: { name: "Hive Worker", element: "carapacine", hp: 170, speed: 18, radius: 18, houseDps: 12, fenceDps: 12, shell: true, heal: true, color: "#d89820", accent: "#3a2008" },
+  snowplow: { name: "Snowplow Beetle", element: "queenstone", queenCredits: 6000, hp: 1300, speed: 18, radius: 34, houseDps: 20, fenceDps: 24, charge: true, shell: true, color: "#d8e4f0", accent: "#3a4a6a" },
+  iceMantis: { name: "Ice Mantis", element: "queenstone", queenCredits: 6000, hp: 1250, speed: 20, radius: 32, houseDps: 20, fenceDps: 16, dash: true, crystal: true, color: "#98c8e8", accent: "#1a3a5a" },
+  thornBeetle: { name: "Thorn Beetle", element: "queenstone", queenCredits: 6000, hp: 1400, speed: 14, radius: 34, houseDps: 18, fenceDps: 18, segment: true, color: "#4a8a3a", accent: "#c83050" },
+  atticRoach: { name: "Attic Roach", element: "queenstone", queenCredits: 6000, hp: 1300, speed: 12, radius: 32, houseDps: 16, fenceDps: 14, phase: true, eggs: true, color: "#6a5040", accent: "#c8b098" },
+  royalGuard: { name: "Royal Guard", element: "queenstone", queenCredits: 6000, hp: 1500, speed: 12, radius: 34, houseDps: 20, fenceDps: 18, shell: true, heal: true, color: "#c89020", accent: "#2a1808" },
+  yetiWeevil: { name: "Yeti Weevil", element: "queenstone", queenCredits: 18000, hp: 1800, speed: 8, radius: 44, houseDps: 24, fenceDps: 20, boss: true, escort: "springtail", color: "#f0f4f8", accent: "#4a5a7a" },
+  pondSkater: { name: "Frozen Pond Skater", element: "queenstone", queenCredits: 18000, hp: 1700, speed: 12, radius: 42, houseDps: 22, fenceDps: 16, dash: true, boss: true, escort: "iceSkater", color: "#5a8ab8", accent: "#d8e8f8" },
+  orchidMantis: { name: "Orchid Mantis", element: "queenstone", queenCredits: 18000, hp: 1800, speed: 10, radius: 42, houseDps: 22, fenceDps: 16, boss: true, escort: "orchidBee", color: "#e8a0d8", accent: "#4a1a40" },
+  dustQueen: { name: "Dust Queen", element: "queenstone", queenCredits: 18000, hp: 1600, speed: 9, radius: 42, houseDps: 20, fenceDps: 0, flying: true, boss: true, escort: "frostTick", color: "#a89888", accent: "#3a3028" },
+  hiveMother: { name: "The Hive Mother", element: "queenstone", queenCredits: 40000, hp: 2300, speed: 6, radius: 48, houseDps: 30, fenceDps: 24, eggs: true, heal: true, boss: true, escort: "hiveDrone", color: "#e0a018", accent: "#2a1008" },
   frostWidow: { name: "Frost Widow", element: "queenstone", queenCredits: 12000, hp: 1700, speed: 8, radius: 44, houseDps: 22, fenceDps: 12, web: true, boss: true, escort: "frostGnat", color: "#c8e0f0", accent: "#2a4a6a" },
   locustKing: { name: "Locust King", element: "queenstone", queenCredits: 8000, hp: 2300, speed: 9, radius: 42, houseDps: 22, fenceDps: 0, flying: true, boss: true, escort: "locust", color: "#6a7a20", accent: "#e8d060" },
 };
 
 /** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. `swarm` bugs are the closing rush. */
-export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean; swarm?: boolean };
+/** `hpScale` shrinks or grows one spawn's health (the finale's returning bosses). */
+export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean; swarm?: boolean; hpScale?: number };
 
 /** Wave clear pay is `clearBase + clearPerWave * wave`, paid only when the wave is held; a lost wave keeps its drops. A bounty crate pays `bountyPerWave * wave` every `bountyEvery` paying kills. */
 export const ECONOMY = {
@@ -968,6 +1015,7 @@ export const GUNS: Record<
   firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
   hail: { name: "Hail Cannon", unlockWave: 61, price: 48000, damage: 10, interval: 0.46, spread: 0.3, slow: true },
+  drone: { name: "Drone Controller", unlockWave: 151, price: 500000, damage: 18, interval: 0.22, pierce: true, seek: true },
 };
 
 /** Every gun levels on its own, up to this. */
@@ -1027,6 +1075,7 @@ export const PRICES = {
   stronghold: 57000,
   fortress: 84000,
   villa: 300000,
+  lodge: 1000000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

@@ -71,6 +71,8 @@ export const BUG_FAMILIES: { id: string; name: string; members: BugKind[] }[] = 
   { id: "summerFields", name: "Summer fields", members: ["cornBorer", "cricket", "katydid", "husk", "thunderCicada", "firefly", "sunBeetle", "carousel", "ringmaster", "locust", "stormMantis", "locustKing"] },
   { id: "autumnHarvest", name: "Autumn harvest", members: ["weevil", "mite", "acorn", "gourdGuard", "gourdGolem", "leafMimic", "woolly", "barkBeetle", "leafColossus", "scarecrowMantis", "ciderWasp", "ciderSlug", "ciderVat"] },
   { id: "autumnDusk", name: "Autumn dusk", members: ["batwing", "batMoth", "orbWeaver", "barnOwl", "headlessStag", "frostGnat", "emberBeetle", "frostStag", "frostWidow"] },
+  { id: "winterFrost", name: "Winter frost", members: ["springtail", "iceBorer", "snowMoth", "snowplow", "yetiWeevil", "iceSkater", "frostTick", "glacierBeetle", "iceMantis", "pondSkater", "aphid", "orchidBee", "thornBeetle", "orchidMantis"] },
+  { id: "winterHive", name: "Winter hive", members: ["silverfish", "cobweb", "atticRoach", "dustQueen", "hiveDrone", "hiveWorker", "royalGuard", "hiveMother"] },
 ];
 
 export const GUIDE_TIPS: Record<BugKind, string> = {
@@ -167,6 +169,28 @@ export const GUIDE_TIPS: Record<BugKind, string> = {
   batwing: "Boss: fades in and out of sight with its Bat Moths. The Yard Lamp keeps it lit.",
   headlessStag: "Boss: marches in with Harvest Mite swarms. Splash clears them.",
   frostWidow: "Boss: the Autumn finale. Webs and Frost Gnats; keep chains on them.",
+  springtail: "Hops the fence and splits when hit. Salt, Hail or the Sprinkler.",
+  iceBorer: "Digs under and ices your Nail Posts. The Thumper and the Weed Torch.",
+  snowMoth: "A flier that throws up snow dust. Zap Pole and Bee Box; the Yard Lamp cuts the glare.",
+  iceSkater: "Skates in at a sprint. Fence health and Burner Vents.",
+  frostTick: "Drinks from your defenses, then bursts into ticks. Splash it early.",
+  glacierBeetle: "A shell under crystal armor. Burn the crystal, then pierce the shell.",
+  aphid: "Breeds: each one hit splits in two. Burst it down with splash.",
+  orchidBee: "A flier that leaves spore clouds. Zap and Firework track it.",
+  silverfish: "Darts in and fades out of sight. The Yard Lamp keeps it lit.",
+  cobweb: "Webs your Nail Posts and pounces on them. Keep the Scarecrow up.",
+  hiveDrone: "The Hive Mother's flier. Zap Pole, Bee Box and the Drone Controller.",
+  hiveWorker: "Shelled, and heals the hive. Pierce it first.",
+  snowplow: "Elite: a shelled charge. Brace the fence and pierce it.",
+  iceMantis: "Elite: a crystal-armored dasher. Slow it, then burn it.",
+  thornBeetle: "Elite: splits once. Keep splash for the second half.",
+  atticRoach: "Elite: fades from sight and lays eggs. Light it and crack the eggs.",
+  royalGuard: "Elite: a shelled healer. Pierce it before it patches the hive.",
+  yetiWeevil: "Boss: calls Snow Springtails. Its blueprint opens Tier IV.",
+  pondSkater: "Boss: dashes across the ice with Ice Skaters.",
+  orchidMantis: "Boss: calls Orchid Bees and their spores.",
+  dustQueen: "Boss: a flier that calls Frost Ticks. Zap Pole and the Drone Controller reach it.",
+  hiveMother: "The final boss. Lays eggs, heals and calls Hive Drones; Winter's bosses come back first.",
 };
 
 export function emptyGuide(): Record<BugKind, GuideEntry> {

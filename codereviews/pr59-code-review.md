@@ -10,3 +10,11 @@ Reviewed remote commit `54df7ce`. I found four issues:
 The new `sim-endgame` passes, including save migration and Rematch progression. My targeted checks reproduced all four issues.
 
 No files changed.
+## Resolutions
+
+1. **Weekly rewards can be collected twice: fixed.** `enterWeekly` now enforces the weekly lock even when the player is already in weekly mode. As a second guard, settling a weekly win for a week that was already rewarded pays neither the clear bonus nor a blueprint.
+2. **Weekly rollover rewards the wrong week: fixed.** The save records the week in which the fight started (`weeklyWeek`), and a win counts for that week. Finishing Sunday's boss on Monday leaves Monday's new boss available.
+3. **Blueprint prices disagree: fixed.** The Seed Shed details for Tier and Mk upgrades show the discounted price while a blueprint is available, along with the full price. After the blueprint is spent, they show the full price again.
+4. **Live Yard preference is lost: fixed.** The weekly fight no longer overwrites the saved Live Yard preference, including when the fight is retried or reloaded. Live Yard is still active during the fight, and returning to the campaign keeps the player's original setting.
+
+`scripts/sim-endgame.mjs` has regression checks for all four findings.

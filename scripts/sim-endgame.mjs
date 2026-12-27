@@ -9,6 +9,8 @@ import {
   enterWeekly,
   leaveLongNight,
   leaveWeekly,
+  lineCopies,
+  liveYardActive,
   migrateSave,
   newGame,
   rematchCleared,
@@ -41,6 +43,7 @@ import { WINTER_YARDS } from "../src/winter.ts";
 import { nightAttack } from "../src/night.ts";
 import { evolvePrice, gunMarkPrice, lineTier } from "../src/tiers.ts";
 import { undoPurchase } from "../src/sell.ts";
+import { shedInfo } from "../src/shedInfo.ts";
 import { BLUEPRINT_SHARE, WEEKLY_PAY, daysToNextWeek, weekKey, weeklyBeaten, weeklyLevel, weeklyPool, weeklyWave, withBlueprint } from "../src/weekly.ts";
 
 const failures = [];
@@ -186,7 +189,7 @@ check(nightAttack({ mode: "campaign", wave: 7 }) && nightAttack({ mode: "rematch
   const now = Date.now();
   check(enterWeekly(state, now), "the weekly boss opens");
   const boss = bossOfWave(state.wave);
-  check(state.mode === "weekly" && weeklyPool(state).includes(state.wave) && state.weeklyLevel === 100 && state.liveYard, "the week's boss wave, on Summer's closing skins", [state.wave, state.weeklyLevel]);
+  check(state.mode === "weekly" && weeklyPool(state).includes(state.wave) && state.weeklyLevel === 100 && liveYardActive(state), "the week's boss wave, on Summer's closing skins", [state.wave, state.weeklyLevel]);
   check(getWavePlan(state).some((spawn) => spawn.kind === boss), `the plan fields ${BUGS[boss].name}`);
   check(!nightAttack(state), "no night attack in the weekly fight");
   const base = threatScale({ mode: "campaign", wave: Math.max(state.wave, 100), longNightWave: 1 });
@@ -237,6 +240,87 @@ check(nightAttack({ mode: "campaign", wave: 7 }) && nightAttack({ mode: "rematch
   check(buy(state, "mark:lance") === "Bought" && credits - state.credits === withBlueprint({ weeklyBlueprints: 1 }, mark) && state.weeklyBlueprints === 0, "a Mk step takes it too");
   credits = state.credits;
   check(buy(state, "evolve:nail") === "Bought" && credits - state.credits === full, "the next step is full price");
+}
+
+// PR 59 review: one reward per week, the week the fight started, matching prices, and the Live Yard preference.
+{
+  const realNow = Date.now;
+  const sunday = Date.UTC(2026, 11, 27, 23, 59, 0);
+  const monday = Date.UTC(2026, 11, 28, 0, 1, 0);
+  let clock = sunday;
+  Date.now = () => clock;
+  try {
+    const state = cleared(50);
+    state.wave = 50;
+    check(enterWeekly(state), "weekly fight starts on Sunday");
+    win(state);
+    const credits = state.credits;
+    check(state.weeklyBlueprints === 1, "first weekly win pays a blueprint");
+    check(!enterWeekly(state), "a beaten weekly boss can't be entered again from weekly mode");
+    check(state.credits === credits && state.weeklyBlueprints === 1 && state.phase === "result", "refused entry changes nothing");
+    // Even a direct restart pays no second reward.
+    startWave(state);
+    win(state);
+    check(state.credits === credits && state.weeklyBlueprints === 1, "a direct restart pays no second weekly reward", [state.credits - credits, state.weeklyBlueprints]);
+
+    const crossing = cleared(50);
+    crossing.wave = 50;
+    check(enterWeekly(crossing), "another fight starts on Sunday");
+    const saved = migrateSave(clone(crossing));
+    check(saved.weeklyWeek === weekKey(sunday), "the fight's week survives a save");
+    clock = monday;
+    win(saved);
+    check(saved.weeklyWon === weekKey(sunday) && saved.weeklyBlueprints === 1, "a Sunday fight won on Monday counts for Sunday's week", saved.weeklyWon);
+    check(weeklyLock(saved) === null, "Monday's new weekly boss stays open");
+    leaveWeekly(saved);
+    check(enterWeekly(saved), "Monday's boss can be fought");
+    win(saved);
+    check(saved.weeklyWon === weekKey(monday) && saved.weeklyBlueprints === 2, "Monday's boss pays its own reward");
+
+    for (const preferred of [false, true]) {
+      const yard = cleared(50);
+      yard.wave = 50;
+      yard.liveYard = preferred;
+      check(enterWeekly(yard), "weekly fight opens");
+      check(liveYardActive(yard), "Live Yard is active during the weekly fight");
+      lose(yard);
+      yard.houseHp = yard.houseMax;
+      check(enterWeekly(yard), "weekly loss can be retried");
+      const loaded = migrateSave(clone(yard));
+      check(liveYardActive(loaded), "Live Yard stays active after reloading the weekly fight");
+      leaveWeekly(loaded);
+      check(loaded.mode === "campaign" && loaded.liveYard === preferred && liveYardActive(loaded) === preferred, "leaving the weekly boss keeps the campaign's Live Yard preference", { preferred, liveYard: loaded.liveYard });
+    }
+    const rem = cleared(100);
+    enterRematch(rem, 2);
+    enterWeekly(rem);
+    leaveWeekly(rem);
+    check(rem.mode === "rematch" && liveYardActive(rem), "returning to a Rematch keeps Live Yard on");
+  } finally {
+    Date.now = realNow;
+  }
+
+  const state = cleared(200);
+  state.phase = "shed";
+  state.credits = 10_000_000;
+  buy(state, "cabin");
+  buy(state, "nail");
+  buy(state, "lance");
+  for (const copies of [1, 2, 5]) {
+    while (lineCopies(state, "nail") < copies) {
+      if (buy(state, "nail") !== "Bought") break;
+    }
+    const count = lineCopies(state, "nail");
+    for (const blueprints of [0, 1]) {
+      state.weeklyBlueprints = blueprints;
+      const price = withBlueprint(state, evolvePrice("nail", lineTier(state, "nail"), count));
+      const info = shedInfo(state, "evolve:nail").stats.join(" | ");
+      if (blueprints || count === 1) check(info.includes(`${price} Credits`), `Shed details show the Tier price for ${count} copies and ${blueprints} blueprints`, { price, info });
+      const mark = withBlueprint(state, gunMarkPrice("lance", 2));
+      const markDetails = shedInfo(state, "mark:lance").stats.join(" | ");
+      check(markDetails.includes(`${mark} Credits`), `Shed details show the Mk price with ${blueprints} blueprints`, { mark, markDetails });
+    }
+  }
 }
 
 // Saves from before the endgame (v23, made by main at 898bd95) load unchanged.

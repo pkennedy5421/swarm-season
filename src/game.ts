@@ -395,6 +395,8 @@ export interface GameState {
   weeklyBlueprints: number;
   /** The weekly fight's skins: the last wave of the furthest season cleared when it started. */
   weeklyLevel: number;
+  /** The ISO week the current weekly fight started in; its win counts for that week. */
+  weeklyWeek: string;
   /** Player preference: show the full wave info boxes. Hidden by default so they don't cover bugs. */
   hudOpen: boolean;
 }
@@ -560,6 +562,7 @@ export function newGame(): GameState {
     weeklyWon: "",
     weeklyBlueprints: 0,
     weeklyLevel: 0,
+    weeklyWeek: "",
     longNightWave: 1,
     longNightBest: 0,
     hudOpen: false,
@@ -656,10 +659,13 @@ export function migrateSave(raw: GameState): GameState {
   merged.season = seasonReached(merged);
   if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "rematch" : "campaign";
   if (merged.liveYard == null) merged.liveYard = false;
-  if (merged.mode !== "campaign") merged.liveYard = true;
+  // The weekly boss keeps the player's Live Yard preference; liveYardActive forces it on during the fight.
+  if (merged.mode !== "campaign" && merged.mode !== "weekly") merged.liveYard = true;
   if (typeof merged.weeklyWon !== "string") merged.weeklyWon = "";
   if (!Number.isFinite(merged.weeklyBlueprints) || merged.weeklyBlueprints < 0) merged.weeklyBlueprints = 0;
   if (!Number.isFinite(merged.weeklyLevel) || merged.weeklyLevel < 0) merged.weeklyLevel = 0;
+  if (typeof merged.weeklyWeek !== "string") merged.weeklyWeek = "";
+  if (merged.mode === "weekly" && !merged.weeklyWeek) merged.weeklyWeek = weekKey(Date.now());
   const hadSlots = Boolean(raw.liveSlots);
   if (!merged.liveSlots) merged.liveSlots = emptyLiveSlots(false);
   for (const key of Object.keys(emptyLiveSlots()) as LiveSlotKey[]) {
@@ -936,26 +942,28 @@ export function weeklyLock(state: GameState, now = Date.now()): string | null {
 
 /** Fights this week's boss, away from the campaign or Rematch wave the player is on. */
 export function enterWeekly(state: GameState, now = Date.now()): boolean {
-  if (weeklyLock(state, now) && state.mode !== "weekly") return false;
+  if (weeklyLock(state, now)) return false;
   if (state.mode !== "weekly") {
     state.campaignWave = state.wave;
     state.longNightReturn = state.mode;
     state.campaignPhase = state.phase === "play" ? "shed" : state.phase;
   }
   state.mode = "weekly";
-  state.liveYard = true;
   state.wave = weeklyWave(state, now);
   state.weeklyLevel = weeklyLevel(state);
+  state.weeklyWeek = weekKey(now);
   syncLiveSlotsFromOwned(state);
   startWave(state);
   return true;
 }
 
 export function leaveWeekly(state: GameState): void {
+  if (state.mode !== "weekly") return;
   delete state.waveOutcome;
   state.mode = state.longNightReturn === "rematch" ? "rematch" : "campaign";
   state.wave = Math.max(1, state.campaignWave || 1);
   if (state.mode === "rematch") state.liveYard = true;
+  else if (!state.liveYard) syncLiveSlotsFromOwned(state);
   state.phase = "shed";
   state.message = "Back from the weekly boss.";
 }
@@ -2535,9 +2543,15 @@ function checkEnd(state: GameState): void {
   }
 }
 
+/** The week a weekly fight belongs to. */
+function fightWeek(state: GameState): string {
+  return state.weeklyWeek || weekKey(Date.now());
+}
+
 function settle(state: GameState, lost: boolean): void {
   if (state.paidOut) return;
-  const gained = convertPending(state, !lost);
+  const duplicate = state.mode === "weekly" && !lost && Boolean(state.weeklyWon) && fightWeek(state) <= state.weeklyWon;
+  const gained = convertPending(state, !lost && !duplicate);
   state.paidOut = true;
   state.waveOutcome = lost ? "lost" : "won";
   state.lastGain = gained;
@@ -2556,7 +2570,11 @@ function settle(state: GameState, lost: boolean): void {
       state.message = `${boss} held the yard. Kept ${gained} Credits from drops. Try again any time this week.`;
       return;
     }
-    state.weeklyWon = weekKey(Date.now());
+    if (duplicate) {
+      state.message = `This week's boss was already beaten. Kept ${gained} Credits from drops.${news}`;
+      return;
+    }
+    state.weeklyWon = fightWeek(state);
     state.weeklyBlueprints += 1;
     state.message = `+${gained} Credits, ${WEEKLY_PAY}× a normal clear, and a blueprint: your next Tier or Mk step costs half.${news}`;
     return;

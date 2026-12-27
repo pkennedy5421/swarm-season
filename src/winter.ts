@@ -11,8 +11,8 @@ export const WINTER_FIRST = 151;
 export const WINTER_LAST = 200;
 
 export const WINTER_YARDS: Yard[] = [
-  { name: "Snow Drift", intros: ["springtail", "iceBorer", "snowMoth"], elite: "snowplow", boss: "yetiWeevil", patterns: ["column", "tide"], fodder: "sandFlea", lead: "glacierBeetle", runner: "iceSkater" },
-  { name: "Frozen Pond", intros: ["iceSkater", "frostTick", "glacierBeetle"], elite: "iceMantis", boss: "pondSkater", patterns: ["stampede", "pincer"], fodder: "sandFlea", lead: "glacierBeetle", runner: "iceSkater" },
+  { name: "Snow Drift", intros: ["springtail", "iceBorer", "snowMoth"], elite: "snowplow", boss: "yetiWeevil", patterns: ["column", "tide"], fodder: "sandFlea", lead: "weevil", runner: "strider" },
+  { name: "Frozen Pond", intros: ["iceSkater", "frostTick", "glacierBeetle"], elite: "iceMantis", boss: "pondSkater", patterns: ["stampede", "pincer"], fodder: "sandFlea", lead: "weevil", runner: "iceSkater" },
   { name: "Greenhouse", intros: ["aphid", "orchidBee"], elite: "thornBeetle", boss: "orchidMantis", patterns: ["tide", "column"], fodder: "sandFlea", lead: "glacierBeetle", runner: "iceSkater" },
   { name: "Attic", intros: ["silverfish", "cobweb"], elite: "atticRoach", boss: "dustQueen", patterns: ["pincer", "stampede"], fodder: "sandFlea", lead: "hiveWorker", runner: "iceSkater" },
   { name: "Hive Core", intros: ["hiveDrone", "hiveWorker"], elite: "royalGuard", boss: "hiveMother", patterns: ["tide", "pincer"], fodder: "sandFlea", lead: "hiveWorker", runner: "iceSkater" },
@@ -39,7 +39,7 @@ export const FINALE_GAUNTLET_HP = 0.25;
 /** The Hive Mother lands once the gauntlet is under way. */
 export const FINALE_MOTHER_AT = 90;
 
-const WINTER: SeasonWaves = { first: WINTER_FIRST, yards: WINTER_YARDS, carry: AUTUMN_CARRY, ramp: WINTER_RAMP, ease: WINTER_EASE, packs: ["glowDart", "sandFlea", "iceSkater"], stretch: 1.7 };
+const WINTER: SeasonWaves = { first: WINTER_FIRST, yards: WINTER_YARDS, carry: AUTUMN_CARRY, ramp: WINTER_RAMP, ease: WINTER_EASE, packs: ["glowDart", "sandFlea", "strider"], stretch: 1.7 };
 const plans = new Map<number, Spawn[]>();
 
 export function winterYard(wave: number): Yard {

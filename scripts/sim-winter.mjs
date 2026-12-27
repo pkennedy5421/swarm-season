@@ -1,7 +1,7 @@
 // Winter (campaign waves 151-200): the Winter Lodge and Drone Controller go on sale as Winter opens, Tier IV and Mk IV
 // need Winter plus the Yeti Weevil's blueprint, and wave 200 brings Winter's bosses back before The Hive Mother.
-import { BUGS, GUNS, PRICES } from "../src/data.ts";
-import { buy, evolveLock, gunPower, newGame, startWave, tick } from "../src/game.ts";
+import { BUGS, ECONOMY, GUNS, PRICES } from "../src/data.ts";
+import { buy, chainHit, enterLongNight, enterRematch, evolveLock, gunPower, newGame, resumeCampaign, startWave, tick } from "../src/game.ts";
 import { CAMPAIGN_LAST, chapterTitle, getWavePlan, modeLabel, threatScale, waveCapLabel } from "../src/modes.ts";
 import { FINALE_GAUNTLET, FINALE_GAUNTLET_HP, FINALE_MOTHER_AT, WINTER_FIRST, WINTER_LAST, WINTER_YARDS, winterPlan } from "../src/winter.ts";
 import { SEASONS, seasonReached } from "../src/seasons.ts";
@@ -26,6 +26,18 @@ WINTER_YARDS.forEach((yard, y) => {
     if (c === 10) check(plan.some((spawn) => spawn.kind === yard.boss), `wave ${wave}: ${BUGS[yard.boss].name} boss`);
   }
 });
+// No Winter bug turns up before its debut: patterns, packs and carried bugs only use bugs already met.
+const debut = new Map();
+WINTER_YARDS.forEach((yard, y) => {
+  yard.intros.forEach((kind, i) => debut.set(kind, WINTER_FIRST + y * 10 + i));
+  debut.set(yard.elite, WINTER_FIRST + y * 10 + 4);
+  debut.set(yard.boss, WINTER_FIRST + y * 10 + 9);
+});
+const early = [];
+for (let wave = WINTER_FIRST; wave <= WINTER_LAST; wave++) {
+  for (const spawn of winterPlan(wave)) if ((debut.get(spawn.kind) ?? 0) > wave) early.push(`${spawn.kind}@${wave}`);
+}
+check(early.length === 0, "no Winter bug before its debut", [...new Set(early)].slice(0, 8));
 const winterKinds = WINTER_YARDS.flatMap((yard) => [...yard.intros, yard.elite, yard.boss]);
 check(winterKinds.length === 22 && winterKinds.every((kind) => seen.has(kind)), "all 22 Winter bugs turn up", winterKinds.filter((kind) => !seen.has(kind)));
 check(CAMPAIGN_LAST === WINTER_LAST && WINTER_LAST === 200 && getWavePlan({ mode: "campaign", wave: 177, longNightWave: 1, rng: 1 }) === winterPlan(177), "campaign wave 177 is Winter's, and 200 is the last");
@@ -129,6 +141,86 @@ const ALL_AUTUMN = ["queen", "pinch", "granny", "rumble", "lantern", "sandQueen"
     }
     check(state.trophies.includes("yetiWeevil"), "the Yeti Weevil's trophy is its blueprint", state.trophies);
   }
+}
+
+// A yard with no planned spawns left, for placing bugs by hand. A far, tough bonus bug keeps the wave from ending.
+function emptyYard(wave) {
+  const state = newGame();
+  state.wave = wave;
+  startWave(state);
+  while (!state.bugs.length) tick(state, 1 / 60, false);
+  const template = structuredClone(state.bugs[0]);
+  state.spawned = getWavePlan(state).length;
+  state.bugs = [];
+  state.shots = [];
+  const place = (kind, x, y, hp, extra = {}) => {
+    const bug = { ...structuredClone(template), id: state.nextId++, kind, x, y, hp, maxHp: hp, alive: true, bonus: false, splitGen: 0, ...extra };
+    state.bugs.push(bug);
+    return bug;
+  };
+  place("nibbler", 60, 20, 1e9, { bonus: true });
+  return { state, place };
+}
+
+// A Drone Controller dart spends each pierce on a different bug, whether the first one dies or not.
+for (const frontHp of [1000, 1]) {
+  const { state, place } = emptyYard(151);
+  state.ownedGuns.push("drone");
+  state.gunLevels.drone = 1;
+  state.gunId = "drone";
+  const front = place("nibbler", 195, 560, frontHp);
+  const rear = place("nibbler", 195, 480, 1000);
+  state.aimX = 195;
+  state.aimY = 480;
+  state.fireCd = 0;
+  tick(state, 1 / 60, true);
+  state.fireCd = 999;
+  for (let i = 0; i < 90; i++) tick(state, 1 / 60, false);
+  const dart = gunPower(state, "drone").damage;
+  const frontTook = frontHp - Math.max(0, front.hp);
+  const rearTook = 1000 - rear.hp;
+  check(frontHp === 1 ? !front.alive : Math.abs(frontTook - dart) < 1e-6, `drone dart hits the front bug once (front ${frontHp} hp)`, { frontTook, dart });
+  check(Math.abs(rearTook - dart) < 1e-6, `drone dart goes on to hit the rear bug once (front ${frontHp} hp)`, { rearTook, dart });
+}
+
+// A boss escort's offspring (Frost Tick spiderlings, Orchid Bee spore spiderlings) pay nothing, as the escort doesn't.
+for (const [wave, kind] of [[190, "frostTick"], [180, "orchidBee"]]) {
+  for (const escort of [true, false]) {
+    const { state, place } = emptyYard(wave);
+    state.bounty = ECONOMY.bountyEvery - 1;
+    const pending = () => Object.values(state.pending).reduce((a, b) => a + b, 0);
+    const before = { credits: state.credits, pending: pending(), bounty: state.bounty };
+    const parents = [place(kind, 150, 300, 50, { bonus: escort, splitGen: escort ? 2 : 0 }), place(kind, 240, 300, 50, { bonus: escort, splitGen: escort ? 2 : 0 })];
+    for (const bug of parents) chainHit(state, bug, 1e6, 0, "gun", bug.x, bug.y, true);
+    let offspring = 0;
+    for (let i = 0; i < 60 * 7; i++) {
+      tick(state, 1 / 60, false);
+      for (const bug of state.bugs) {
+        if (!bug.alive || bug.hp > 1e8) continue;
+        offspring += 1;
+        chainHit(state, bug, 1e6, 0, "gun", bug.x, bug.y, true);
+      }
+    }
+    const after = { credits: state.credits, pending: pending(), bounty: state.bounty };
+    check(offspring > 0, `${kind} parents leave offspring`, offspring);
+    if (escort) check(JSON.stringify(after) === JSON.stringify(before), `${kind} escorts and their ${offspring} offspring pay nothing`, { before, after });
+    else check(after.pending > before.pending + 2 && after.credits > before.credits, `ordinary ${kind}s and their offspring still pay`, { before, after });
+  }
+}
+
+// Continuing Winter from Spring Rematch or The Long Night picks up at the first uncleared Winter wave.
+for (const from of ["rematch", "longNight"]) {
+  const state = newGame();
+  state.stars = Array(172).fill(3);
+  state.season = 4;
+  state.wave = 173;
+  state.campaignWave = 173;
+  state.phase = "shed";
+  if (from === "rematch") enterRematch(state);
+  else enterLongNight(state);
+  check(state.mode === from, `entered ${from}`, state.mode);
+  resumeCampaign(state, 4);
+  check(state.mode === "campaign" && state.wave === 173 && state.phase === "play", `Play Winter from ${from} resumes at wave 173`, { mode: state.mode, wave: state.wave, phase: state.phase });
 }
 
 // Season flow: wave 150 into Winter, wave 200 ends the campaign.

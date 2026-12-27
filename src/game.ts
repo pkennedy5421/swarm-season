@@ -153,6 +153,8 @@ export interface Shot {
   slow: boolean;
   seek: boolean;
   life: number;
+  /** Bugs this shot has already hit. Drone darts carry it so each pierce lands on a different bug. */
+  hits?: number[];
 }
 
 export interface Drop {
@@ -192,6 +194,8 @@ export interface SporePatch {
   life: number;
   spawnCd: number;
   spawns: number;
+  /** Left by a bug that paid nothing (a boss escort), so its spiderlings pay nothing either. */
+  bonus?: boolean;
 }
 
 export interface ZapFlash {
@@ -1071,7 +1075,7 @@ function moveBugs(state: GameState, dt: number): void {
       bug.buryTimer += dt;
       if (bug.buryTimer >= 5) {
         bug.alive = false;
-        addBug(state, "nibbler", bug.x, bug.y);
+        spawnOffspring(state, bug, "nibbler", bug.x, bug.y);
       }
       continue;
     }
@@ -1169,7 +1173,7 @@ function moveBugs(state: GameState, dt: number): void {
       bug.eggCd -= dt;
       if (bug.eggCd <= 0) {
         bug.eggCd = 2.8;
-        addBug(state, "hornet", bug.x + 16, bug.y + 10);
+        spawnOffspring(state, bug, "hornet", bug.x + 16, bug.y + 10);
       }
       bug.x += Math.sin(state.time * 0.8) * 40 * dt;
     }
@@ -1221,7 +1225,7 @@ function moveBugs(state: GameState, dt: number): void {
       bug.eggCd -= dt;
       if (bug.eggCd <= 0) {
         bug.eggCd = 4.5;
-        addBug(state, "egg", bug.x, bug.y + 8);
+        spawnOffspring(state, bug, "egg", bug.x, bug.y + 8);
       }
     }
 
@@ -1253,7 +1257,7 @@ function moveBugs(state: GameState, dt: number): void {
 
     if (def.carry && bug.passenger && bug.y > FENCE_Y - 40) {
       bug.passenger = false;
-      addBug(state, "nibbler", bug.x, Math.min(bug.y + 10, FENCE_Y + 10));
+      spawnOffspring(state, bug, "nibbler", bug.x, Math.min(bug.y + 10, FENCE_Y + 10));
     }
 
     if (def.rumble) {
@@ -1538,6 +1542,7 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
       slow: Boolean(gun.slow),
       seek: Boolean(gun.seek),
       life: gun.seek ? 1.6 : 1.2,
+      ...(state.gunId === "drone" ? { hits: [] } : {}),
     });
   }
 }
@@ -1931,7 +1936,8 @@ function mendFences(state: GameState, dt: number): void {
 function moveShots(state: GameState, dt: number): void {
   for (const shot of state.shots) {
     if (shot.seek) {
-      const target = nearestBug(state, shot.x, shot.y, false);
+      const hits = shot.hits;
+      const target = hits ? nearestUnhit(state, shot.x, shot.y, hits) : nearestBug(state, shot.x, shot.y, false);
       if (target) {
         const dx = target.x - shot.x;
         const dy = target.y - shot.y;
@@ -1984,6 +1990,7 @@ function moveShots(state: GameState, dt: number): void {
       if (bug.faded) continue;
       if (bug.ironback && shot.from !== "gun") continue;
       if (cloudAt(state, bug.x, bug.y) && shot.from === "turret") continue;
+      if (shot.hits?.includes(bug.id)) continue;
       const def = BUGS[bug.kind];
       if (dist(shot.x, shot.y, bug.x, bug.y) > radiusOf(bug) + (shot.splash ? 8 : 4) * pieceScale()) continue;
       const killed = hitBug(state, bug, shot);
@@ -2004,7 +2011,13 @@ function moveShots(state: GameState, dt: number): void {
         shot.life = 0;
         break;
       }
-      if (shot.pierce > 0 && !killed) {
+      if (shot.hits) {
+        shot.hits.push(bug.id);
+        if (shot.pierce > 0) {
+          shot.pierce -= 1;
+          continue;
+        }
+      } else if (shot.pierce > 0 && !killed) {
         shot.pierce -= 1;
         continue;
       }
@@ -2042,7 +2055,8 @@ function bumpSpores(state: GameState, dt: number): void {
     if (patch.spawnCd <= 0 && patch.spawns < 3 && patch.life > 0) {
       patch.spawnCd = 1.8;
       patch.spawns += 1;
-      addBug(state, "spiderling", patch.x + (patch.spawns - 2) * 12, patch.y + 8);
+      const spiderling = addBug(state, "spiderling", patch.x + (patch.spawns - 2) * 12, patch.y + 8);
+      if (patch.bonus) spiderling.bonus = true;
     }
     // torch / burner burns the patch
     if (state.gunId === "torch" && dist(patch.x, patch.y, state.aimX, state.aimY) < 50) patch.life -= dt * 4;
@@ -2227,28 +2241,26 @@ function killBug(state: GameState, bug: Bug): void {
     damageNearestFence(state, 18);
   }
   if (def.pack) {
-    for (let i = 0; i < 4; i++) addBug(state, "spiderling", bug.x + (i - 1.5) * 14, bug.y + 8);
+    for (let i = 0; i < 4; i++) spawnOffspring(state, bug, "spiderling", bug.x + (i - 1.5) * 14, bug.y + 8);
   }
   if (def.segment && !bug.splitOnce && bug.maxHp > 80) {
     bug.splitOnce = true;
-    addBug(state, bug.kind, bug.x - 20, bug.y);
-    const child = state.bugs[state.bugs.length - 1];
+    const child = spawnOffspring(state, bug, bug.kind, bug.x - 20, bug.y);
     child.hp = Math.round(bug.maxHp * 0.4);
     child.maxHp = child.hp;
     child.splitOnce = true;
   }
   if (def.split && bug.splitGen < 2) {
     for (const side of [-1, 1]) {
-      addBug(state, bug.kind, bug.x + side * 16, bug.y + 6);
-      const child = state.bugs[state.bugs.length - 1];
+      const child = spawnOffspring(state, bug, bug.kind, bug.x + side * 16, bug.y + 6);
       child.splitGen = bug.splitGen + 1;
       child.hp = Math.round(bug.maxHp * 0.45);
       child.maxHp = child.hp;
     }
   }
-  if (def.carry && bug.passenger) addBug(state, "nibbler", bug.x, bug.y + 12);
+  if (def.carry && bug.passenger) spawnOffspring(state, bug, "nibbler", bug.x, bug.y + 12);
   if (def.spore) {
-    state.sporePatches.push({ x: bug.x, y: bug.y, life: 7, spawnCd: 0.8, spawns: 0 });
+    state.sporePatches.push({ x: bug.x, y: bug.y, life: 7, spawnCd: 0.8, spawns: 0, ...(bug.bonus ? { bonus: true } : {}) });
   }
   if (!bug.bonus) {
     const credits = def.element === "queenstone" ? def.queenCredits ?? 1500 : ELEMENTS[def.element].credits;
@@ -2281,6 +2293,13 @@ function bumpClouds(state: GameState, dt: number): void {
 }
 
 /** Escorts drop no loot, so a long boss fight can't be farmed, and don't split, so Locusts can't snowball. */
+/** A bug born of another (split, pack, egg, spore, passenger): a parent that pays nothing has offspring that pay nothing. */
+function spawnOffspring(state: GameState, parent: Bug, kind: BugKind, x: number, y: number): Bug {
+  const child = addBug(state, kind, x, y);
+  if (parent.bonus) child.bonus = true;
+  return child;
+}
+
 function callEscort(state: GameState, kind: BugKind, x: number, y: number): void {
   const bug = addBug(state, kind, x, y);
   bug.bonus = true;
@@ -2629,6 +2648,31 @@ export function markLock(state: GameState, gun: GunId): string | null {
   return null;
 }
 
+/** Whether the Shed sells `gun` yet: its unlock wave cleared, or the trophy or season it waits for. */
+export function gunUnlocked(state: GameState, gun: GunId): boolean {
+  if (gun === "pellet") return true;
+  if (gun === "hail") return state.trophies.includes("sandQueen");
+  if (gun === "drone") return seasonReached(state) >= 4;
+  if (gun === "lance") return (state.stars[40] ?? 0) > 0 && state.trophies.includes("rumble");
+  return (state.stars[GUNS[gun].unlockWave - 1] ?? 0) > 0;
+}
+
+/** Whether the Shed sells house `tier` (the Cabin is tier 2) to a yard at the tier below it. */
+export function houseUnlocked(state: GameState, tier: number): boolean {
+  switch (tier) {
+    case 2: return (state.stars[4] ?? 0) > 0;
+    case 3: return state.trophies.includes("queen");
+    case 4: return (state.stars[15] ?? 0) > 0;
+    case 5: return state.trophies.includes("pinch");
+    case 6: return state.trophies.includes("granny");
+    case 7: return state.trophies.includes("rumble");
+    case 8: return state.trophies.includes("lantern");
+    case 9: return state.trophies.includes("thunderCicada");
+    case 10: return seasonReached(state) >= 4;
+    default: return false;
+  }
+}
+
 export function buy(state: GameState, item: string): string {
   reconcileLedger(state);
   const before = purchaseSnapshot(state);
@@ -2707,26 +2751,7 @@ function buyItem(state: GameState, item: string): string {
   }
   for (const gun of ["salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail", "drone"] as GunId[]) {
     if (item === gun && !state.ownedGuns.includes(gun)) {
-      const need =
-        gun === "salt"
-          ? (state.stars[4] ?? 0) > 0
-          : gun === "nailGun"
-            ? (state.stars[6] ?? 0) > 0
-            : gun === "soaker"
-              ? (state.stars[11] ?? 0) > 0
-              : gun === "spud"
-                ? (state.stars[15] ?? 0) > 0
-                : gun === "zap"
-                  ? (state.stars[21] ?? 0) > 0
-                  : gun === "torch"
-                    ? (state.stars[26] ?? 0) > 0
-                    : gun === "firework"
-                      ? (state.stars[32] ?? 0) > 0
-                      : gun === "hail"
-                        ? state.trophies.includes("sandQueen")
-                        : gun === "drone"
-                          ? seasonReached(state) >= 4
-                        : (state.stars[40] ?? 0) > 0 && state.trophies.includes("rumble");
+      const need = gunUnlocked(state, gun);
       if (!need) return "Locked";
       return pay(state, GUNS[gun].price, () => {
         state.gunLevels[gun] = newGunLevel(state);
@@ -2749,52 +2774,52 @@ function buyItem(state: GameState, item: string): string {
       state.gunLevels[gun] = gunLevelOf(state, gun) + 1;
     });
   }
-  if (item === "cabin" && state.houseTier === 1 && (state.stars[4] ?? 0) > 0) return pay(state, PRICES.cabin, () => {
+  if (item === "cabin" && state.houseTier === 1 && houseUnlocked(state, 2)) return pay(state, PRICES.cabin, () => {
     state.houseTier = 2;
     state.houseMax = 140;
     state.houseHp = state.houseMax;
   });
-  if (item === "cottage" && state.houseTier === 2 && state.trophies.includes("queen")) return pay(state, PRICES.cottage, () => {
+  if (item === "cottage" && state.houseTier === 2 && houseUnlocked(state, 3)) return pay(state, PRICES.cottage, () => {
     state.houseTier = 3;
     state.houseMax = 180;
     state.houseHp = state.houseMax;
   });
-  if (item === "farmhouse" && state.houseTier === 3 && (state.stars[15] ?? 0) > 0) return pay(state, PRICES.farmhouse, () => {
+  if (item === "farmhouse" && state.houseTier === 3 && houseUnlocked(state, 4)) return pay(state, PRICES.farmhouse, () => {
     state.houseTier = 4;
     state.houseMax = 220;
     state.houseHp = state.houseMax;
   });
-  if (item === "brick" && state.houseTier === 4 && state.trophies.includes("pinch")) return pay(state, PRICES.brick, () => {
+  if (item === "brick" && state.houseTier === 4 && houseUnlocked(state, 5)) return pay(state, PRICES.brick, () => {
     state.houseTier = 5;
     state.houseMax = 280;
     state.houseHp = state.houseMax;
   });
-  if (item === "homestead" && state.houseTier === 5 && state.trophies.includes("granny")) return pay(state, PRICES.homestead, () => {
+  if (item === "homestead" && state.houseTier === 5 && houseUnlocked(state, 6)) return pay(state, PRICES.homestead, () => {
     state.houseTier = 6;
     state.houseMax = 340;
     state.houseHp = state.houseMax;
     if (!state.towerOwned) addCopy(state, "tower");
   });
-  if (item === "stronghold" && state.houseTier === 6 && state.trophies.includes("rumble")) return pay(state, PRICES.stronghold, () => {
+  if (item === "stronghold" && state.houseTier === 6 && houseUnlocked(state, 7)) return pay(state, PRICES.stronghold, () => {
     state.houseTier = 7;
     state.houseMax = 400;
     state.houseHp = state.houseMax;
     state.roof2Owned = true;
   });
-  if (item === "fortress" && state.houseTier === 7 && state.trophies.includes("lantern")) return pay(state, PRICES.fortress, () => {
+  if (item === "fortress" && state.houseTier === 7 && houseUnlocked(state, 8)) return pay(state, PRICES.fortress, () => {
     state.houseTier = 8;
     state.houseMax = 480;
     state.houseHp = state.houseMax;
     state.searchlightsOwned = true;
   });
   // Summer's house: the season-only sink for a yard that has everything else.
-  if (item === "villa" && state.houseTier === 8 && state.trophies.includes("thunderCicada")) return pay(state, PRICES.villa, () => {
+  if (item === "villa" && state.houseTier === 8 && houseUnlocked(state, 9)) return pay(state, PRICES.villa, () => {
     state.houseTier = 9;
     state.houseMax = 560;
     state.houseHp = state.houseMax;
   });
   // Winter's house, on sale the moment Winter is reached so Autumn's savings have somewhere to go.
-  if (item === "lodge" && state.houseTier === 9 && seasonReached(state) >= 4) return pay(state, PRICES.lodge, () => {
+  if (item === "lodge" && state.houseTier === 9 && houseUnlocked(state, 10)) return pay(state, PRICES.lodge, () => {
     state.houseTier = 10;
     state.houseMax = 660;
     state.houseHp = state.houseMax;
@@ -2910,6 +2935,21 @@ function pay(state: GameState, cost: number, apply: () => void): string {
 /** `auto` is a yard defense aiming, which can't touch Ironbacks. Unlimited aim uses screen distance. */
 function nearestBug(state: GameState, x: number, y: number, skipCloud = false, auto = false): Bug | null {
   return nearestBugInRange(state, x, y, 9999, skipCloud, auto, false);
+}
+
+/** The closest bug a drone dart can still hit: alive, in sight and not already struck by it. */
+function nearestUnhit(state: GameState, x: number, y: number, hits: number[]): Bug | null {
+  let best: Bug | null = null;
+  let bestDist = Infinity;
+  for (const bug of state.bugs) {
+    if (!bug.alive || bug.faded || hits.includes(bug.id)) continue;
+    const d = dist(x, y, bug.x, bug.y);
+    if (d < bestDist) {
+      best = bug;
+      bestDist = d;
+    }
+  }
+  return best;
 }
 
 /** Limited defense ranges measure the wide lane. Unlimited aim keeps the bug that is closer on screen. */

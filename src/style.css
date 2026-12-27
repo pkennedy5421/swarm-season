@@ -474,6 +474,25 @@ button.danger {
   text-align: center;
   line-height: 1.2;
 }
+.guide-ironback {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid #8e99a6;
+  border-radius: 8px;
+  background: #24301c;
+  color: #f4f7fa;
+}
+.guide-ironback canvas {
+  width: 80px;
+  height: 80px;
+  flex: 0 0 auto;
+}
+.guide-ironback p {
+  margin: 4px 0 0;
+}
 .guide-swatch {
   width: 64px;
   height: 64px;

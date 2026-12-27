@@ -94,6 +94,7 @@ import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import { leaveApp, onBackButton } from "./native";
 import {
+  drawIronbackPortrait,
   drawPaintedBug,
   drawPaintedHouse,
   drawPaintedYardExtras,
@@ -143,7 +144,7 @@ const hud = document.querySelector<HTMLDivElement>("#hud")!;
 const overlay = document.querySelector<HTMLDivElement>("#overlay")!;
 const ctx = canvas.getContext("2d")!;
 getPaintKit();
-void loadSprites();
+void loadSprites().then(() => drawGuideIronbacks());
 
 /** Keys 1-9 and 0 pick a gun. */
 const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail"];
@@ -1533,6 +1534,7 @@ function renderUi(): void {
     overlay.innerHTML = arrangeHtml();
   } else if (state.phase === "guide") {
     overlay.innerHTML = guideHtml();
+    drawGuideIronbacks();
   } else if (state.phase === "daily") {
     overlay.innerHTML = dailyHtml();
   } else if (state.phase === "seasons") {
@@ -1728,6 +1730,15 @@ function shortName(kind: BugKind): string {
   return shared && words.length > 1 ? words[0] : last;
 }
 
+/** Kinds that appear as gun-only Ironbacks in the campaign and other modes. */
+const IRONBACK_GUIDE_KINDS: readonly BugKind[] = ["nibbler", "hauler", "hornet"];
+
+function drawGuideIronbacks(): void {
+  overlay.querySelectorAll<HTMLCanvasElement>("canvas[data-ironback]").forEach((portrait) => {
+    drawIronbackPortrait(portrait, portrait.dataset.ironback as BugKind);
+  });
+}
+
 function guideHtml(): string {
   const focus = state.guideFocus;
   if (focus && BUGS[focus]) {
@@ -1738,6 +1749,10 @@ function guideHtml(): string {
       <h1>${entry.discovered ? def.name : "Unknown bug"}</h1>
       <div class="guide-swatch" style="background:${entry.discovered ? def.color : "#24301c"};border-color:${entry.discovered ? def.accent : "#5a4834"}"></div>
       <p>${entry.discovered ? GUIDE_TIPS[focus] : "Fight this bug to open its page."}</p>
+      ${entry.discovered && IRONBACK_GUIDE_KINDS.includes(focus) ? `<div class="guide-ironback">
+        <canvas width="160" height="160" data-ironback="${focus}" role="img" aria-label="Silver armored ${def.name}"></canvas>
+        <div><strong>Ironback · Gun only</strong><p>The silver armored variant can only be hurt by your gun and Bug Bombs.</p></div>
+      </div>` : ""}
       <p class="muted">${entry.discovered ? `${threatNote(focus)} · ${creditValue(focus)}` : "Silhouette only"}</p>
       <p class="muted">Kills ${entry.kills} · Stamp ${stampLabel(tier)} · +${tier * 2}% damage</p>
       <button data-act="guide-back">Back to roster</button>

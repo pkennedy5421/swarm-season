@@ -16,6 +16,7 @@ import {
 } from "./game";
 import { placedSpots, roomFor } from "./arrange";
 import type { PieceId } from "./layout";
+import { nightAttack } from "./night";
 import { CAMPAIGN_LAST, LIVE_SLOT_KEYS, REMATCH_MAX, getWavePlan, type LiveSlotKey } from "./modes";
 import {
   LINES,
@@ -307,6 +308,18 @@ export function suggestPurchase(state: GameState): Suggestion | null {
     const name = (LINE_IDS as string[]).includes(id) ? lineName(state, id as LineId) : defense.name;
     const tier = (LINE_IDS as string[]).includes(id) ? lineTier(state, id as LineId) : 1;
     add(id, "defense", owned ? `Another ${name}` : name, matches && defense.counterReason ? defense.counterReason : defense.reason, copyPrice(id, owned, tier), score);
+  }
+
+  if (nightAttack(state, next.wave) && !defenseLock(state, "floodLight")) {
+    const owned = copiesOwned(state, "floodLight");
+    add(
+      "floodLight",
+      "defense",
+      owned ? "Another Flood Light" : "Flood Light",
+      owned ? "Night attack next: a second light covers the other half of the lawn" : "Night attack next: lights the lawn so bugs can't hide",
+      copyPrice("floodLight", owned),
+      owned ? 72 : 88,
+    );
   }
 
   for (const line of LINE_IDS) {

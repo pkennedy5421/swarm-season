@@ -980,7 +980,7 @@ export const COPY_PRICE_STEP = 0.5;
 /** Burner Vents climb faster: each one burns a whole column of the lawn. */
 export const BURNER_COPY_STEP = 1;
 /** Copies sold at the gentle step above: what the yard used to hold of each (plus the Homestead's free Watchtower). Pieces not listed had one. */
-export const LINEAR_COPIES: Record<string, number> = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3, tower: 2 };
+export const LINEAR_COPIES: Record<string, number> = { nail: 8, zapPole: 3, sprinkler: 3, burnerVent: 3, tower: 2, floodLight: 2 };
 /** The first copy past those costs this many times its stepped price, and each one after `COPY_PRICE_GROWTH` times more again. */
 export const COPY_PAST_CAP_JUMP = 4;
 export const COPY_PRICE_GROWTH = 1.6;
@@ -1006,6 +1006,8 @@ export const PRICES = {
   lookoutBell: 4350,
   burnerVent: 7200,
   saltRing: 6600,
+  /** One per house mount: a second lights the other half of the lane. */
+  floodLight: 1500,
   /** Each Watchtower past the one the Walled Homestead brings. */
   tower: 12000,
   nail: 1650,

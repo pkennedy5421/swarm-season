@@ -3,7 +3,7 @@
 import { SAVE_VERSION } from "../src/data.ts";
 import { buy, copiesOwned, copyPrice, defenseActive, migrateSave, nailPostSpots, newGame, saveInPhoneLane, startWave, tick } from "../src/game.ts";
 import { ownedCopies, placeCopy, placeKind, placedSpots, putBack, slotOf, spotOf, storeCopy, storedCopies } from "../src/arrange.ts";
-import { ARRANGE_PIECES, FLAT_PIECES, HOME_COLS, HOME_ROWS, LAWN_COLS, LAWN_ROWS, SLOT_IDS, isLawnSlot, slotAllows } from "../src/layout.ts";
+import { ARRANGE_PIECES, FLAT_PIECES, HOME_COLS, HOME_ROWS, HOUSE_PIECES, HOUSE_SLOTS, LAWN_COLS, LAWN_ROWS, SLOT_IDS, isLawnSlot, slotAllows } from "../src/layout.ts";
 import { configureYard, unmapLaneX } from "../src/yard.ts";
 
 const failures = [];
@@ -52,8 +52,9 @@ const roundTrip = (game) => migrateSave(JSON.parse(JSON.stringify(game)));
 check(SLOT_IDS.length === LAWN_ROWS * LAWN_COLS + 2 * HOME_ROWS * HOME_COLS && LAWN_ROWS === 3 && LAWN_COLS === 8 && HOME_ROWS * HOME_COLS === 9, "3 rows of 8 above the wall and 9 cells each side of the house", SLOT_IDS.length);
 for (const piece of ARRANGE_PIECES) {
   const cells = SLOT_IDS.filter((slot) => slotAllows(slot, piece));
-  if (FLAT_PIECES.includes(piece)) check(cells.length >= 12 && cells.every(isLawnSlot), `${piece} lies on the lawn, where its width fits`, cells.length);
-  else check(cells.length === SLOT_IDS.length, `${piece} fits every cell`, cells.length);
+  if (HOUSE_PIECES.includes(piece)) check(cells.length === 0 && HOUSE_SLOTS.every((slot) => slotAllows(slot, piece)), `${piece} hangs only on the house`, cells.length);
+  else if (FLAT_PIECES.includes(piece)) check(cells.length >= 12 && cells.every(isLawnSlot), `${piece} lies on the lawn, where its width fits`, cells.length);
+  else check(cells.length === SLOT_IDS.length && HOUSE_SLOTS.every((slot) => !slotAllows(slot, piece)), `${piece} fits every cell, and never a house mount`, cells.length);
 }
 
 // --- New copies: fence pieces by the fence, turrets up the lawn, helpers beside the house. ---
@@ -76,7 +77,7 @@ for (let i = 1; i < 12; i++) {
 check(copiesOwned(many, "snap") === 12 && many.snapReadys.length === 12, "12 Snap Traps, each with its own reset timer", many.snapReadys.length);
 check(copyPrice("nail", 7) === Math.round((1650 * 4.5) / 50) * 50, "Nail Posts up to the old 8 keep their old prices", copyPrice("nail", 7));
 check(copyPrice("nail", 9) > copyPrice("nail", 8) * 1.3, "copies past the old cap climb steeply", [copyPrice("nail", 8), copyPrice("nail", 9)]);
-while (ownedCopies(many).filter((key) => slotOf(many, key)).length < SLOT_IDS.length) buy(many, "nail");
+while (ownedCopies(many).filter((key) => SLOT_IDS.includes(slotOf(many, key))).length < SLOT_IDS.length) buy(many, "nail");
 const before = storedCopies(many).length;
 check(buy(many, "zapPole") === "Bought" && storedCopies(many).length === before + 1, "with every cell full, a new copy waits in the shed");
 

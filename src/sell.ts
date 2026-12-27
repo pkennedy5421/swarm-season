@@ -64,6 +64,7 @@ const MULTI_FLAG: Partial<Record<PieceId, keyof GameState>> = {
   scarecrow: "scarecrowOwned",
   yardLamp: "yardLampOwned",
   beeBox: "beeBoxOwned",
+  floodLight: "floodLightOwned",
 };
 
 export const ITEM_NAMES: Record<string, string> = {
@@ -87,6 +88,7 @@ export const ITEM_NAMES: Record<string, string> = {
   beeBox: "Bee Box",
   burnerVent: "Burner Vent",
   saltRing: "Salt Ring",
+  floodLight: "Flood Light",
   nail: "Nail Post",
   gun: "Gun level",
   cabin: "Cabin",

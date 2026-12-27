@@ -91,5 +91,22 @@ state.credits = 0;
 assert.equal(canPurchase(state, "patch"), true);
 compare(state, "destroyed house");
 
+// The Flood Light: only from the Cabin, only while a house mount is free, and only with the Credits.
+const lights = newGame();
+lights.phase = "shed";
+lights.stars = Array(10).fill(3);
+lights.credits = 1e6;
+assert.equal(canPurchase(lights, "floodLight"), false, "Flood Light before the Cabin");
+assert.equal(buy(lights, "cabin"), "Bought");
+lights.credits = PRICES.floodLight - 1;
+assert.equal(canPurchase(lights, "floodLight"), false, "Flood Light without the Credits");
+lights.credits = 1e6;
+for (let i = 0; i < 2; i++) {
+  assert.equal(canPurchase(lights, "floodLight"), true, `Flood Light ${i + 1}`);
+  assert.equal(buy(lights, "floodLight"), "Bought");
+}
+assert.equal(canPurchase(lights, "floodLight"), false, "Flood Light with both house mounts taken");
+compare(lights, "both Flood Lights");
+
 assert(available > 0);
 console.log(`shed filter ok: ${checks} availability checks match actual purchases and leave the game unchanged`);

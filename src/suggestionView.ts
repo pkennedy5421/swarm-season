@@ -14,7 +14,7 @@ export function suggestionHtml(state: GameState): string {
       <p>${suggestion.reason}${missing > 0 ? `${/[.!?]$/.test(suggestion.reason) ? "" : "."} <span class="suggestion-missing">Need ${missing} more Credits.</span>` : ""}</p>
     </div>
     <span class="suggestion-price">${price}</span>
-    <button class="secondary" data-act="suggest:${suggestion.id}" aria-label="Show ${suggestion.title} in Dot's Shed">${button}</button>
+    <button class="secondary" data-act="suggest:${suggestion.id}" aria-label="Show ${suggestion.title} in Seed Shed">${button}</button>
   </section>`;
 }
 

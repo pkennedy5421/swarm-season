@@ -1,5 +1,5 @@
 import { SAVE_KEY, SAVE_VERSION } from "../src/data.ts";
-import { migrateSave, newGame, startWave, tick } from "../src/game.ts";
+import { buy, migrateSave, newGame, startWave, tick } from "../src/game.ts";
 import {
   BACKUP_PREFIX,
   allowSaves,
@@ -70,6 +70,33 @@ function backups(store) {
   const result = loadSave();
   check(result.status === "ok" && result.state.credits === 4321 && result.state.wave === 7, "valid save loads", result.status);
   check(!savesBlocked(), "valid save leaves saves on");
+}
+
+// Renaming the shop keeps saved progress, identifiers and pending undo entries.
+{
+  const game = newGame();
+  game.phase = "shed";
+  game.credits = 4321;
+  check(buy(game, "fence") === "Bought", "renamed shop: buy fence");
+  const credits = game.credits;
+  const rest = " was reorganized: Tall Netting is now built in. +100 Credits refunded.";
+  game.message = "Dot's Shed" + rest;
+  const store = fresh(JSON.stringify(game));
+  const result = loadSave();
+  check(result.status === "ok", "renamed shop: existing save loads", result.status);
+  if (result.status === "ok") {
+    const loaded = result.state;
+    check(SAVE_KEY === "swarm-season-save" && loaded.phase === "shed", "renamed shop: internal identifiers kept");
+    check(loaded.message === "Seed Shed" + rest, "renamed shop: saved message uses new name", loaded.message);
+    check(loaded.credits === credits && loaded.fenceOwned && loaded.version === SAVE_VERSION, "renamed shop: progress kept");
+    check(JSON.stringify(loaded.undo) === JSON.stringify(game.undo) && loaded.undo.length === 1, "renamed shop: undo kept");
+    writeSave(loaded);
+    const again = loadSave();
+    check(again.status === "ok" && again.state.message === "Seed Shed" + rest && again.state.credits === credits, "renamed shop: renamed save round-trips");
+    check(store.getItem(SAVE_KEY) !== null, "renamed shop: save remains under existing key");
+  }
+  const other = migrateSave({ ...newGame(), message: "Wave 1 done. +20 Credits." });
+  check(other.message === "Wave 1 done. +20 Credits.", "renamed shop: other messages kept");
 }
 
 // A save from before v12 paused mid-wave restarts that wave under the new plan (every wave now closes with a swarm).

@@ -316,7 +316,7 @@ function roundTrip(state) {
   const state = unlocked(50_000);
   for (const item of ["cabin", "fence", "nail", "nail", "salt", "gun"]) buy(state, item);
   const loaded = roundTrip(state);
-  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 23, "saves are v23", loaded.version);
+  check(loaded.version === SAVE_VERSION && SAVE_VERSION === 24, "saves are v24", loaded.version);
   check(JSON.stringify(sorted(loaded.paid)) === JSON.stringify(sorted(state.paid)), "the ledger survives a save", loaded.paid);
   check(loaded.undo.length === 6, "the undo list survives a save between waves", loaded.undo.length);
   const credits = loaded.credits;

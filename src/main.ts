@@ -34,7 +34,11 @@ import {
   defenseActive,
   enterLongNight,
   enterRematch,
+  enterWeekly,
   leaveLongNight,
+  leaveWeekly,
+  rematchCleared,
+  weeklyLock,
   liveYardActive,
   remapYard,
   saveInPhoneLane,
@@ -62,8 +66,10 @@ import {
 import {
   CAMPAIGN_MAX,
   LIVE_SLOT_KEYS,
-  REMATCH_MAX,
   chapterTitle,
+  bossOfWave,
+  rematchLast,
+  rematchSeason,
   CAMPAIGN_LAST,
   displayWave,
   LONG_NIGHT_UNLOCK_WAVE,
@@ -116,6 +122,7 @@ import { decorateShed } from "./shedInfoView";
 import { suggestPurchase } from "./suggestions";
 import { revealSuggestion, suggestionHtml } from "./suggestionView";
 import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
+import { WEEKLY_PAY, daysToNextWeek, weeklyBeaten, weeklyBoss, weeklyUnlocked, withBlueprint } from "./weekly";
 import {
   MAX_MARK,
   LINES,
@@ -1454,7 +1461,7 @@ function sellNoticeHtml(): string {
 
 function lossText(): string {
   const message = state.message;
-  if (message.startsWith("The house fell") || message.startsWith("The Long Night ends")) return message;
+  if (message.startsWith("The house fell") || message.startsWith("The Long Night ends") || state.mode === "weekly") return message;
   const loss =
     state.mode === "longNight"
       ? `The Long Night ends on night ${state.longNightWave}. Kept ${state.lastGain} Credits from drops.`
@@ -1494,6 +1501,7 @@ function renderUi(): void {
   } else if (state.phase === "result") {
     const lost = waveLost(state);
     const night = state.mode === "longNight";
+    const weekly = state.mode === "weekly";
     const news = state.guideNews.length
       ? `<p class="guide-news">New: ${state.guideNews.map((kind) => BUGS[kind].name).join(", ")}</p>`
       : "";
@@ -1504,22 +1512,25 @@ function renderUi(): void {
       : night
         ? "Next night"
         : "Next wave";
+    const weeklyName = BUGS[bossOfWave(state.wave)].name;
+    const primary = weekly && !lost ? `<button data-act="leave-weekly">Back to ${modeLabel(state.longNightReturn, state.campaignWave)}</button>` : `<button data-act="${lost ? "retry" : "next"}">${weekly ? "Fight again" : nextLabel}</button>`;
     overlay.innerHTML = `<div class="panel">
-      <h1>${lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${displayWave(state)} done`}</h1>
-      <p>${lost ? lossText() : `+${state.lastGain} Credits from this wave.`}</p>
+      <h1>${weekly ? (lost ? `${weeklyName} held` : `${weeklyName} is down`) : lost ? (night ? "Night broken" : "Hold the house") : night ? `Night ${state.longNightWave} held` : `Wave ${displayWave(state)} done`}</h1>
+      <p>${lost ? lossText() : weekly ? state.message : `+${state.lastGain} Credits from this wave.`}</p>
       ${news}
-      ${night ? "" : nightLine(lost ? state.wave : state.wave + 1)}
+      ${night || weekly ? "" : nightLine(lost ? state.wave : state.wave + 1)}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
-      ${suggestionHtml(state)}
+      ${weeklyDone() ? "" : suggestionHtml(state)}
       <div class="panel-actions">
         <div class="row">
-          <button data-act="${lost ? "retry" : "next"}">${nextLabel}</button>
+          ${primary}
           <button class="secondary" data-act="shed">Dot's Shed</button>
         </div>
         <div class="row meta-row">
           <button class="secondary" data-act="guide">Field Guide</button>
           <button class="secondary" data-act="daily">Daily</button>
           ${night ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>` : ""}
+          ${weekly && lost ? `<button class="secondary" data-act="leave-weekly">Leave weekly boss</button>` : ""}
         </div>
       </div>
     </div>`;
@@ -1633,19 +1644,35 @@ function nightLine(wave: number): string {
   return note ? `<p class="night-note">${note}</p>` : "";
 }
 
+/** The season whose Rematch is being played has its last wave cleared. */
+function rematchDone(): boolean {
+  if (state.mode !== "rematch") return false;
+  const last = rematchLast(rematchSeason(state.wave));
+  return state.wave >= last && waveStar(state, last) > 0;
+}
+
+/** The weekly boss in play is already beaten this week, so the Shed leads back instead of into another fight. */
+function weeklyDone(): boolean {
+  return state.mode === "weekly" && (state.waveOutcome === "won" || weeklyBeaten(state, Date.now()));
+}
+
 function shedHtml(): string {
   // The store backend loads asynchronously and never on the web, so a saved Store tab shows Offense until then.
   const tab = state.shedTab === "store" && !shop.enabled ? "offense" : state.shedTab;
   const heldLevel = gunLevelOf(state);
   const gunCost = heldLevel < MAX_GUN_LEVEL ? PRICES.gunLevel(heldLevel + 1) : 0;
   const repair = repairCost(state);
-  const liveForced = state.mode === "rematch" || state.mode === "longNight";
+  const liveForced = state.mode !== "campaign";
   const backLabel =
     state.houseHp <= 0
       ? "Repair first"
       : state.mode === "longNight"
         ? "Resume night"
-        : state.mode === "rematch" && state.wave >= REMATCH_MAX && waveStar(state, REMATCH_MAX) > 0
+        : state.mode === "weekly"
+          ? weeklyDone()
+            ? "Done"
+            : "Fight boss"
+          : rematchDone()
           ? "Done"
           : state.mode === "campaign" && state.wave >= CAMPAIGN_LAST && (state.stars[CAMPAIGN_LAST - 1] ?? 0) > 0
             ? "Done"
@@ -1656,7 +1683,9 @@ function shedHtml(): string {
   const modeButtons = [
     state.mode === "longNight"
       ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>`
-      : `<button class="secondary" data-act="seasons">Seasons</button>`,
+      : state.mode === "weekly"
+        ? `<button class="secondary" data-act="leave-weekly">Leave weekly boss</button>`
+        : `<button class="secondary" data-act="seasons">Seasons</button>`,
   ]
     .filter(Boolean)
     .join("");
@@ -1686,7 +1715,8 @@ function shedHtml(): string {
         <p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
         <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
         ${state.message ? `<p class="muted">${state.message}</p>` : ""}
-        ${state.mode === "longNight" ? "" : nightLine(waveStar(state) > 0 ? state.wave + 1 : state.wave)}
+        ${state.mode === "longNight" || state.mode === "weekly" ? "" : nightLine(waveStar(state) > 0 ? state.wave + 1 : state.wave)}
+        ${state.weeklyBlueprints > 0 ? `<p class="muted">Blueprints ${state.weeklyBlueprints}: your next Tier or Mk step costs half.</p>` : ""}
         ${saveStatusHtml()}
       </div>
       <div class="row shed-tabs">
@@ -1697,7 +1727,7 @@ function shedHtml(): string {
         ${shop.enabled ? `<button class="${tab === "store" ? "" : "secondary"}" data-act="tab:store">Store</button>` : ""}
       </div>
     </div>
-    <div class="shed-advice">${suggestionHtml(state)}${undoBarHtml()}</div>
+    <div class="shed-advice">${weeklyDone() ? "" : suggestionHtml(state)}${undoBarHtml()}</div>
     <div class="shop">
       ${content}
     </div>
@@ -1795,9 +1825,10 @@ function guideHtml(): string {
 function wonHtml(): string {
   const rematchDone = state.mode === "rematch";
   const end = SEASON_ENDS[state.wave] ?? SEASON_ENDS[CAMPAIGN_LAST];
-  const title = rematchDone ? "Spring Rematch held" : end.title ?? `${end.name} is cleared`;
+  const rematchName = modeLabel("rematch", state.wave);
+  const title = rematchDone ? `${rematchName} held` : end.title ?? `${end.name} is cleared`;
   const body = rematchDone
-    ? `All ${REMATCH_MAX - CAMPAIGN_MAX} Rematch waves are clear. The house still stands under glow pressure.`
+    ? `All ${CAMPAIGN_MAX} ${rematchName} waves are clear. The house still stands under the harder swarm.`
     : `${end.boss} is down and all five ${end.name} yards are clear through wave ${state.wave}.`;
   const main = !rematchDone && end.button ? `<button data-act="next">${end.button}</button>` : `<button data-act="long-night">The Long Night</button>`;
   return `<div class="panel">
@@ -1805,7 +1836,7 @@ function wonHtml(): string {
       <p>${body}</p>
       ${rematchDone ? "" : `<p>${end.next}</p>`}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
-      ${suggestionHtml(state)}
+      ${weeklyDone() ? "" : suggestionHtml(state)}
       <div class="row panel-actions">
         ${main}
         <button class="secondary" data-act="shed">Dot's Shed</button>
@@ -1824,20 +1855,15 @@ function seasonsHtml(): string {
     if (season.id > 1 && open && season.playable) {
       const here = state.mode === "campaign" && state.wave >= season.first && state.wave <= season.last;
       const cleared = seasonStatus(state, season) === "Cleared";
-      if (here) button = `<button disabled>Playing</button>`;
-      else if (cleared) button = `<button disabled>Cleared</button>`;
+      if (cleared) button = rematchButton(season.id);
+      else if (here) button = `<button disabled>Playing</button>`;
       else if (resumeWave >= season.first && resumeWave <= season.last) {
         const started = state.stars.slice(season.first - 1, season.last).some((stars) => stars > 0);
         button = `<button data-act="campaign:${season.id}">${started ? "Continue" : "Play"} ${season.name}</button>`;
       } else button = `<button disabled>Locked</button>`;
     }
-    if (season.id === 1) {
-      button = state.mode === "rematch"
-        ? `<button disabled>Playing Rematch</button>`
-        : rematchUnlocked(state)
-          ? `<button data-act="rematch">Spring Rematch</button>`
-          : `<button disabled>Playing</button>`;
-    }
+    if (season.id === 1) button = rematchUnlocked(state, 1) ? rematchButton(1) : `<button disabled>Playing</button>`;
+    const rematch = rematchUnlocked(state, season.id) ? ` · Rematch ${rematchCleared(state, season.id)}/${CAMPAIGN_MAX}` : "";
     const tier =
       season.id > 1
         ? season.playable
@@ -1845,11 +1871,12 @@ function seasonsHtml(): string {
           : ` · Tier ${["", "I", "II", "III", "IV"][season.id]} is coming with the ${season.name} update`
         : "";
     return `<div class="item season-card ${open ? "" : "locked"}"><div><strong>${season.name} · waves ${season.first}–${season.last}</strong>
-      <small>${season.yards.join(" · ")}</small><small>${seasonStatus(state, season)}${tier}</small></div>${button}</div>`;
+      <small>${season.yards.join(" · ")}</small><small>${seasonStatus(state, season)}${rematch}${tier}</small></div>${button}</div>`;
   }).join("");
   const night = `<div class="item season-card ${longNightUnlocked(state) ? "" : "locked"}"><div><strong>The Long Night</strong>
       <small>Endless nights from every yard you've met</small><small>${longNightUnlocked(state) ? `Best night ${state.longNightBest}` : `Clear wave ${LONG_NIGHT_UNLOCK_WAVE} to open it`}</small></div>
       ${longNightUnlocked(state) ? `<button data-act="long-night">Play</button>` : `<button disabled>Locked</button>`}</div>`;
+  const weekly = weeklyCardHtml();
   const resumeSeason = SEASONS.find((season) => resumeWave >= season.first && resumeWave <= season.last);
   const fallback =
     state.mode !== "campaign" && resumeSeason && (resumeSeason.id === 1 || seasonStatus(state, resumeSeason) === "Cleared")
@@ -1858,12 +1885,42 @@ function seasonsHtml(): string {
   return `<div class="panel seasons">
     <h1>Seasons</h1>
     <p class="muted">Season reached: ${seasonName(reached)} · ${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}</p>
-    <div class="shop">${cards}${night}</div>
+    <div class="shop">${cards}${night}${weekly}</div>
     <div class="row panel-actions">
       ${fallback}
       <button data-act="meta-back">Back</button>
     </div>
   </div>`;
+}
+
+/** A cleared season's Rematch button on its Seasons card. */
+function rematchButton(season: number): string {
+  const name = `${seasonName(season)} Rematch`;
+  if (state.mode === "rematch" && rematchSeason(state.wave) === season) return `<button disabled>Playing Rematch</button>`;
+  return `<button data-act="rematch:${season}">${name}</button>`;
+}
+
+/** This week's boss on the Seasons screen: who, what it pays, and whether it's beaten. */
+function weeklyCardHtml(): string {
+  const now = Date.now();
+  if (!weeklyUnlocked(state)) {
+    return `<div class="item season-card locked"><div><strong>Weekly Boss</strong>
+      <small>A featured boss each week, for ${WEEKLY_PAY}× a clear and a blueprint</small><small>Clear Spring to meet it</small></div><button disabled>Locked</button></div>`;
+  }
+  const boss = weeklyBoss(state, now);
+  const days = daysToNextWeek(now);
+  const left = `${days} day${days === 1 ? "" : "s"}`;
+  const lock = weeklyLock(state, now);
+  const status = weeklyBeaten(state, now) ? `Beaten · a new boss in ${left}` : `${left} left · ${WEEKLY_PAY}× a clear and a blueprint`;
+  const blueprints = state.weeklyBlueprints > 0 ? ` · Blueprints ${state.weeklyBlueprints}` : "";
+  const button =
+    state.mode === "weekly"
+      ? `<button disabled>Playing</button>`
+      : lock
+        ? `<button disabled>${weeklyBeaten(state, now) ? "Beaten" : "Locked"}</button>`
+        : `<button data-act="weekly">Fight</button>`;
+  return `<div class="item season-card weekly-card"><div><strong>Weekly Boss · ${boss ? BUGS[boss].name : ""}</strong>
+    <small>A blueprint halves your next Tier or Mk step${blueprints}</small><small>${status}</small></div>${button}</div>`;
 }
 
 function dailyHtml(): string {
@@ -1952,12 +2009,16 @@ function offenseItems(gunCost: number): string {
   ].join("");
 }
 
+function blueprintNote(): string {
+  return state.weeklyBlueprints > 0 ? " · blueprint: half price" : "";
+}
+
 /** Evolving a gun to its next mark: same gun and level, renamed and harder-hitting. */
 function markItem(gun: GunId): string {
   const next = gunMark(state, gun) + 1;
   if (next > MAX_MARK) return "";
   const lock = markLock(state, gun);
-  return item(`mark:${gun}`, `Evolve to ${markName(gun, next)}`, lock ?? `Mk ${tierNumeral(next)} of your ${gunName(state, gun)}, same level`, lock ? "Locked" : `${gunMarkPrice(gun, next)}`, Boolean(lock));
+  return item(`mark:${gun}`, `Evolve to ${markName(gun, next)}`, lock ?? `Mk ${tierNumeral(next)} of your ${gunName(state, gun)}, same level${blueprintNote()}`, lock ? "Locked" : `${withBlueprint(state, gunMarkPrice(gun, next))}`, Boolean(lock));
 }
 
 /** Evolving a yard line to its next tier: every copy changes in its own spot. Shown once the line is owned. */
@@ -1966,8 +2027,8 @@ function evolveItem(line: LineId): string {
   const tier = lineTier(state, line);
   if (!copies || tier >= MAX_TIER) return "";
   const lock = evolveLock(state, line);
-  const detail = lock ?? `${LINES[line].evolve[tier - 1]}, same spot${copies > 1 ? `, all ${copies}` : ""}`;
-  return item(`evolve:${line}`, `Evolve to ${LINES[line].names[tier]}`, detail, lock ? "Locked" : `${evolvePrice(line, tier, copies)}`, Boolean(lock));
+  const detail = lock ?? `${LINES[line].evolve[tier - 1]}, same spot${copies > 1 ? `, all ${copies}` : ""}${blueprintNote()}`;
+  return item(`evolve:${line}`, `Evolve to ${LINES[line].names[tier]}`, detail, lock ? "Locked" : `${withBlueprint(state, evolvePrice(line, tier, copies))}`, Boolean(lock));
 }
 
 function defenseItems(): string {
@@ -2201,6 +2262,8 @@ function blockedByStore(act: string): boolean {
     act === "campaign" ||
     act.startsWith("campaign:") ||
     act === "rematch" ||
+    act.startsWith("rematch:") ||
+    act === "weekly" ||
     act === "long-night"
   );
 }
@@ -2236,8 +2299,7 @@ function startsWave(act: string): boolean {
   if (state.houseHp <= 0) return false;
   if (act !== "back") return true;
   const campaignDone = state.mode === "campaign" && state.wave >= CAMPAIGN_LAST && (state.stars[CAMPAIGN_LAST - 1] ?? 0) > 0;
-  const rematchDone = state.mode === "rematch" && state.wave >= REMATCH_MAX && waveStar(state, REMATCH_MAX) > 0;
-  return !campaignDone && !rematchDone;
+  return !campaignDone && !rematchDone() && !weeklyDone();
 }
 
 function requireRepairs(): boolean {
@@ -2410,15 +2472,36 @@ function onAction(act: string): void {
     renderUi();
     return;
   }
-  if (act === "rematch") {
-    if (!rematchUnlocked(state) && (state.stars[MAX_WAVE - 1] ?? 0) === 0) {
-      state.message = "Clear wave 50 first";
+  if (act === "rematch" || act.startsWith("rematch:")) {
+    const season = act === "rematch" ? 1 : Number(act.slice("rematch:".length));
+    if (!rematchUnlocked(state, season)) {
+      state.message = `Clear ${seasonName(season)} first`;
       persist();
       renderUi();
       return;
     }
     if (requireRepairs()) return;
-    enterRematch(state);
+    enterRematch(state, season);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "weekly") {
+    const lock = weeklyLock(state);
+    if (lock) {
+      state.message = lock;
+      persist();
+      renderUi();
+      return;
+    }
+    if (requireRepairs()) return;
+    enterWeekly(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "leave-weekly") {
+    leaveWeekly(state);
     persist();
     renderUi();
     return;
@@ -2445,6 +2528,12 @@ function onAction(act: string): void {
   }
   if (act === "leave-night") {
     leaveLongNight(state);
+    persist();
+    renderUi();
+    return;
+  }
+  if (act === "next" && state.mode === "weekly" && !waveLost(state)) {
+    leaveWeekly(state);
     persist();
     renderUi();
     return;
@@ -2486,14 +2575,14 @@ function onAction(act: string): void {
       renderUi();
       return;
     }
-    if (
-      state.mode === "rematch" &&
-      state.wave >= REMATCH_MAX &&
-      waveStar(state, REMATCH_MAX) > 0 &&
-      state.houseHp > 0 &&
-      act === "back"
-    ) {
+    if (rematchDone() && state.houseHp > 0 && act === "back") {
       state.phase = "won";
+      renderUi();
+      return;
+    }
+    if (weeklyDone() && act === "back") {
+      leaveWeekly(state);
+      persist();
       renderUi();
       return;
     }

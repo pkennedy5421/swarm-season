@@ -56,9 +56,9 @@ export function nightWaves(from: number, to: number): number[] {
   return [...NIGHT_WAVES].filter((wave) => wave >= from && wave <= to).sort((a, b) => a - b);
 }
 
-/** Whether the wave being played (or about to be played) is a night attack. The Long Night keeps its own rules. */
+/** Whether the wave being played (or about to be played) is a night attack. The Long Night and the weekly boss keep their own rules. */
 export function nightAttack(state: Pick<GameState, "mode" | "wave">, wave = state.wave): boolean {
-  return state.mode !== "longNight" && isNightWave(wave);
+  return state.mode !== "longNight" && state.mode !== "weekly" && isNightWave(wave);
 }
 
 const FRONT_FENCES = [FENCE_Y, FENCE2_Y, FENCE3_Y];

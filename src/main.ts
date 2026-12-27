@@ -193,7 +193,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
     name: "Winter",
     title: "The swarm season is over",
     boss: "The Hive Mother",
-    next: "Every season is cleared and Dot's yard is safe. Spring Rematch and The Long Night stay open for as long as you want to hold the line.",
+    next: "Every season is cleared and Dot's yard is safe. Every season's Rematch, The Long Night and the weekly boss stay open for as long as you want to hold the line.",
   },
 };
 
@@ -2596,6 +2596,14 @@ function onAction(act: string): void {
     }
     if (state.mode === "longNight") {
       startWave(state);
+      persist();
+      renderUi();
+      return;
+    }
+    if (state.mode === "weekly") {
+      // A retry after the week changed fights the new week's boss.
+      if (weeklyDone()) leaveWeekly(state);
+      else enterWeekly(state);
       persist();
       renderUi();
       return;

@@ -1023,7 +1023,6 @@ export function swarmCue(state: GameState): number {
   return Math.min(1, shown / 0.3, (end - shown) / 0.5);
 }
 
-/** Credits for the wave's drops, plus the clear bonus when the wave was held. */
 /** The wave number clear bonuses and bounty crates pay by: the night, the weekly fight's skins, else the wave. */
 function payWave(state: GameState): number {
   if (state.mode === "longNight") return state.longNightWave;
@@ -1031,6 +1030,7 @@ function payWave(state: GameState): number {
   return state.wave;
 }
 
+/** Credits for the wave's drops, plus the clear bonus when the wave was held. */
 export function convertPending(state: GameState, cleared = true): number {
   let gained = 0;
   (Object.keys(state.pending) as ElementId[]).forEach((id) => {

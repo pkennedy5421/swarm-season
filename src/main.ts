@@ -2032,14 +2032,14 @@ function evolveItem(line: LineId): string {
 }
 
 function defenseItems(): string {
-  const liveForced = state.mode === "rematch" || state.mode === "longNight";
+  const liveForced = state.mode !== "campaign";
   const liveLocked = state.houseTier < 3 && !liveForced;
   return [
     item(
       "liveYard",
       "Live Yard",
       liveForced
-        ? "Forced on in Spring Rematch and The Long Night"
+        ? "Forced on in Rematch, The Long Night and the weekly boss"
         : liveLocked
           ? "Unlocks at house tier 3 (Cottage)"
           : state.liveYard

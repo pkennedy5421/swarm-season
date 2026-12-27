@@ -167,7 +167,7 @@ export function suggestPurchase(state: GameState): Suggestion | null {
   }
 
   const next = upcomingWave(state);
-  const plan = getWavePlan({ mode: state.mode, wave: next.wave, longNightWave: next.longNightWave, rng: state.rng });
+  const plan = getWavePlan({ mode: state.mode, wave: next.wave, longNightWave: next.longNightWave, rng: state.rng, season: state.season, stars: state.stars });
   const bugs = plan.map((spawn) => ({ def: BUGS[spawn.kind], kind: spawn.kind }));
   const has = (test: Counter): boolean => bugs.some(({ def, kind }) => def && test(def, kind));
   const ironbacks = plan.filter((spawn) => spawn.ironback).length;

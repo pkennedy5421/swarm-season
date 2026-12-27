@@ -9,7 +9,7 @@ ads use Google's public test IDs, which only ever serve test ads.
 
 ## What the player sees
 
-Dot's Shed gets a **Store** tab (native only):
+Seed Shed gets a **Store** tab (native only):
 
 | Item | Type | Product ID | US price | Gives (Season 1) | Bonus |
 | --- | --- | --- | --- | --- | --- |

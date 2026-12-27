@@ -167,7 +167,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
   50: {
     name: "Spring",
     boss: "The Lantern Moth",
-    next: "You reached <strong>Summer</strong>: five new yards from the Beach Dunes to the Storm Front, and Tier II defenses and Mk II guns in Dot's Shed.",
+    next: "You reached <strong>Summer</strong>: five new yards from the Beach Dunes to the Storm Front, and Tier II defenses and Mk II guns in Seed Shed.",
     button: "Start Summer",
   },
   100: {
@@ -179,7 +179,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
   150: {
     name: "Autumn",
     boss: "The Frost Widow",
-    next: "You reached <strong>Winter</strong>: five new yards from the Snow Drift to the Hive Core, and a Winter Lodge and Drone Controller in Dot's Shed. Beat the Yeti Weevil at wave 160 for the blueprint that opens Tier IV.",
+    next: "You reached <strong>Winter</strong>: five new yards from the Snow Drift to the Hive Core, and a Winter Lodge and Drone Controller in Seed Shed. Beat the Yeti Weevil at wave 160 for the blueprint that opens Tier IV.",
     button: "Start Winter",
   },
   200: {
@@ -1514,7 +1514,7 @@ function renderUi(): void {
       <div class="panel-actions">
         <div class="row">
           <button data-act="${lost ? "retry" : "next"}">${nextLabel}</button>
-          <button class="secondary" data-act="shed">Dot's Shed</button>
+          <button class="secondary" data-act="shed">Seed Shed</button>
         </div>
         <div class="row meta-row">
           <button class="secondary" data-act="guide">Field Guide</button>
@@ -1675,7 +1675,7 @@ function shedHtml(): string {
   return `<div class="panel shed">
     <div class="shed-head">
       <div class="shed-title">
-        <h1>Dot's Shed</h1>
+        <h1>Seed Shed</h1>
         <label class="shed-filter" title="Show only unlocked items you can afford and buy now">
           <input type="checkbox" id="shed-purchasable" ${shedPurchasableOnly ? "checked" : ""} ${shop.adBeforeWave ? "disabled" : ""}>
           <span>Purchasable only</span>
@@ -1808,7 +1808,7 @@ function wonHtml(): string {
       ${suggestionHtml(state)}
       <div class="row panel-actions">
         ${main}
-        <button class="secondary" data-act="shed">Dot's Shed</button>
+        <button class="secondary" data-act="shed">Seed Shed</button>
         <button class="secondary" data-act="seasons">Seasons</button>
       </div>
     </div>`;

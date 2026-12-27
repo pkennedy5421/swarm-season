@@ -1,4 +1,4 @@
-// Undo and sell in Dot's Shed: undo refunds exactly what was paid and puts the yard back, selling refunds 60% of what
+// Undo and sell in Seed Shed: undo refunds exactly what was paid and puts the yard back, selling refunds 60% of what
 // the newest unit cost, nothing loops into free Credits, and the ledger and undo list survive a save round trip.
 import { GUNS, PRICES, SAVE_KEY, SAVE_VERSION } from "../src/data.ts";
 import { buy, copiesOwned, copyPrice, migrateSave, newGame, phaseAfterLoad, startWave, useBugBomb } from "../src/game.ts";

@@ -703,7 +703,7 @@ export function migrateSave(raw: GameState): GameState {
   if ((raw.version ?? 0) < 18) {
     const retired = retireItems(merged, (item) => retiredRefund(merged, item));
     if (retired.items.length) {
-      merged.message = `Dot's Shed was reorganized: ${retired.items.map((item) => RETIRED_NAMES[item]).join(", ")} ${retired.items.length > 1 ? "are" : "is"} now built in. +${retired.credits} Credits refunded.`;
+      merged.message = `Seed Shed was reorganized: ${retired.items.map((item) => RETIRED_NAMES[item]).join(", ")} ${retired.items.length > 1 ? "are" : "is"} now built in. +${retired.credits} Credits refunded.`;
     }
   }
   dropRetiredLedger(merged);
@@ -722,6 +722,9 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.waveOutcome !== "won" && merged.waveOutcome !== "lost") {
     delete merged.waveOutcome;
     if (resultScreen) merged.waveOutcome = waveLost(merged) ? "lost" : "won";
+  }
+  if (typeof merged.message === "string" && merged.message.startsWith("Dot's Shed was reorganized:")) {
+    merged.message = merged.message.replace("Dot's Shed", "Seed Shed");
   }
   ensureDaily(merged);
   return merged;

@@ -1,4 +1,4 @@
-/** Undo and sell for Dot's Shed: what each owned purchase cost, and the purchases made since the last wave started. No DOM. */
+/** Undo and sell for Seed Shed: what each owned purchase cost, and the purchases made since the last wave started. No DOM. */
 
 import { GUNS, PRICES, type FenceMaterial, type GunId } from "./data";
 import { copyPrice, gunLevelOf, rescaleFences, scarecrowMax, syncLiveSlotsFromOwned, type GameState } from "./game";

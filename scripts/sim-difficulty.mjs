@@ -24,9 +24,17 @@ const BANDS = {
   summer: { label: "Summer 51-100", mode: "campaign", waves: range(51, 100) },
   autumn: { label: "Autumn 101-150", mode: "campaign", waves: range(101, 150) },
   winter: { label: "Winter 151-200", mode: "campaign", waves: range(151, 200) },
+  summerRematch: { label: "Summer Rematch", mode: "rematch", waves: range(101, 150) },
+  autumnRematch: { label: "Autumn Rematch", mode: "rematch", waves: range(151, 200) },
+  winterRematch: { label: "Winter Rematch", mode: "rematch", waves: range(201, 250) },
+  // The weekly boss by its campaign boss wave: each season's five, for a yard whose furthest season cleared is that one.
+  weeklySpring: { label: "Weekly, Spring", mode: "weekly", level: 50, waves: range(10, 50, 10) },
+  weeklySummer: { label: "Weekly, Summer", mode: "weekly", level: 100, waves: range(60, 100, 10) },
+  weeklyAutumn: { label: "Weekly, Autumn", mode: "weekly", level: 150, waves: range(110, 150, 10) },
+  weeklyWinter: { label: "Weekly, Winter", mode: "weekly", level: 200, waves: range(160, 200, 10) },
   night: { label: "Long Night 1-30", mode: "longNight", waves: range(2, 30, 2) },
 };
-const BAND_LIST = (args.bands ?? "early,mid,late,rematch,summer,autumn,winter,night").split(",");
+const BAND_LIST = (args.bands ?? "early,mid,late,rematch,summer,autumn,winter,summerRematch,autumnRematch,winterRematch,weeklySpring,weeklySummer,weeklyAutumn,weeklyWinter,night").split(",");
 // --waves=34,35 keeps only those waves, for quick tuning runs.
 const ONLY = args.waves ? new Set(args.waves.split(",").map(Number)) : null;
 
@@ -82,8 +90,15 @@ function waveIncome(mode, wave) {
 }
 
 /** Everything earned before this wave, with no idle income. Long Night players are mid-campaign (wave 30). */
-function earnedBefore(mode, wave) {
+function earnedBefore(mode, wave, level = 0) {
   let total = 0;
+  // A later season's Rematch opens once that season is cleared; the weekly boss once its level's season is.
+  if (mode === "weekly" || (mode === "rematch" && wave > 100)) {
+    const through = mode === "weekly" ? level : Math.floor((wave - 1) / 50) * 50;
+    for (let n = 1; n <= through; n++) total += waveIncome("campaign", n);
+    if (mode === "rematch") for (let n = through + 1; n < wave; n++) total += waveIncome("rematch", n);
+    return total;
+  }
   const campaignTo = mode === "campaign" ? wave : mode === "rematch" ? 51 : 31;
   for (let n = 1; n < campaignTo; n++) total += waveIncome("campaign", n);
   if (mode === "rematch") for (let n = 51; n < wave; n++) total += waveIncome("rematch", n);
@@ -91,15 +106,16 @@ function earnedBefore(mode, wave) {
   return total;
 }
 
-function gearUp(state, mode, wave) {
-  const cleared = mode === "campaign" ? wave - 1 : mode === "rematch" ? 50 : 30;
-  state.stars = Array.from({ length: Math.max(cleared, mode === "rematch" ? wave - 1 : 0) }, () => 3);
+function gearUp(state, mode, wave, level = 0) {
+  const later = mode === "weekly" || (mode === "rematch" && wave > 100);
+  const cleared = mode === "campaign" ? wave - 1 : mode === "weekly" ? level : mode === "rematch" ? (wave > 100 ? Math.floor((wave - 1) / 50) * 50 : 50) : 30;
+  state.stars = Array.from({ length: later ? cleared : Math.max(cleared, mode === "rematch" ? wave - 1 : 0) }, () => 3);
   state.trophies = [["queen", 10], ["pinch", 20], ["granny", 30], ["rumble", 40], ["lantern", 50], ["sandQueen", 60], ["thunderCicada", 70], ["matriarch", 80], ["ringmaster", 90], ["locustKing", 100], ["gourdGolem", 110], ["scarecrowMantis", 120], ["batwing", 130], ["headlessStag", 140], ["frostWidow", 150], ["yetiWeevil", 160], ["pondSkater", 170], ["orchidMantis", 180], ["dustQueen", 190]]
     .filter(([, at]) => cleared >= at)
     .map(([name]) => name);
   // Clearing Spring reaches Summer, which opens Tier II and Mk II. The Rematch band stays at Tier I, as before.
-  state.season = mode !== "campaign" ? 1 : cleared >= 150 ? 4 : cleared >= 100 ? 3 : cleared >= 50 ? 2 : 1;
-  state.credits = earnedBefore(mode, wave);
+  state.season = mode !== "campaign" && !later ? 1 : cleared >= 150 ? 4 : cleared >= 100 ? 3 : cleared >= 50 ? 2 : 1;
+  state.credits = earnedBefore(mode, wave, level);
   for (const item of SHOPPING) {
     const level = item.startsWith("gun:") ? Number(item.slice(4)) : 0;
     if (!level) {
@@ -165,7 +181,7 @@ function aim(state, rand, spread) {
   state.aimY = target.y + (rand() - 0.5) * spread;
 }
 
-function play(mode, wave, strategy, trial) {
+function play(mode, wave, strategy, trial, level = 0) {
   const rand = seeded(wave * 1000 + trial * 31 + strategy.length);
   const state = newGame();
   state.mode = mode;
@@ -173,7 +189,8 @@ function play(mode, wave, strategy, trial) {
   state.wave = mode === "longNight" ? 31 : wave;
   state.campaignWave = state.wave;
   state.longNightWave = mode === "longNight" ? wave : 1;
-  gearUp(state, mode, wave);
+  state.weeklyLevel = level;
+  gearUp(state, mode, wave, level);
   startWave(state);
   state.nextId = 1 + trial * 7;
   const plan = getWavePlan(state);
@@ -195,7 +212,7 @@ for (const bandName of BAND_LIST) {
   for (const wave of band.waves.filter((n) => !ONLY || ONLY.has(n))) {
     const row = { wave };
     for (const strategy of Object.keys(STRATEGIES)) {
-      const runs = Array.from({ length: TRIALS }, (_, trial) => play(band.mode, wave, strategy, trial));
+      const runs = Array.from({ length: TRIALS }, (_, trial) => play(band.mode, wave, strategy, trial, band.level));
       row[strategy] = runs.filter((run) => run.won).length / TRIALS;
       row[`${strategy}Stalled`] = runs.filter((run) => run.stalled).length;
       row[`${strategy}House`] = runs.reduce((sum, run) => sum + run.house, 0) / TRIALS;
@@ -237,8 +254,15 @@ if (!("report" in args)) {
   if (s.early && s.early.idle > 0.6) failures.push(`waves 1-15: idle players win ${pct(s.early.idle)}`);
   if (s.mid && s.mid.idle > 0.1) failures.push(`waves 16-30: idle players win ${pct(s.mid.idle)}`);
   if (s.early && s.early.active < 0.9) failures.push(`waves 1-15: active players only win ${pct(s.early.active)}`);
-  for (const band of ["mid", "late", "rematch", "summer", "autumn", "winter"]) {
+  for (const band of ["mid", "late", "rematch", "summer", "autumn", "winter", "summerRematch", "autumnRematch", "winterRematch"]) {
     if (s[band] && s[band].active < 0.8) failures.push(`${band}: active players only win ${pct(s[band].active)}`);
+  }
+  for (const band of ["summerRematch", "autumnRematch", "winterRematch", "weeklySpring", "weeklySummer", "weeklyAutumn", "weeklyWinter"]) {
+    if (s[band] && s[band].idle > 0.1) failures.push(`${band}: idle players win ${pct(s[band].idle)}`);
+  }
+  // The weekly boss is a fight: sharp aim should usually win it.
+  for (const band of ["weeklySpring", "weeklySummer", "weeklyAutumn", "weeklyWinter"]) {
+    if (s[band] && s[band].active < 0.7) failures.push(`${band}: active players only win ${pct(s[band].active)}`);
   }
   // Casual aim should be losing more as the campaign goes on.
   if (s.mid && s.mid.casual > 0.92) failures.push(`waves 16-30: too easy, casual wins ${pct(s.mid.casual)}`);

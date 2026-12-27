@@ -1,4 +1,4 @@
-import { BUGS, DEFENSE_POWER, GUNS, LINEAR_COPIES, MAX_GUN_LEVEL, MAX_WAVE, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
+import { BUGS, DEFENSE_POWER, GUNS, LINEAR_COPIES, MAX_GUN_LEVEL, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
 import {
   EMERGENCY_PATCH,
   SPRINKLER_RANGE,
@@ -18,6 +18,8 @@ import {
 import { GUIDE_TIPS } from "./guide";
 import { ARRANGE_PIECES, HOUSE_PIECES, HOUSE_SLOTS, type PieceId } from "./layout";
 import { NIGHT, nightWaves } from "./night";
+import { withBlueprint } from "./weekly";
+import { rematchIndex, rematchLast, rematchSeason } from "./modes";
 import { storedCopies } from "./arrange";
 import {
   GUN_MARK_POWERS,
@@ -177,11 +179,14 @@ function evolveInfo(state: GameState, line: LineId): ShedInfo | null {
     scarecrow: `${num(N.scarecrowHp * TIER_POWER[tier - 1])} → ${num(N.scarecrowHp * TIER_POWER[tier])} health`,
     thumper: `${def(N.thumperHit * TIER_POWER[tier - 1])} → ${def(N.thumperHit * TIER_POWER[tier])} damage per pound`,
   };
+  const price = evolvePrice(line, tier, count);
   return {
     what: `Evolves ${count > 1 ? `all ${count} of your ${LINES[line].names[tier - 1]}s` : `your ${LINES[line].names[tier - 1]}`} into ${count > 1 ? `${next}s` : `a ${next}`}, right where ${count > 1 ? "they stand" : "it stands"}. Nothing new to place.`,
     stats: [
       stat[line],
-      count > 1
+      state.weeklyBlueprints > 0
+        ? `${withBlueprint(state, price)} Credits${count > 1 ? " in all" : ""} with a blueprint (${price} without it). Copies bought later come as ${next}s.`
+        : count > 1
         ? count > (LINEAR_COPIES[line] ?? 1)
           ? `${evolvePrice(line, tier, count)} Credits in all; extra copies cost more to evolve. Copies bought later come as ${next}s.`
           : `Priced per copy: ${evolvePrice(line, tier, 1)} each. Copies bought later come as ${next}s.`
@@ -201,7 +206,9 @@ function markInfo(state: GameState, gun: GunId): ShedInfo | null {
     what: `Evolves your ${gunName(state, gun)} into the ${markName(gun, next)}. It keeps its level and everything it does, and hits harder.`,
     stats: [
       `×${num(step)} damage: ${num(damage)} → ${num(damage * step)} per shot at level ${level}`,
-      `${gunMarkPrice(gun, next)} Credits`,
+      state.weeklyBlueprints > 0
+        ? `${withBlueprint(state, gunMarkPrice(gun, next))} Credits with a blueprint (${gunMarkPrice(gun, next)} without it)`
+        : `${gunMarkPrice(gun, next)} Credits`,
       markLock(state, gun) ?? "Ready to evolve",
     ],
   };
@@ -380,7 +387,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
     case "liveYard":
       return {
         what: "Lets you place, swap and switch off yard defenses while a wave is running.",
-        stats: ["Unlocks with the Cottage (house tier 3)", "Always on in Spring Rematch and The Long Night"],
+        stats: ["Unlocks with the Cottage (house tier 3)", "Always on in Rematch, The Long Night and the weekly boss"],
       };
     case "fence":
       return fenceRow(state, 0, "A fence row across the yard that walking bugs have to chew through.", `${PRICES.fence} Credits`);
@@ -564,8 +571,8 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
       };
     case "floodLight": {
       const owned = copiesOwned(state, "floodLight");
-      const next = state.mode === "longNight" ? undefined : nightWaves(state.wave, state.wave + 20)[0];
-      const shown = next && state.mode === "rematch" ? next - MAX_WAVE : next;
+      const next = state.mode === "longNight" || state.mode === "weekly" ? undefined : nightWaves(state.wave, state.mode === "rematch" ? Math.min(state.wave + 20, rematchLast(rematchSeason(state.wave))) : state.wave + 20)[0];
+      const shown = next && state.mode === "rematch" ? rematchIndex(next) : next;
       return {
         what: "A flood lamp bolted to the house. On a night attack it lights its side of the lawn, so you and your turrets see bugs long before they reach the fence.",
         stats: [

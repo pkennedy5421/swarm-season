@@ -179,7 +179,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
   150: {
     name: "Autumn",
     boss: "The Frost Widow",
-    next: "You reached <strong>Winter</strong>: five new yards from the Snow Drift to the Hive Core, and a Winter Lodge and Drone Controller in Dot's Shed. Beat the Yeti Weevil at wave 160 for the blueprint that opens Tier IV.",
+    next: "You reached <strong>Winter</strong>: five new yards from the Snow Drift to the Hive Core, and a Winter Lodge and Drone Controller in Seed Shed. Beat the Yeti Weevil at wave 160 for the blueprint that opens Tier IV.",
     button: "Start Winter",
   },
   200: {

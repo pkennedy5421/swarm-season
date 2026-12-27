@@ -33,8 +33,14 @@ import {
   CAMPAIGN_LAST,
   CAMPAIGN_MAX,
   LONG_NIGHT_UNLOCK_WAVE,
+  REMATCH_LAST,
   REMATCH_MAX,
+  bossOfWave,
   emptyLiveSlots,
+  rematchFirst,
+  rematchIndex,
+  rematchLast,
+  rematchSeason,
   displayWave,
   getWavePlan,
   threatScale,
@@ -60,7 +66,8 @@ import {
 } from "./guide";
 import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_SLOTS, decoyPosition, fenceRow, roofGun2At, roofGunAt, type PieceId } from "./layout";
 import { NIGHT, bugVisible, nightAttack, sight } from "./night";
-import { SEASONS, seasonAfterClearing, seasonReached } from "./seasons";
+import { SEASONS, seasonAfterClearing, seasonName, seasonReached } from "./seasons";
+import { WEEKLY_PAY, weekKey, weeklyBeaten, weeklyLevel, weeklyUnlocked, weeklyWave, withBlueprint } from "./weekly";
 import {
   GUN_MARK_NAMES,
   LINES,
@@ -335,7 +342,7 @@ export interface GameState {
   fenceWear: Record<FenceRowId, number[]>;
   spawned: number;
   stars: number[];
-  /** Spring Rematch stars by its own wave 1-50, so campaign waves 51+ belong to Summer. */
+  /** Rematch stars by Rematch wave: Spring's 1-50 first, then Summer's, Autumn's and Winter's (`wave - 51`). */
   rematchStars: number[];
   /** Furthest season reached, 1-4: opens tiers and prices Credit packs. */
   season: number;
@@ -361,9 +368,9 @@ export interface GameState {
   streakGraceUsed: boolean;
   uiReturn: Phase;
   guideFocus: BugKind | "";
-  /** campaign | rematch (Spring Rematch, waves 51–100) | longNight (endless). */
+  /** campaign | rematch (a season's Rematch, waves 51-250) | longNight (endless) | weekly (the week's boss). */
   mode: PlayMode;
-  /** Player preference; forced on in Spring Rematch and The Long Night. */
+  /** Player preference; forced on in every Rematch, The Long Night and the weekly boss. */
   liveYard: boolean;
   /** Owned defenses currently placed in the yard (Live Yard can toggle these mid-wave). */
   liveSlots: LiveSlots;
@@ -375,13 +382,19 @@ export interface GameState {
   paidEstimated: Record<string, number>;
   /** Purchases since the last wave started, newest last. Undo takes them back in full. */
   undo: UndoEntry[];
-  /** Campaign / Spring Rematch wave to restore when leaving The Long Night. */
+  /** Campaign or Rematch wave to restore when leaving The Long Night or the weekly boss. */
   campaignWave: number;
-  /** The mode The Long Night hands back to: the campaign and Spring Rematch both number waves past 50. */
+  /** The mode The Long Night and the weekly boss hand back to: the campaign and Rematch both number waves past 50. */
   longNightReturn: PlayMode;
   campaignPhase: Phase;
   longNightWave: number;
   longNightBest: number;
+  /** The ISO week ("2026-W52") of the last weekly boss won, or "". */
+  weeklyWon: string;
+  /** Blueprints from weekly bosses not yet spent: each halves the next Tier or Mk step. */
+  weeklyBlueprints: number;
+  /** The weekly fight's skins: the last wave of the furthest season cleared when it started. */
+  weeklyLevel: number;
   /** Player preference: show the full wave info boxes. Hidden by default so they don't cover bugs. */
   hudOpen: boolean;
 }
@@ -544,6 +557,9 @@ export function newGame(): GameState {
     campaignWave: 1,
     campaignPhase: "shed",
     longNightReturn: "campaign",
+    weeklyWon: "",
+    weeklyBlueprints: 0,
+    weeklyLevel: 0,
     longNightWave: 1,
     longNightBest: 0,
     hudOpen: false,
@@ -640,7 +656,10 @@ export function migrateSave(raw: GameState): GameState {
   merged.season = seasonReached(merged);
   if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "rematch" : "campaign";
   if (merged.liveYard == null) merged.liveYard = false;
-  if (merged.mode === "rematch" || merged.mode === "longNight") merged.liveYard = true;
+  if (merged.mode !== "campaign") merged.liveYard = true;
+  if (typeof merged.weeklyWon !== "string") merged.weeklyWon = "";
+  if (!Number.isFinite(merged.weeklyBlueprints) || merged.weeklyBlueprints < 0) merged.weeklyBlueprints = 0;
+  if (!Number.isFinite(merged.weeklyLevel) || merged.weeklyLevel < 0) merged.weeklyLevel = 0;
   const hadSlots = Boolean(raw.liveSlots);
   if (!merged.liveSlots) merged.liveSlots = emptyLiveSlots(false);
   for (const key of Object.keys(emptyLiveSlots()) as LiveSlotKey[]) {
@@ -653,7 +672,7 @@ export function migrateSave(raw: GameState): GameState {
     }
   }
   if (merged.campaignWave == null || merged.campaignWave < 1) {
-    merged.campaignWave = merged.mode === "longNight" ? Math.min(merged.wave, REMATCH_MAX) : merged.wave;
+    merged.campaignWave = merged.mode === "longNight" ? Math.min(merged.wave, REMATCH_LAST) : merged.wave;
   }
   if (!merged.campaignPhase) merged.campaignPhase = "shed";
   if (merged.longNightWave == null || merged.longNightWave < 1) merged.longNightWave = 1;
@@ -760,7 +779,7 @@ function mendYard(state: GameState): void {
 }
 
 export function liveYardActive(state: GameState): boolean {
-  return state.liveYard || state.mode === "rematch" || state.mode === "longNight";
+  return state.liveYard || state.mode !== "campaign";
 }
 
 export function defenseActive(state: GameState, key: LiveSlotKey): boolean {
@@ -827,8 +846,9 @@ export function longNightUnlocked(state: GameState): boolean {
   return (state.stars[LONG_NIGHT_UNLOCK_WAVE - 1] ?? 0) > 0 || state.longNightBest > 0 || state.mode === "longNight";
 }
 
-/** Stars for `wave` in the mode being played: Spring Rematch keeps its own. */
+/** Stars for `wave` in the mode being played: Rematch keeps its own, and the weekly boss gives none. */
 export function waveStar(state: Pick<GameState, "mode" | "wave" | "stars" | "rematchStars">, wave = state.wave): number {
+  if (state.mode === "weekly") return 0;
   return (state.mode === "rematch" ? state.rematchStars[wave - CAMPAIGN_MAX - 1] : state.stars[wave - 1]) ?? 0;
 }
 
@@ -861,8 +881,19 @@ export function resumeCampaign(state: GameState, seasonId?: number): void {
   startWave(state);
 }
 
-export function rematchUnlocked(state: GameState): boolean {
-  return (state.stars[CAMPAIGN_MAX - 1] ?? 0) > 0 || state.mode === "rematch" || seasonReached(state) > 1;
+/** A season's Rematch opens once the season is cleared. Spring's also opens on reaching Summer, as it always has. */
+export function rematchUnlocked(state: GameState, season = 1): boolean {
+  const last = SEASONS[season - 1]?.last;
+  if (!last) return false;
+  if ((state.stars[last - 1] ?? 0) > 0) return true;
+  if (state.mode === "rematch" && rematchSeason(state.wave) === season) return true;
+  return season === 1 && seasonReached(state) > 1;
+}
+
+/** Rematch waves of `season` cleared, 0-50. */
+export function rematchCleared(state: Pick<GameState, "rematchStars">, season: number): number {
+  const from = rematchFirst(season) - CAMPAIGN_MAX - 1;
+  return state.rematchStars.slice(from, from + CAMPAIGN_MAX).filter((stars) => stars > 0).length;
 }
 
 /** First wave in `stars` (from `first`) not yet cleared, else the last one. */
@@ -871,11 +902,12 @@ function firstUncleared(stars: number[], count: number): number {
   return count - 1;
 }
 
-/** Spring Rematch picks up at its first uncleared wave, wherever the campaign is. */
-export function enterRematch(state: GameState): void {
+/** A season's Rematch picks up at its first uncleared wave, wherever the campaign is. */
+export function enterRematch(state: GameState, season = 1): void {
+  const first = rematchFirst(season);
   state.mode = "rematch";
   state.liveYard = true;
-  state.wave = CAMPAIGN_MAX + 1 + firstUncleared(state.rematchStars, REMATCH_MAX - CAMPAIGN_MAX);
+  state.wave = first + firstUncleared(state.rematchStars.slice(first - CAMPAIGN_MAX - 1), CAMPAIGN_MAX);
   state.campaignWave = state.wave;
   syncLiveSlotsFromOwned(state);
   startWave(state);
@@ -892,6 +924,40 @@ export function enterLongNight(state: GameState): void {
   state.longNightWave = Math.max(1, state.longNightWave || 1);
   syncLiveSlotsFromOwned(state);
   startWave(state);
+}
+
+/** Whether the weekly boss can be fought now, or why not. */
+export function weeklyLock(state: GameState, now = Date.now()): string | null {
+  if (!weeklyUnlocked(state)) return "Clear Spring to meet the weekly boss";
+  if (weeklyBeaten(state, now)) return "Beaten this week";
+  if (state.mode === "longNight") return "Leave The Long Night first";
+  return null;
+}
+
+/** Fights this week's boss, away from the campaign or Rematch wave the player is on. */
+export function enterWeekly(state: GameState, now = Date.now()): boolean {
+  if (weeklyLock(state, now) && state.mode !== "weekly") return false;
+  if (state.mode !== "weekly") {
+    state.campaignWave = state.wave;
+    state.longNightReturn = state.mode;
+    state.campaignPhase = state.phase === "play" ? "shed" : state.phase;
+  }
+  state.mode = "weekly";
+  state.liveYard = true;
+  state.wave = weeklyWave(state, now);
+  state.weeklyLevel = weeklyLevel(state);
+  syncLiveSlotsFromOwned(state);
+  startWave(state);
+  return true;
+}
+
+export function leaveWeekly(state: GameState): void {
+  delete state.waveOutcome;
+  state.mode = state.longNightReturn === "rematch" ? "rematch" : "campaign";
+  state.wave = Math.max(1, state.campaignWave || 1);
+  if (state.mode === "rematch") state.liveYard = true;
+  state.phase = "shed";
+  state.message = "Back from the weekly boss.";
 }
 
 export function leaveLongNight(state: GameState): void {
@@ -957,6 +1023,13 @@ export function swarmCue(state: GameState): number {
   return Math.min(1, shown / 0.3, (end - shown) / 0.5);
 }
 
+/** The wave number clear bonuses and bounty crates pay by: the night, the weekly fight's skins, else the wave. */
+function payWave(state: GameState): number {
+  if (state.mode === "longNight") return state.longNightWave;
+  if (state.mode === "weekly") return Math.max(state.wave, state.weeklyLevel || state.wave);
+  return state.wave;
+}
+
 /** Credits for the wave's drops, plus the clear bonus when the wave was held. */
 export function convertPending(state: GameState, cleared = true): number {
   let gained = 0;
@@ -967,8 +1040,9 @@ export function convertPending(state: GameState, cleared = true): number {
     else gained += count * ELEMENTS[id].credits;
     state.pending[id] = 0;
   });
-  const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
-  if (cleared) gained += Math.round((ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum) * (nightAttack(state) ? 1 + NIGHT.clearBonus : 1));
+  const waveNum = payWave(state);
+  const share = state.mode === "weekly" ? WEEKLY_PAY : nightAttack(state) ? 1 + NIGHT.clearBonus : 1;
+  if (cleared) gained += Math.round((ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum) * share);
   state.credits += gained;
   return gained;
 }
@@ -2277,7 +2351,7 @@ function killBug(state: GameState, bug: Bug): void {
   }
   if (state.bounty >= ECONOMY.bountyEvery) {
     state.bounty -= ECONOMY.bountyEvery;
-    state.credits += ECONOMY.bountyPerWave * (state.mode === "longNight" ? state.longNightWave : state.wave);
+    state.credits += ECONOMY.bountyPerWave * payWave(state);
     state.message = "Bounty crate";
   }
   if (bug.kind === "queen" && !state.trophies.includes("queen")) state.trophies.push("queen");
@@ -2454,7 +2528,7 @@ function checkEnd(state: GameState): void {
     const stars = kept >= 0.999 ? 3 : kept > 0.5 ? 2 : 1;
     if (state.mode === "longNight") {
       state.longNightBest = Math.max(state.longNightBest, state.longNightWave);
-    } else {
+    } else if (state.mode !== "weekly") {
       setWaveStar(state, stars);
     }
     settle(state, false);
@@ -2475,6 +2549,18 @@ function settle(state: GameState, lost: boolean): void {
   const news = state.guideNews.length
     ? ` New Field Guide: ${state.guideNews.map((kind) => BUGS[kind].name).join(", ")}.`
     : "";
+  if (state.mode === "weekly") {
+    state.phase = "result";
+    const boss = BUGS[bossOfWave(state.wave)].name;
+    if (lost) {
+      state.message = `${boss} held the yard. Kept ${gained} Credits from drops. Try again any time this week.`;
+      return;
+    }
+    state.weeklyWon = weekKey(Date.now());
+    state.weeklyBlueprints += 1;
+    state.message = `+${gained} Credits, ${WEEKLY_PAY}× a normal clear, and a blueprint: your next Tier or Mk step costs half.${news}`;
+    return;
+  }
   if (state.mode === "longNight") {
     state.phase = "result";
     state.message = lost
@@ -2488,9 +2574,9 @@ function settle(state: GameState, lost: boolean): void {
     state.message = `Wave ${state.wave} done. +${gained} Credits.${news}`;
     return;
   }
-  if (!lost && state.mode === "rematch" && state.wave >= REMATCH_MAX) {
+  if (!lost && state.mode === "rematch" && state.wave === rematchLast(rematchSeason(state.wave))) {
     state.phase = "won";
-    state.message = `Spring Rematch wave ${state.wave - CAMPAIGN_MAX} done. +${gained} Credits.${news}`;
+    state.message = `${seasonName(rematchSeason(state.wave))} Rematch wave ${rematchIndex(state.wave)} done. +${gained} Credits.${news}`;
     return;
   }
   state.phase = "result";
@@ -2753,7 +2839,8 @@ function buyItem(state: GameState, item: string): string {
     const lock = evolveLock(state, line);
     if (lock) return lock;
     const tier = lineTier(state, line);
-    return pay(state, evolvePrice(line, tier, lineCopies(state, line)), () => {
+    return pay(state, withBlueprint(state, evolvePrice(line, tier, lineCopies(state, line))), () => {
+      spendBlueprint(state);
       state.tiers[line] = tier + 1;
       if (line === "scarecrow") state.scarecrowHps = state.scarecrowHps.map(() => scarecrowMax(state));
     });
@@ -2764,12 +2851,13 @@ function buyItem(state: GameState, item: string): string {
     const lock = markLock(state, gun);
     if (lock) return lock;
     const next = gunMark(state, gun) + 1;
-    return pay(state, gunMarkPrice(gun, next), () => {
+    return pay(state, withBlueprint(state, gunMarkPrice(gun, next)), () => {
+      spendBlueprint(state);
       state.gunMarks[gun] = next;
     });
   }
   if (item === "liveYard") {
-    if (state.mode === "rematch" || state.mode === "longNight") return "Forced on in this mode";
+    if (state.mode !== "campaign") return "Forced on in this mode";
     if (state.houseTier < 3) return "Needs the Cottage";
     state.liveYard = !state.liveYard;
     if (!state.liveYard) syncLiveSlotsFromOwned(state);
@@ -2949,6 +3037,10 @@ export function repairCost(state: GameState): number {
     cost += Math.ceil(((state.houseMax - state.houseHp) / state.houseMax) * 10) * PRICES.houseRepair;
   }
   return cost;
+}
+
+function spendBlueprint(state: GameState): void {
+  if (state.weeklyBlueprints > 0) state.weeklyBlueprints -= 1;
 }
 
 function pay(state: GameState, cost: number, apply: () => void): string {

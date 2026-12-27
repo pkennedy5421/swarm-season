@@ -19,7 +19,8 @@ import {
 import { placedSpots, roomFor } from "./arrange";
 import type { PieceId } from "./layout";
 import { nightAttack } from "./night";
-import { CAMPAIGN_LAST, LIVE_SLOT_KEYS, REMATCH_MAX, getWavePlan, type LiveSlotKey } from "./modes";
+import { CAMPAIGN_LAST, LIVE_SLOT_KEYS, getWavePlan, rematchLast, rematchSeason, type LiveSlotKey } from "./modes";
+import { withBlueprint } from "./weekly";
 import {
   LINES,
   LINE_IDS,
@@ -111,7 +112,8 @@ function upcomingWave(state: GameState): { wave: number; longNightWave: number }
           state.bugs.some((bug) => bug.alive);
     return { wave: state.wave, longNightWave: state.longNightWave + (state.paidOut && !lost ? 1 : 0) };
   }
-  const last = state.mode === "rematch" ? REMATCH_MAX : CAMPAIGN_LAST;
+  if (state.mode === "weekly") return { wave: state.wave, longNightWave: state.longNightWave };
+  const last = state.mode === "rematch" ? rematchLast(rematchSeason(state.wave)) : CAMPAIGN_LAST;
   const advance = waveStar(state) > 0 && state.wave < last;
   return { wave: state.wave + (advance ? 1 : 0), longNightWave: state.longNightWave };
 }
@@ -165,7 +167,7 @@ export function suggestPurchase(state: GameState): Suggestion | null {
   }
 
   const next = upcomingWave(state);
-  const plan = getWavePlan({ mode: state.mode, wave: next.wave, longNightWave: next.longNightWave, rng: state.rng });
+  const plan = getWavePlan({ mode: state.mode, wave: next.wave, longNightWave: next.longNightWave, rng: state.rng, season: state.season, stars: state.stars });
   const bugs = plan.map((spawn) => ({ def: BUGS[spawn.kind], kind: spawn.kind }));
   const has = (test: Counter): boolean => bugs.some(({ def, kind }) => def && test(def, kind));
   const ironbacks = plan.filter((spawn) => spawn.ironback).length;
@@ -288,7 +290,7 @@ export function suggestPurchase(state: GameState): Suggestion | null {
       "offense",
       `Evolve to ${markName(state.gunId, nextMark)}`,
       gunThreat || `Mk ${tierNumeral(nextMark)}: your gun hits harder and keeps its level`,
-      gunMarkPrice(state.gunId, nextMark),
+      withBlueprint(state, gunMarkPrice(state.gunId, nextMark)),
       83 + (ironbacks > 0 || boss ? 3 : 0),
     );
   }
@@ -331,7 +333,7 @@ export function suggestPurchase(state: GameState): Suggestion | null {
       "defense",
       `Evolve to ${LINES[line].names[tier]}`,
       `Tier ${tierNumeral(tier + 1)}: ${LINES[line].evolve[tier - 1].toLowerCase()}${copies > 1 ? ` for all ${copies} copies` : ""}`,
-      evolvePrice(line, tier, copies),
+      withBlueprint(state, evolvePrice(line, tier, copies)),
       (offensive ? 82 : 64) + Math.min(copies, 4) - 1,
     );
   }

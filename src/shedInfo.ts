@@ -1,4 +1,4 @@
-import { BUGS, DEFENSE_POWER, GUNS, LINEAR_COPIES, MAX_GUN_LEVEL, MAX_WAVE, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
+import { BUGS, DEFENSE_POWER, GUNS, LINEAR_COPIES, MAX_GUN_LEVEL, PRICES, fenceMaxFor, gunStats, type BugKind, type FenceMaterial, type GunId } from "./data";
 import {
   EMERGENCY_PATCH,
   SPRINKLER_RANGE,
@@ -18,6 +18,7 @@ import {
 import { GUIDE_TIPS } from "./guide";
 import { ARRANGE_PIECES, HOUSE_PIECES, HOUSE_SLOTS, type PieceId } from "./layout";
 import { NIGHT, nightWaves } from "./night";
+import { rematchIndex, rematchLast, rematchSeason } from "./modes";
 import { storedCopies } from "./arrange";
 import {
   GUN_MARK_POWERS,
@@ -380,7 +381,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
     case "liveYard":
       return {
         what: "Lets you place, swap and switch off yard defenses while a wave is running.",
-        stats: ["Unlocks with the Cottage (house tier 3)", "Always on in Spring Rematch and The Long Night"],
+        stats: ["Unlocks with the Cottage (house tier 3)", "Always on in Rematch, The Long Night and the weekly boss"],
       };
     case "fence":
       return fenceRow(state, 0, "A fence row across the yard that walking bugs have to chew through.", `${PRICES.fence} Credits`);
@@ -564,8 +565,8 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
       };
     case "floodLight": {
       const owned = copiesOwned(state, "floodLight");
-      const next = state.mode === "longNight" ? undefined : nightWaves(state.wave, state.wave + 20)[0];
-      const shown = next && state.mode === "rematch" ? next - MAX_WAVE : next;
+      const next = state.mode === "longNight" || state.mode === "weekly" ? undefined : nightWaves(state.wave, state.mode === "rematch" ? Math.min(state.wave + 20, rematchLast(rematchSeason(state.wave))) : state.wave + 20)[0];
+      const shown = next && state.mode === "rematch" ? rematchIndex(next) : next;
       return {
         what: "A flood lamp bolted to the house. On a night attack it lights its side of the lawn, so you and your turrets see bugs long before they reach the fence.",
         stats: [

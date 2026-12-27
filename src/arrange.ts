@@ -7,11 +7,14 @@ import {
   FENCE_Y,
   FLAT_PIECES,
   HOME_ROWS,
+  HOUSE_SLOTS,
   LAWN_COLS,
   LAWN_ROWS,
   SLOT_IDS,
   cellBox,
   fenceRow,
+  houseMountPlacement,
+  isHouseSlot,
   slotAllows,
   slotPlacement,
   slotRect,
@@ -134,11 +137,12 @@ const homeRows = [[0, 1], [2]].flatMap((cols) => Array.from({ length: HOME_ROWS 
 const ALL_LAWN = Array.from({ length: LAWN_ROWS }, (_, row) => row);
 
 /** Where a new copy looks for a free cell: fence pieces by the fence, shooters up the lawn, the rest by the house. */
-const PREFERENCE: Record<"fence" | "turret" | "patch" | "home", SlotId[]> = {
+const PREFERENCE: Record<"fence" | "turret" | "patch" | "home" | "house", SlotId[]> = {
   fence: [...ALL_LAWN.flatMap(lawnRow), ...homeRows],
   turret: [...[...ALL_LAWN].reverse().flatMap(lawnRow), ...homeRows],
   patch: [1, 0, 2].flatMap(lawnRow),
   home: [...homeRows, ...[...ALL_LAWN].reverse().flatMap(lawnRow)],
+  house: HOUSE_SLOTS,
 };
 const PIECE_PREFERENCE: Record<PieceId, keyof typeof PREFERENCE> = {
   snap: "fence",
@@ -158,6 +162,7 @@ const PIECE_PREFERENCE: Record<PieceId, keyof typeof PREFERENCE> = {
   beeBox: "home",
   lookoutBell: "home",
   repairBench: "home",
+  floodLight: "house",
 };
 
 function firstFree(state: GameState, layout: YardLayout, piece: PieceId, order: SlotId[]): SlotId | null {
@@ -195,7 +200,7 @@ export function settleYard(state: GameState): void {
     const at = before[key];
     if (at === undefined) continue;
     const { piece } = parseCopyKey(key);
-    next[key] = at !== null && SLOT_IDS.includes(at) && slotAllows(at, piece) && !clashes(state, next, piece, at, []) ? at : null;
+    next[key] = at !== null && (SLOT_IDS.includes(at) || isHouseSlot(at)) && slotAllows(at, piece) && !clashes(state, next, piece, at, []) ? at : null;
   }
   for (const key of keys) {
     if (key in next) continue;
@@ -241,6 +246,7 @@ export function migrateLegacyLayout(state: GameState, old: Record<string, string
 let cache: {
   layout: YardLayout;
   row: number;
+  tier: number;
   left: number;
   width: number;
   grow: number;
@@ -255,18 +261,23 @@ export function placedSpots(state: GameState, piece: PieceId): (Placement | null
   const width = laneWidth();
   const grow = defenseScale();
   const fenceGrow = pieceScale();
-  if (!cache || cache.layout !== state.yardLayout || cache.row !== row || cache.left !== left || cache.width !== width || cache.grow !== grow || cache.fenceGrow !== fenceGrow) {
-    cache = { layout: state.yardLayout, row, left, width, grow, fenceGrow, spots: {} };
+  if (!cache || cache.layout !== state.yardLayout || cache.row !== row || cache.tier !== state.houseTier || cache.left !== left || cache.width !== width || cache.grow !== grow || cache.fenceGrow !== fenceGrow) {
+    cache = { layout: state.yardLayout, row, tier: state.houseTier, left, width, grow, fenceGrow, spots: {} };
   }
   const count = pieceCount(state, piece);
   const hit = cache.spots[piece];
   if (hit && hit.count === count) return hit.spots;
   const spots = Array.from({ length: count }, (_, copy) => {
     const slot = slotOf(state, copyKey(piece, copy));
-    return slot ? slotPlacement(row, slot, piece) : null;
+    return slot ? placementFor(state, slot, piece) : null;
   });
   cache.spots[piece] = { count, spots };
   return spots;
+}
+
+/** Where `piece` would stand in `slot` on the current view: a grid cell, or a mount on the house. */
+export function placementFor(state: GameState, slot: SlotId, piece: PieceId): Placement {
+  return isHouseSlot(slot) ? houseMountPlacement(state.houseTier, slot) : slotPlacement(fenceRow(state), slot, piece);
 }
 
 /** Spots of the placed copies only. */

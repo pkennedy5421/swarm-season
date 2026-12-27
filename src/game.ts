@@ -58,7 +58,8 @@ import {
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
-import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, decoyPosition, fenceRow, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_SLOTS, decoyPosition, fenceRow, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { NIGHT, bugVisible, nightAttack, sight } from "./night";
 import { SEASONS, seasonAfterClearing, seasonReached } from "./seasons";
 import {
   GUN_MARK_NAMES,
@@ -296,6 +297,8 @@ export interface GameState {
   roof2Owned: boolean;
   roof2Cd: number;
   searchlightsOwned: boolean;
+  /** Flood Lights on the house: they light the lawn during night attacks. */
+  floodLightOwned: boolean;
   nailOwned: boolean;
   /** Health of each Nail Post bought, first post first. */
   nailHps: number[];
@@ -474,6 +477,7 @@ export function newGame(): GameState {
     roof2Owned: false,
     roof2Cd: 0,
     searchlightsOwned: false,
+    floodLightOwned: false,
     nailOwned: false,
     nailHps: [],
     nailMax: 80,
@@ -961,7 +965,7 @@ export function convertPending(state: GameState, cleared = true): number {
     state.pending[id] = 0;
   });
   const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
-  if (cleared) gained += ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum;
+  if (cleared) gained += Math.round((ECONOMY.clearBase + ECONOMY.clearPerWave * waveNum) * (nightAttack(state) ? 1 + NIGHT.clearBonus : 1));
   state.credits += gained;
   return gained;
 }
@@ -1802,7 +1806,7 @@ function fireTurrets(state: GameState, dt: number): void {
     if (!box) return;
     state.beeBoxCds[copy] -= dt;
     if (state.beeBoxCds[copy] <= 0) {
-      const flyer = state.bugs.find((bug) => bug.alive && !bug.ironback && BUGS[bug.kind].flying);
+      const flyer = state.bugs.find((bug) => bug.alive && !bug.ironback && BUGS[bug.kind].flying && bugVisible(state, bug));
       if (flyer) {
         state.beeBoxCds[copy] = 0.4;
         flyer.hp -= 5 * DEFENSE_POWER * tierPower(state, "beeBox");
@@ -2538,6 +2542,9 @@ export function defenseLock(state: GameState, piece: PieceId): string | null {
       return (state.stars[26] ?? 0) > 0 ? null : "Clear wave 27 first";
     case "saltRing":
       return (state.stars[29] ?? 0) > 0 ? null : "Clear wave 30 first";
+    case "floodLight":
+      if (state.houseTier < 2) return "Needs the Cabin";
+      return pieceCount(state, "floodLight") >= HOUSE_SLOTS.length ? "Both house mounts lit" : null;
     default:
       return null;
   }
@@ -2586,6 +2593,7 @@ const ONE_OFF_FLAGS: Partial<Record<PieceId, keyof GameState>> = {
   scarecrow: "scarecrowOwned",
   yardLamp: "yardLampOwned",
   beeBox: "beeBoxOwned",
+  floodLight: "floodLightOwned",
 };
 
 /** Per-copy timers and health follow the copy counts; new copies start ready and at full health. */
@@ -2682,6 +2690,21 @@ export function buy(state: GameState, item: string): string {
   settleYard(state);
   if (result === "Bought") recordPurchase(state, item, credits - state.credits, before, gunId);
   return result;
+}
+
+let checkingPurchase = false;
+
+/** Uses the purchase rules themselves to tell whether an item can be bought now, without changing the game. */
+export function canPurchase(state: GameState, item: string): boolean {
+  // The free emergency patch is available only when the house has fallen.
+  if (item === "patch") return state.houseHp <= 0;
+  if (item === "liveYard" || item.startsWith("equip:")) return false;
+  checkingPurchase = true;
+  try {
+    return buyItem(state, item) === "Bought";
+  } finally {
+    checkingPurchase = false;
+  }
 }
 
 function buyItem(state: GameState, item: string): string {
@@ -2927,6 +2950,7 @@ export function repairCost(state: GameState): number {
 
 function pay(state: GameState, cost: number, apply: () => void): string {
   if (state.credits < cost) return "Need more Credits";
+  if (checkingPurchase) return "Bought";
   state.credits -= cost;
   apply();
   return "Bought";
@@ -2956,11 +2980,13 @@ function nearestUnhit(state: GameState, x: number, y: number, hits: number[]): B
 function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false, auto = false, laneRange = true): Bug | null {
   let best: Bug | null = null;
   let bestD = range;
+  const see = sight(state);
   for (const bug of state.bugs) {
     if (!bug.alive || bug.kind === "egg") continue;
     if (auto && bug.ironback) continue;
     if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
     if (bug.faded) continue;
+    if (see && !see(bug)) continue;
     const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
     if (reach > range) continue;
     let d = reach;

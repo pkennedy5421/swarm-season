@@ -3,8 +3,8 @@
 // the wide desktop yard, 1-3 fence rows, house tiers 1-8.
 import { readFileSync } from "node:fs";
 import {
-  ARRANGE_PIECES, FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, FLAT_PIECES, HOUSE_GROUND, PIECE_ART, SIDE_CLEAR, SLOT_IDS,
-  HOME_WALL_BELOW, decoyPosition, grownHouseWidth, homeCellRect, houseHealthY, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, slotAllows, slotPlacement,
+  ARRANGE_PIECES, FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, FLAT_PIECES, HOUSE_GROUND, HOUSE_PIECES, HOUSE_SLOTS, PIECE_ART, SIDE_CLEAR, SLOT_IDS,
+  HOME_WALL_BELOW, houseMountPlacement, isHouseSlot, decoyPosition, grownHouseWidth, homeCellRect, houseHealthY, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, slotAllows, slotPlacement,
 } from "../src/layout.ts";
 import { configureYard, defenseScale, laneCenterX, laneLeftX, laneRightX, laneWidth, pieceScale } from "../src/yard.ts";
 import { ownedCopies, parseCopyKey, placeCopy, placeKind, putBack, slotOf, storeCopy, storedCopies } from "../src/arrange.ts";
@@ -51,7 +51,7 @@ for (const [vw, vh] of DESKTOP_VIEWS) {
 }
 
 const failures = [];
-const STANDING = ARRANGE_PIECES.filter((piece) => !FLAT_PIECES.includes(piece));
+const STANDING = ARRANGE_PIECES.filter((piece) => !FLAT_PIECES.includes(piece) && !HOUSE_PIECES.includes(piece));
 const rectIn = (row, slot, piece) => placementRect(piece, slotPlacement(row, slot, piece));
 
 /** Every cell with every piece it takes, against the fences, house, roof mounts, HUD and yard sides. */
@@ -110,7 +110,10 @@ function checkYard(label, state) {
       const placed = ownedCopies(state)
         .map((key) => [key, slotOf(state, key)])
         .filter(([, slot]) => slot)
-        .map(([key, slot]) => [key, FLAT_PIECES.includes(parseCopyKey(key).piece), rectIn(row, slot, parseCopyKey(key).piece)]);
+        .map(([key, slot]) => {
+          const piece = parseCopyKey(key).piece;
+          return [key, FLAT_PIECES.includes(piece), isHouseSlot(slot) ? placementRect(piece, houseMountPlacement(state.houseTier, slot)) : rectIn(row, slot, piece)];
+        });
       placed.forEach(([key, flat, rect], i) => {
         for (const [other, otherFlat, box] of placed.slice(i + 1)) {
           if (flat === otherFlat && overlaps(rect, box)) failures.push(`${label}, ${view}, ${config.lines.length} fence(s): ${key} overlaps ${other}`);
@@ -143,7 +146,7 @@ for (const item of ["cabin", "cottage", "farmhouse", "brick", "homestead", "stro
 for (const item of ARRANGE_PIECES) buy(full, item);
 for (let i = 0; i < 40; i++) buy(full, ["nail", "zapPole", "sprinkler", "burnerVent", "scarecrow"][i % 5]);
 checkYard("full yard", full);
-const standing = ownedCopies(full).filter((key) => slotOf(full, key));
+const standing = ownedCopies(full).filter((key) => SLOT_IDS.includes(slotOf(full, key)));
 if (standing.length !== SLOT_IDS.length) failures.push(`full yard: ${standing.length} of ${SLOT_IDS.length} cells used`);
 if (!storedCopies(full).length) failures.push("full yard: nothing waits in the shed");
 
@@ -246,6 +249,33 @@ for (const [view, setView] of HOME_VIEWS) {
     }
   }
 }
+// Flood Lights hang on the house itself: on its front, clear of each other, its health bar, the fixed guns and every cell.
+let mountCases = 0;
+for (const [view, setView] of HOME_VIEWS) {
+  setView();
+  for (let tier = 2; tier <= 9; tier++) {
+    const house = houseRect(Math.min(8, tier));
+    const barY = houseHealthY(tier, house[1]);
+    const health = [house[0] + 12, barY, house[2] - 12, barY + 5];
+    const fixed = [["house health bar", health]];
+    if (tier >= 4) fixed.push(["roof gun", roofGunRect(roofGunAt(tier))]);
+    if (tier >= 7) fixed.push(["second roof gun", roofGunRect(roofGun2At(tier))]);
+    const mounts = HOUSE_SLOTS.map((slot) => [slot, placementRect("floodLight", houseMountPlacement(tier, slot))]);
+    mounts.forEach(([slot, box], i) => {
+      const where = `${view}, house tier ${tier}: Flood Light on ${slot}`;
+      mountCases++;
+      if (box[0] < house[0] - EPS || box[2] > house[2] + EPS || box[1] < house[1] - EPS || box[3] > house[3] + EPS) failures.push(`${where} hangs off the house`);
+      for (const [other, b] of [...fixed, ...mounts.slice(i + 1)]) if (overlaps(box, b)) failures.push(`${where} overlaps ${other}`);
+      for (const cell of SLOT_IDS.filter((slot) => !isLawnSlot(slot))) {
+        for (const piece of STANDING) {
+          const at = slotPlacement(0, cell, piece);
+          if (overlaps(box, at.clip ?? placementRect(piece, at))) failures.push(`${where} overlaps ${piece} in ${cell}`);
+        }
+      }
+    });
+  }
+}
+
 // Fixed defenses outside the grid: both house guns, Fortress searchlights, and the Picnic Decoy.
 let fixedCases = 0;
 for (const [view, setView] of HOME_VIEWS) {
@@ -312,4 +342,4 @@ if (failures.length) {
   console.error([...new Set(failures)].slice(0, 60).join("\n"));
   process.exit(1);
 }
-console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${fixedCases} fixed defense and decoy cases stay off the house`);
+console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${mountCases} Flood Light mounts sit on the house; ${fixedCases} fixed defense and decoy cases stay off the house`);

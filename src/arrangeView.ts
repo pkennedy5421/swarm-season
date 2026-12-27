@@ -1,8 +1,8 @@
 /** Arrange yard on the canvas: what a tap or drag lands on, and the outlines, spot markers and drag ghost. */
 
 import type { GameState } from "./game";
-import { occupantOf, ownedCopies, parseCopyKey, placeKind, placedSpots, type PlaceKind } from "./arrange";
-import { PIECE_ART, SLOT_IDS, fenceRow, homeCellRect, placementRect, slotPlacement, type PieceId, type SlotId } from "./layout";
+import { occupantOf, ownedCopies, parseCopyKey, pieceCount, placeKind, placedSpots, placementFor, type PlaceKind } from "./arrange";
+import { HOUSE_PIECES, HOUSE_SLOTS, PIECE_ART, SLOT_IDS, fenceRow, homeCellRect, isHouseSlot, placementRect, slotPlacement, type PieceId, type SlotId } from "./layout";
 import { defenseScale, pieceScale } from "./yard";
 import { LINE_IDS, lineName, type LineId } from "./tiers";
 
@@ -35,7 +35,11 @@ export const PIECE_NAMES: Record<PieceId, string> = {
   scarecrow: "Scarecrow",
   yardLamp: "Yard Lamp",
   beeBox: "Bee Box",
+  floodLight: "Flood Light",
 };
+
+/** Grid cells, then the house mounts. */
+const ALL_SLOTS = [...SLOT_IDS, ...HOUSE_SLOTS];
 
 /** A copy's name in the Arrange view, at its line's tier. */
 export function copyName(key: string, state?: Pick<GameState, "tiers">): string {
@@ -66,7 +70,7 @@ function copyBox(state: GameState, key: string): Box | null {
 
 /** Box `piece` would fill in `slot` on the current view. */
 function slotBox(state: GameState, slot: SlotId, piece: PieceId): Box {
-  return placementRect(piece, slotPlacement(fenceRow(state), slot, piece));
+  return placementRect(piece, placementFor(state, slot, piece));
 }
 
 /** The placed copy under (x, y): the one standing furthest forward, as it is drawn on top. */
@@ -86,7 +90,7 @@ export function copyAt(state: GameState, x: number, y: number, touch: boolean): 
 
 /** Every slot copy `key` could move or swap into. */
 export function targetsFor(state: GameState, key: string): { slot: SlotId; kind: PlaceKind }[] {
-  return SLOT_IDS.flatMap((slot) => {
+  return ALL_SLOTS.flatMap((slot) => {
     const kind = placeKind(state, key, slot);
     return kind ? [{ slot, kind }] : [];
   });
@@ -128,7 +132,9 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
     // The empty cells, faintly, so the grid shows before anything is picked up.
     ctx.strokeStyle = "rgba(246,240,228,0.45)";
     ctx.fillStyle = "rgba(246,240,228,0.12)";
-    for (const slot of SLOT_IDS) {
+    // House mounts show once there is something to hang on them.
+    const mounts = HOUSE_PIECES.some((piece) => pieceCount(state, piece) > 0) ? HOUSE_SLOTS : [];
+    for (const slot of [...SLOT_IDS, ...mounts]) {
       if (occupantOf(state, slot)) continue;
       const mark = markerAt(state, slot);
       ctx.beginPath();
@@ -192,6 +198,10 @@ export function drawArrange(ctx: G, state: GameState, ui: ArrangeUi): void {
 
 /** A cell's ground marker: as wide as the widest standing piece would be there. */
 function markerAt(state: GameState, slot: SlotId): { x: number; ground: number; rx: number; scale: number } {
+  if (isHouseSlot(slot)) {
+    const at = placementFor(state, slot, "floodLight");
+    return { x: at.x, ground: at.y, rx: PIECE_ART.floodLight.hw * defenseScale() * at.scale, scale: 0.8 };
+  }
   const at = slotPlacement(fenceRow(state), slot, "sprinkler");
   if (at.clip) {
     const [left, top, right, bottom] = homeCellRect(slot);

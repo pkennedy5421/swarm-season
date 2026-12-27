@@ -3,7 +3,7 @@
 import { BUGS, H, type BugKind } from "./data";
 import { bugHeading, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette } from "./depth";
 import { HOUSE_GROUND, grownHouseWidth, houseHealthY } from "./layout";
-import { armoredCopy } from "./armor";
+import { armoredCopy, drawOutlinedArmor, outlinedArmor, type OutlinedArmor } from "./armor";
 import { laneCenterX, laneWidth, pieceScale } from "./yard";
 
 function softShadow(
@@ -309,15 +309,15 @@ function spriteFor(kind: BugKind, img: HTMLImageElement): CanvasImageSource {
   return canvas;
 }
 
-const armored = new Map<SpriteKey, HTMLCanvasElement>();
+const armored = new Map<SpriteKey, OutlinedArmor>();
 
-function armoredSprite(key: SpriteKey, img: HTMLImageElement): HTMLCanvasElement {
-  let canvas = armored.get(key);
-  if (!canvas) {
-    canvas = armoredCopy(img, img.width, img.height);
-    armored.set(key, canvas);
+function armoredSprite(key: SpriteKey, img: HTMLImageElement): OutlinedArmor {
+  let art = armored.get(key);
+  if (!art) {
+    art = outlinedArmor(armoredCopy(img, img.width, img.height), img.height * 0.04);
+    armored.set(key, art);
   }
-  return canvas;
+  return art;
 }
 
 function loadOne(key: SpriteKey): Promise<void> {
@@ -402,7 +402,7 @@ export function drawSpriteBug(
   ctx.save();
   ctx.translate(bug.x, bug.y);
   ctx.rotate(rot);
-  if (bug.ironback) ctx.drawImage(armoredSprite(key, img), -destW / 2, -destH / 2, destW, destH);
+  if (bug.ironback) drawOutlinedArmor(ctx, armoredSprite(key, img), -destW / 2, -destH / 2, destW, destH);
   else if (def.glow) drawPadded(ctx, glowOf(key, img, destH), -destW / 2, -destH / 2, destW, destH);
   else ctx.drawImage(spriteFor(bug.kind, img), -destW / 2, -destH / 2, destW, destH);
   ctx.restore();

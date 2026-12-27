@@ -3,7 +3,7 @@
  */
 
 import { BUGS, H, W, type BugKind } from "./data";
-import { armorize } from "./armor";
+import { armorize, drawOutlinedArmor, outlinedArmor, type OutlinedArmor } from "./armor";
 import { bugHeading, groundShadow } from "./depth";
 import { drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
 import { HOUSE_GROUND, armedHouseTop, houseMaxWidth, roofStripBottom } from "./layout";
@@ -315,14 +315,41 @@ function familyOf(kind: BugKind): "round" | "ant" | "shell" | "flyer" | "long" |
   return "round";
 }
 
-const tagSpots: { x: number; y: number }[] = [];
+const tagSpots: { x: number; y: number; w: number; h: number }[] = [];
 
 /** One tag per huddle, so they never print over each other. Resets after each frame. */
-function claimTagSpot(x: number, y: number): boolean {
-  if (tagSpots.some((spot) => Math.abs(spot.x - x) < 52 && Math.abs(spot.y - y) < 14)) return false;
+function claimTagSpot(x: number, y: number, w: number, h: number): boolean {
+  if (tagSpots.some((spot) => Math.abs(spot.x - x) < (spot.w + w) / 2 + 2 && Math.abs(spot.y - y) < (spot.h + h) / 2 + 2)) return false;
   if (!tagSpots.length) queueMicrotask(() => (tagSpots.length = 0));
-  tagSpots.push({ x, y });
+  tagSpots.push({ x, y, w, h });
   return true;
+}
+
+const displayedCanvas = new WeakMap<HTMLCanvasElement, DOMRect>();
+
+/** Size of one drawing unit in CSS pixels, accounting for canvas scaling and rotation. */
+function tagScale(ctx: CanvasRenderingContext2D): { x: number; y: number } {
+  const t = ctx.getTransform();
+  let rect: DOMRect | null = null;
+  let sx = 1;
+  let sy = 1;
+  const canvas = ctx.canvas;
+  if (canvas instanceof HTMLCanvasElement) {
+    rect = displayedCanvas.get(canvas) ?? null;
+    if (!rect) {
+      rect = canvas.getBoundingClientRect();
+      displayedCanvas.set(canvas, rect);
+      queueMicrotask(() => displayedCanvas.delete(canvas));
+    }
+    if (rect.width > 0 && rect.height > 0 && canvas.width > 0 && canvas.height > 0) {
+      sx = rect.width / canvas.width;
+      sy = rect.height / canvas.height;
+    }
+  }
+  return {
+    x: Math.hypot(t.a * sx, t.b * sy) || 1,
+    y: Math.hypot(t.c * sx, t.d * sy) || 1,
+  };
 }
 
 /** Tag and health bar that say the yard can't hurt this one. */
@@ -333,14 +360,34 @@ function drawIronTag(
 ): void {
   const r = BUGS[bug.kind].radius * pieceScale();
   ctx.save();
-  if (claimTagSpot(bug.x, bug.y - r - 12)) {
-    ctx.font = "700 9px 'Trebuchet MS', sans-serif";
-    ctx.textAlign = "center";
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#1c232c";
-    ctx.strokeText("GUN ONLY", bug.x, bug.y - r - 12);
+  const scale = tagScale(ctx);
+  const unit = 1 / Math.min(scale.x, scale.y);
+  const fontSize = Math.max(9, 12 * unit);
+  ctx.font = `700 ${fontSize}px 'Trebuchet MS', sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const width = ctx.measureText("GUN ONLY").width + 8 * unit;
+  const height = fontSize + 4 * unit;
+  const top = bug.y - r - 9 - height;
+  let x = bug.x;
+
+  // Keep the larger label inside the visible canvas when a bug is near an edge.
+  const t = ctx.getTransform();
+  if (t.b === 0 && t.c === 0 && t.a > 0) {
+    const left = -t.e / t.a;
+    const right = (ctx.canvas.width - t.e) / t.a;
+    if (right - left >= width) x = Math.max(left + width / 2, Math.min(right - width / 2, x));
+  }
+
+  const y = top + height / 2;
+  if (claimTagSpot(x, y, width, height)) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#1c232c";
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, top, width, height, 3 * unit);
+    ctx.fill();
     ctx.fillStyle = "#e6edf4";
-    ctx.fillText("GUN ONLY", bug.x, bug.y - r - 12);
+    ctx.fillText("GUN ONLY", x, y);
   }
   ctx.restore();
   barFn(bug.x - r, bug.y - r - 8, r * 2, bug.hp / bug.maxHp, "#c8d4e0");
@@ -387,13 +434,13 @@ export function drawIronbackPortrait(canvas: HTMLCanvasElement, kind: BugKind): 
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, canvas.width, canvas.height);
   const r = BUGS[kind].radius * pieceScale();
-  const scale = Math.min(canvas.width, canvas.height) / (r * 3.4);
+  const scale = Math.min(canvas.width, canvas.height) / (r * 4.2);
   g.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
   const bug = { kind, x: 0, y: 0, hp: 1, maxHp: 1, ironback: true };
   if (!(spritesReady() && drawSpriteBug(g, bug, () => {}))) drawArmoredFallback(g, bug);
 }
 
-const fallbackArmor = new WeakMap<object, { key: string; canvas: HTMLCanvasElement }>();
+const fallbackArmor = new WeakMap<object, { key: string; canvas: HTMLCanvasElement; outlined?: OutlinedArmor }>();
 
 /** Procedural art used when sprites are unavailable, recolored and plated like the sprites. */
 function drawArmoredFallback(ctx: CanvasRenderingContext2D, bug: Parameters<typeof drawPaintedBug>[1]): void {
@@ -427,6 +474,7 @@ function drawArmoredFallback(ctx: CanvasRenderingContext2D, bug: Parameters<type
     g.globalAlpha = 1;
     drawBugBody(g, bug, () => {}, true);
     armorize(canvas);
+    cached.outlined = outlinedArmor(canvas, 1.4 * pieceScale() * scale);
     cached.key = key;
   }
 
@@ -437,7 +485,7 @@ function drawArmoredFallback(ctx: CanvasRenderingContext2D, bug: Parameters<type
   else softShadow(ctx, bug.x, bug.y, bodyR * (bug.curled ? 0.9 : 1.15), bodyR * 0.75, 0.3);
   ctx.restore();
 
-  ctx.drawImage(canvas, bug.x - extent, bug.y - extent, size / scale, size / scale);
+  if (cached.outlined) drawOutlinedArmor(ctx, cached.outlined, bug.x - extent, bug.y - extent, size / scale, size / scale);
   ctx.globalAlpha = 1;
 }
 

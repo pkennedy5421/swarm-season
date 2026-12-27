@@ -139,3 +139,127 @@ export function armoredCopy(source: CanvasImageSource, w: number, h: number): HT
   armorize(canvas);
   return canvas;
 }
+
+export interface OutlinedArmor {
+  canvas: HTMLCanvasElement;
+  pad: number;
+  width: number;
+  height: number;
+}
+
+/** Squared Euclidean distance from each pixel to the nearest silhouette pixel. */
+function silhouetteDistances(grid: Float64Array, w: number, h: number): void {
+  const n = Math.max(w, h);
+  const f = new Float64Array(n);
+  const d = new Float64Array(n);
+  const v = new Int32Array(n);
+  const z = new Float64Array(n + 1);
+
+  const run = (len: number): void => {
+    let k = 0;
+    v[0] = 0;
+    z[0] = -Infinity;
+    z[1] = Infinity;
+    for (let q = 1; q < len; q++) {
+      let s = 0;
+      while (true) {
+        const p = v[k];
+        s = (f[q] + q * q - (f[p] + p * p)) / (2 * (q - p));
+        if (s > z[k] || k === 0) break;
+        k--;
+      }
+      if (s <= z[k]) {
+        v[0] = q;
+        z[0] = -Infinity;
+        z[1] = Infinity;
+        continue;
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = Infinity;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) ** 2 + f[v[k]];
+    }
+  };
+
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
+    run(h);
+    for (let y = 0; y < h; y++) grid[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) f[x] = grid[y * w + x];
+    run(w);
+    for (let x = 0; x < w; x++) grid[y * w + x] = d[x];
+  }
+}
+
+/** Add a black inner edge and a white outer edge, with padding so neither is clipped. */
+export function outlinedArmor(source: HTMLCanvasElement, band: number): OutlinedArmor {
+  const sw = source.width;
+  const sh = source.height;
+  band = Math.max(1, band);
+  const pad = Math.ceil(band * 2) + 2;
+  const w = sw + pad * 2;
+  const h = sh + pad * 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d")!;
+  const src = source.getContext("2d")!.getImageData(0, 0, sw, sh).data;
+  let maxAlpha = 0;
+  for (let i = 3; i < src.length; i += 4) if (src[i] > maxAlpha) maxAlpha = src[i];
+  if (!maxAlpha) return { canvas, pad, width: sw, height: sh };
+
+  const threshold = Math.max(1, maxAlpha * 0.15);
+  const grid = new Float64Array(w * h).fill(1e12);
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      if (src[(y * sw + x) * 4 + 3] >= threshold) grid[(y + pad) * w + x + pad] = 0;
+    }
+  }
+  silhouetteDistances(grid, w, h);
+
+  const image = g.createImageData(w, h);
+  const px = image.data;
+  const opacity = maxAlpha / 255;
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] === 0) {
+      const x = (i % w) - pad;
+      const y = Math.floor(i / w) - pad;
+      // Keep translucent wings translucent; opaque pixels cover the black backing.
+      const a = src[(y * sw + x) * 4 + 3];
+      if (a >= maxAlpha * 0.9) px[i * 4 + 3] = 255 * opacity;
+      continue;
+    }
+    const dist = Math.sqrt(grid[i]) - 0.5;
+    const outer = clamp(band * 2 - dist + 0.5);
+    if (outer <= 0) continue;
+    const white = clamp(dist - band + 0.5);
+    px[i * 4] = 255 * white;
+    px[i * 4 + 1] = 255 * white;
+    px[i * 4 + 2] = 255 * white;
+    px[i * 4 + 3] = 255 * outer * opacity;
+  }
+  g.putImageData(image, 0, 0);
+  g.drawImage(source, pad, pad);
+  return { canvas, pad, width: sw, height: sh };
+}
+
+export function drawOutlinedArmor(
+  ctx: CanvasRenderingContext2D,
+  art: OutlinedArmor,
+  left: number,
+  top: number,
+  w: number,
+  h: number,
+): void {
+  const px = (art.pad * w) / Math.max(1, art.width);
+  const py = (art.pad * h) / Math.max(1, art.height);
+  ctx.drawImage(art.canvas, left - px, top - py, w + px * 2, h + py * 2);
+}

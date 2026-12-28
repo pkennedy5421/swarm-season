@@ -108,7 +108,7 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
       const { customerInfo } = await Purchases.getCustomerInfo();
       return customerInfo as CustomerInfoLike;
     },
-    async proPackages(): Promise<ProOffer[]> {
+    async proOffering() {
       const { Purchases } = await sdk();
       const offerings = await Purchases.getOfferings();
       const offering = offerings.current ?? offerings.all.default ?? null;
@@ -127,7 +127,7 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
           currencyCode: pkg.product.currencyCode,
         });
       }
-      return offers;
+      return { packages: offers, paywall: offering?.metadata?.[MONETIZATION.revenueCat.paywallMetadataKey] === true };
     },
     async purchasePackage(packageId) {
       const { Purchases } = await sdk();
@@ -161,7 +161,16 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
     },
     async customerCenter() {
       const { RevenueCatUI } = await ui();
-      await RevenueCatUI.presentCustomerCenter();
+      try {
+        await RevenueCatUI.presentCustomerCenter();
+      } catch (error) {
+        // Customer Center needs a RevenueCat Pro or Enterprise plan; the store's own page still manages
+        // and cancels the subscription. Lifetime has no such page.
+        const { Purchases } = await sdk();
+        const { customerInfo } = await Purchases.getCustomerInfo();
+        if (!customerInfo.managementURL) throw error;
+        window.open(customerInfo.managementURL, "_blank");
+      }
     },
   };
 }

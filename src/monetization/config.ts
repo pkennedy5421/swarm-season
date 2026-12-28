@@ -55,19 +55,29 @@ export const MONETIZATION = {
     noAdsEntitlement: "no_ads",
     /** Entitlement attached to every Pro product: no ads plus the daily Credit bonus. */
     proEntitlement: "swarm_season_pro",
+    /**
+     * Offering metadata key that says a paywall is published for the offering. The SDK can't tell, and
+     * without one RevenueCat would show its generic fallback paywall, so the Store uses its own plan rows.
+     */
+    paywallMetadataKey: "paywall_published",
   },
   pro: {
-    /** All three are in RevenueCat's default offering and attached to `proEntitlement`. */
+    /** All three are in RevenueCat's default offering and attached to `proEntitlement`. Prices match the Test Store's. */
     plans: [
-      { productId: "monthly", plan: "monthly", title: "Pro Monthly", usd: 2.99, packageType: "MONTHLY" },
-      { productId: "yearly", plan: "yearly", title: "Pro Yearly", usd: 19.99, packageType: "ANNUAL" },
-      { productId: "lifetime", plan: "lifetime", title: "Pro Lifetime", usd: 49.99, packageType: "LIFETIME" },
+      { productId: "monthly", plan: "monthly", title: "Pro Monthly", usd: 9.99, packageType: "MONTHLY" },
+      { productId: "yearly", plan: "yearly", title: "Pro Yearly", usd: 79.99, packageType: "ANNUAL" },
+      { productId: "lifetime", plan: "lifetime", title: "Pro Lifetime", usd: 99.99, packageType: "LIFETIME" },
     ] as ProProduct[],
     /**
      * Credits per UTC day while Pro is active, times the season multiplier, granted once per day by
      * RevenueCat's clock. A month of claims is about a Crate (14,500), a year about a Silo (180,000).
      */
     dailyBaseCredits: 500,
+  },
+  /** Linked under the Pro plans, as the stores require for subscriptions. Release needs a privacy policy. */
+  legal: {
+    termsUrl: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+    privacyUrl: "",
   },
   products: {
     /** Consumables, cheapest first. Base rate 1,200 Credits for $0.99; bigger packs pay a bonus on that rate. */
@@ -284,5 +294,6 @@ export function releaseProblems(config = MONETIZATION): string[] {
     if (id.startsWith("ca-app-pub-3940256099942544")) problems.push(`admob.${name} is Google's test ID`);
   }
   if (admob.testing) problems.push("admob.testing is true");
+  if (!/^https:\/\//.test(config.legal.privacyUrl)) problems.push("legal.privacyUrl is empty (subscriptions need a privacy policy link)");
   return problems;
 }

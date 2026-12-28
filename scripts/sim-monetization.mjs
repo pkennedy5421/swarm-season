@@ -74,9 +74,9 @@ class FakeStore {
     this.refreshes = (this.refreshes ?? 0) + 1;
     return this.info();
   }
-  async proPackages() {
+  async proOffering() {
     if (this.noOffering) throw new Error("offering not configured");
-    return MONETIZATION.pro.plans.map((plan) => ({
+    const packages = MONETIZATION.pro.plans.map((plan) => ({
       packageId: `$rc_${plan.packageType.toLowerCase()}`,
       productId: plan.plan === "lifetime" ? plan.productId : `${plan.productId}:base`,
       plan: plan.plan,
@@ -84,6 +84,7 @@ class FakeStore {
       price: plan.usd,
       currencyCode: "USD",
     }));
+    return { packages, paywall: this.paywallPublished ?? true };
   }
   /** Starts Pro the way RevenueCat reports it: subscriptions expire, lifetime is a non-subscription transaction. */
   subscribe(plan, at = this.serverNow) {
@@ -840,6 +841,9 @@ try {
   check(/androidApiKey is a RevenueCat Test Store key/.test(testStoreProblems(config({ ...real, androidApiKey: "test_abc" })).join()), "a test_ key in androidApiKey is refused");
   const placeholders = releaseProblems(config({ useTestStore: false })).join();
   check(/iosApiKey is a placeholder/.test(placeholders) && /test ID/.test(placeholders) && /testing is true/.test(placeholders), "release check refuses placeholders", placeholders);
+  check(/privacyUrl is empty/.test(placeholders), "release check wants a privacy policy link", placeholders);
+  const ready = { ...config(real, { testing: false, appId: { android: "ca-app-pub-1~1", ios: "ca-app-pub-1~2" }, rewardedUnit: { android: "ca-app-pub-1/1", ios: "ca-app-pub-1/2" }, interstitialUnit: { android: "ca-app-pub-1/3", ios: "ca-app-pub-1/4" } }), legal: { termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" } };
+  check(releaseProblems(ready).length === 0 && testStoreProblems(ready).length === 0, "a fully configured release passes", releaseProblems(ready));
   check(revenueCatKey("ios") === MONETIZATION.revenueCat.testStoreApiKey && revenueCatKey("android") === MONETIZATION.revenueCat.testStoreApiKey, "Test Store key used on both platforms in development");
   check(revenueCatKey("ios", config(real)) === "appl_abc" && revenueCatKey("android", config(real)) === "goog_abc", "platform keys used once the Test Store is off");
 }
@@ -1106,7 +1110,7 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   check(BONUS * 30 < MONETIZATION.products.creditPacks[3].baseCredits, "a month of Pro bonuses pays less than the Barrel");
   const broken = { ...MONETIZATION, pro: { ...MONETIZATION.pro, dailyBaseCredits: 2000 } };
   check(catalogProblems(broken).some((p) => /Pro daily bonus/.test(p)), "an oversized Pro bonus is a catalog problem");
-  check(usdOf("yearly:base") === 19.99 && usdOf("lifetime") === 49.99, "Pro prices known, with Play base plans");
+  check(usdOf("monthly") === 9.99 && usdOf("yearly:base") === 79.99 && usdOf("lifetime") === 99.99, "Pro prices match the Test Store, with Play base plans");
 }
 
 // Buying Pro: ads off, today's bonus once, and replays (listener, restore, refresh, reload) add nothing.
@@ -1242,7 +1246,7 @@ for (const [kind, pattern] of [
   store.paywallOutcome = "purchased";
   const before = state.credits;
   await shop.showPaywall();
-  check(state.store.pro && state.credits === before + BONUS && /Welcome/.test(shop.note), "paywall purchase: Pro and one bonus", shop.note);
+  check(state.store.pro && state.credits === before + BONUS && /Welcome.*\+500 Credits/.test(shop.note), "paywall purchase: Pro and one bonus, named in the note", shop.note);
   await shop.showPaywall();
   check(/already active/.test(shop.note) && state.credits === before + BONUS, "paywall not shown with Pro", shop.note);
 }
@@ -1260,6 +1264,38 @@ for (const [kind, pattern] of [
   check(/couldn't open/.test(failed.shop.note) && failed.shop.busy === "", "paywall error note", failed.shop.note);
 }
 
+// No published paywall (offering metadata unset): no Paywall, the plan rows still sell Pro.
+{
+  const { state, shop, store } = setup();
+  store.paywallPublished = false;
+  await shop.start();
+  check(!shop.hasPaywall && shop.proOffers.length === 3, "no published paywall: plans only", shop.proOffers.length);
+  await shop.showPaywall();
+  check(!store.paywalls && shop.busy === "", "no paywall is presented without a published one");
+  await shop.buyPro(MONTHLY);
+  check(state.store.pro && state.credits === newGame().credits + BONUS, "Pro bought from a plan row without a paywall");
+}
+{
+  const { shop, store } = setup();
+  await shop.start();
+  check(shop.hasPaywall, "published paywall is offered");
+  store.paywallOutcome = "error";
+  await shop.showPaywall();
+  check(/Pick a plan below/.test(shop.note), "paywall error points at the plans", shop.note);
+}
+
+// Customer Center that can't open (and no store page to fall back to) explains where to manage Pro.
+{
+  const { state, shop, store } = setup();
+  store.subscribe(MONETIZATION.pro.plans[2]);
+  await shop.start();
+  store.customerCenter = async () => {
+    throw new Error("Customer Center not available");
+  };
+  await shop.manageSubscription();
+  check(state.store.pro && /App Store or Google Play/.test(shop.note) && shop.busy === "", "Customer Center failure note", shop.note);
+}
+
 // Customer Center: cancelling keeps Pro until it expires, and the card learns it won't renew.
 {
   const { state, shop, store } = setup();
@@ -1268,6 +1304,13 @@ for (const [kind, pattern] of [
   store.cancelInCenter = true;
   await shop.manageSubscription();
   check(store.centers === 1 && state.store.pro && !state.store.proWillRenew && shop.busy === "", "cancel in Customer Center keeps Pro to term", state.store);
+  // Pro ends while the Center is open and the listener reports it before the Center closes.
+  store.customerCenter = async () => {
+    store.pro = null;
+    store.listener(store.info());
+  };
+  await shop.manageSubscription();
+  check(!state.store.pro && !state.store.adsRemoved && /has ended/.test(shop.note), "Pro ended in Customer Center says so", shop.note);
 }
 
 // No default offering: the plan rows disappear, packs still sell.

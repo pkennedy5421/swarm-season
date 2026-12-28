@@ -431,6 +431,10 @@ button.danger {
 .store-item.pro.owned {
   box-shadow: inset 0 1px 0 #fff8, 0 0 0 1px #3d6a2a;
 }
+.panel.shed .shop > .item.store-item.pro-header > div:first-child > strong,
+.panel.shed .shop > .item.store-item.pro-header > div:first-child > small {
+  grid-column: 1 / -1;
+}
 .store-item.pro-plan {
   border-color: #3d6a2a99;
 }

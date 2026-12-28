@@ -5,20 +5,49 @@ import type { CustomerInfoLike, EntitlementLike, TxLike } from "./ledger";
 
 // Dev-server stand-in for the native plugins (`npm run dev`, then open /?store-demo) so the Store tab can be
 // tried and screenshotted in a browser. `?store-demo=offline` fails the first store connection, to try the
-// retry. The Paywall and Customer Center are browser confirm dialogs here. Never part of a production build.
+// retry. Like the current RevenueCat project, the offering has no published paywall, so the Store sells Pro
+// through its plan rows; `?store-demo=paywall` acts as if one were published. The Paywall and Customer Center
+// are browser confirm dialogs here. Never part of a production build.
 
 const PACKAGE_IDS: Record<ProProduct["packageType"], string> = { MONTHLY: "$rc_monthly", ANNUAL: "$rc_annual", LIFETIME: "$rc_lifetime" };
 const DAY = 24 * 60 * 60 * 1000;
 
-export function demoStore(offline = false): StoreBackend {
-  const txs: TxLike[] = [];
-  const firstSeen = new Date().toISOString();
-  let noAds = false;
-  let pro: EntitlementLike | null = null;
-  let seq = 0;
+/** The fake RevenueCat customer lasts for the tab, so a reload keeps purchases like the real SDK does. */
+const DEMO_KEY = "swarm-season-store-demo";
+
+interface DemoCustomer {
+  txs: TxLike[];
+  firstSeen: string;
+  noAds: boolean;
+  pro: EntitlementLike | null;
+  seq: number;
+}
+
+function loadCustomer(): DemoCustomer {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(DEMO_KEY) ?? "null") as DemoCustomer | null;
+    if (saved && Array.isArray(saved.txs)) return saved;
+  } catch {
+    // Storage unavailable; start fresh.
+  }
+  return { txs: [], firstSeen: new Date().toISOString(), noAds: false, pro: null, seq: 0 };
+}
+
+export function demoStore(offline = false, paywall = false): StoreBackend {
+  const customer = loadCustomer();
+  const { txs, firstSeen } = customer;
+  let { noAds, pro, seq } = customer;
   let failFirst = offline;
   let listener: ((info: CustomerInfoLike) => void) | null = null;
+  const persist = () => {
+    try {
+      sessionStorage.setItem(DEMO_KEY, JSON.stringify({ txs, firstSeen, noAds, pro, seq }));
+    } catch {
+      // Demo only.
+    }
+  };
   const info = (): CustomerInfoLike => {
+    persist();
     const active: Record<string, EntitlementLike> = {};
     if (noAds) active[MONETIZATION.revenueCat.noAdsEntitlement] = { productIdentifier: MONETIZATION.products.removeAds.productId };
     if (pro) active[MONETIZATION.revenueCat.proEntitlement] = { ...pro };
@@ -68,9 +97,9 @@ export function demoStore(offline = false): StoreBackend {
     async refresh() {
       return info();
     },
-    async proPackages(): Promise<ProOffer[]> {
+    async proOffering() {
       await wait(100);
-      return plans.map((plan) => ({
+      const packages: ProOffer[] = plans.map((plan) => ({
         packageId: PACKAGE_IDS[plan.packageType],
         productId: plan.productId,
         plan: plan.plan,
@@ -78,6 +107,7 @@ export function demoStore(offline = false): StoreBackend {
         price: plan.usd,
         currencyCode: "USD",
       }));
+      return { packages, paywall };
     },
     async purchasePackage(packageId) {
       await wait(300);

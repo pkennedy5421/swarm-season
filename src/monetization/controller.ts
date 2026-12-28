@@ -60,12 +60,15 @@ export interface StoreBackend {
   restore(): Promise<CustomerInfoLike>;
   /** Current CustomerInfo (the SDK's cache while fresh). */
   refresh?(): Promise<CustomerInfoLike>;
-  /** Pro packages in the current (default) offering. */
-  proPackages?(): Promise<ProOffer[]>;
+  /** Pro packages in the current (default) offering, and whether a paywall is published for it. */
+  proOffering?(): Promise<{ packages: ProOffer[]; paywall: boolean }>;
   purchasePackage?(packageId: string): Promise<{ customerInfo: CustomerInfoLike }>;
-  /** RevenueCat Paywall for Pro, shown only while the entitlement isn't active. */
+  /** RevenueCat Paywall for Pro, shown only while the entitlement isn't active (presentPaywallIfNeeded). */
   presentPaywall?(): Promise<PaywallOutcome>;
-  /** RevenueCat Customer Center: manage or cancel the subscription, restore, get help. */
+  /**
+   * RevenueCat Customer Center: manage or cancel the subscription, restore, get help. Falls back to the
+   * store's subscription page where Customer Center can't open; rejects when neither can.
+   */
   customerCenter?(): Promise<void>;
 }
 
@@ -138,6 +141,8 @@ export class Monetization {
   private started = false;
   /** Pro packages from the default offering, monthly first; empty until loaded or when none are set up. */
   proOffers: ProOffer[] = [];
+  /** A paywall is published for the offering (offering metadata); otherwise the plan rows are the way to buy. */
+  proPaywall = false;
   private lastProCheck = -Infinity;
   private consentTask: Promise<AdConsent> | null = null;
   private storeTask: Promise<void> | null = null;
@@ -167,9 +172,9 @@ export class Monetization {
     return this.host.state().store.pro;
   }
 
-  /** The RevenueCat Paywall and Customer Center exist (native builds and the dev demo). */
+  /** The RevenueCat Paywall can show: native builds (or the dev demo) and a published paywall. */
   get hasPaywall(): boolean {
-    return Boolean(this.store?.presentPaywall);
+    return Boolean(this.store?.presentPaywall) && this.proPaywall;
   }
 
   get hasCustomerCenter(): boolean {
@@ -250,10 +255,12 @@ export class Monetization {
 
   /** Pro packages from the default offering. A missing offering hides the plan rows but leaves packs working. */
   private async loadProOffers(): Promise<void> {
-    if (!this.store?.proPackages) return;
+    if (!this.store?.proOffering) return;
     const order: ProPlan[] = ["monthly", "yearly", "lifetime"];
     try {
-      const offers = (await this.store.proPackages()).filter((offer) => order.includes(offer.plan));
+      const offering = await this.store.proOffering();
+      this.proPaywall = offering.paywall;
+      const offers = offering.packages.filter((offer) => order.includes(offer.plan));
       offers.sort((a, b) => order.indexOf(a.plan) - order.indexOf(b.plan));
       this.proOffers = offers;
       for (const offer of offers) {
@@ -265,6 +272,7 @@ export class Monetization {
       }
     } catch (error) {
       this.proOffers = [];
+      this.proPaywall = false;
       console.warn("Pro offering unavailable:", describe(error));
     }
   }
@@ -466,11 +474,14 @@ export class Monetization {
     this.note = "";
     this.host.changed();
     let delivered = false;
+    // The listener may grant today's bonus before the purchase call returns; the note counts both.
+    const bonusBefore = this.host.state().store.proCredits;
     try {
       const { customerInfo } = await this.store.purchasePackage(packageId);
       delivered = true;
       const result = reconcile(this.host.state(), customerInfo);
-      this.note = result.pro ? proWelcome(result.proBonus) : "Purchase went through, but Pro isn't active yet. Try Restore purchases.";
+      const bonus = this.host.state().store.proCredits - bonusBefore;
+      this.note = result.pro ? proWelcome(bonus) : "Purchase went through, but Pro isn't active yet. Try Restore purchases.";
     } catch (error) {
       const kind = error instanceof StoreError ? error.kind : "error";
       if (kind === "owned") {
@@ -487,22 +498,23 @@ export class Monetization {
 
   /** Opens the RevenueCat Paywall unless Pro is already active (presentPaywallIfNeeded). */
   async showPaywall(): Promise<void> {
-    if (!this.store?.presentPaywall || this.busy) return;
+    if (!this.hasPaywall || this.busy) return;
     if (!this.readyToSave()) return;
     this.confirming = "";
     this.busy = "paywall";
     this.note = "";
     this.host.changed();
     let delivered = false;
+    const bonusBefore = this.host.state().store.proCredits;
     try {
-      const outcome = await this.store.presentPaywall();
+      const outcome = await this.store!.presentPaywall!();
       // The listener usually reports the change first; a fresh read covers the case where it hasn't yet.
       const result = reconcile(this.host.state(), await this.freshInfo());
       delivered = changedByReconcile(result);
       const pro = this.pro;
       switch (outcome) {
         case "purchased":
-          this.note = pro ? proWelcome(result.proBonus) : "Purchase received. Pro turns on as soon as the store confirms it.";
+          this.note = pro ? proWelcome(this.host.state().store.proCredits - bonusBefore) : "Purchase received. Pro turns on as soon as the store confirms it.";
           break;
         case "restored":
           this.note = pro ? "Restored: Swarm Season Pro is active." : "No Pro purchase found for this store account.";
@@ -511,7 +523,7 @@ export class Monetization {
           this.note = "Swarm Season Pro is already active.";
           break;
         case "error":
-          this.note = "The Pro offer couldn't open. Try again later.";
+          this.note = this.proOffers.length ? "The Pro offer couldn't open. Pick a plan below instead." : "The Pro offer couldn't open. Try again later.";
           break;
         default:
           this.note = "";
@@ -533,14 +545,16 @@ export class Monetization {
     this.note = "";
     this.host.changed();
     let delivered = false;
+    const wasPro = this.pro;
     try {
       await this.store.customerCenter();
+      // The listener may have applied the change already, so compare with Pro before the Center opened.
       const result = reconcile(this.host.state(), await this.freshInfo());
       delivered = changedByReconcile(result);
-      if (result.proChanged) this.note = result.pro ? "Swarm Season Pro is active." : "Swarm Season Pro has ended. Thanks for your support!";
+      if (this.pro !== wasPro) this.note = this.pro ? "Swarm Season Pro is active." : "Swarm Season Pro has ended. Thanks for your support!";
       else if (result.proBonus > 0) this.note = proBonusNote(result.proBonus);
     } catch (error) {
-      this.note = "Subscription settings couldn't open. Try again later.";
+      this.note = "Subscription settings couldn't open. Manage Pro in your App Store or Google Play account, or use Restore purchases.";
       console.warn("Customer Center failed:", describe(error));
     } finally {
       if (this.busy === "center") this.busy = "";

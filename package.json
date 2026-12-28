@@ -24,7 +24,9 @@
     "infra:install": "npm ci --prefix infra",
     "infra:synth": "npm run build && npm run --prefix infra synth",
     "infra:diff:dev": "npm run build && npm run --prefix infra diff:dev",
-    "infra:deploy:dev": "node scripts/deploy-stage.mjs dev"
+    "infra:deploy:dev": "node scripts/deploy-stage.mjs dev",
+    "infra:diff:site": "npm run build && npm run --prefix infra diff:site",
+    "infra:deploy:site": "npm run build && npm run --prefix infra deploy:site"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",

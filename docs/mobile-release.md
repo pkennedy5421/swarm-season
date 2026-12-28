@@ -107,7 +107,9 @@ before they can publish to production. Organization accounts skip this but need 
 
 Both stores:
 
-- **Privacy policy URL** (required by both). It should say that progress is saved only on the device
+- **Privacy policy URL** (required by both): https://swarmseasons.com/privacy. Terms of Use (also linked from the
+  RevenueCat paywall, and the App Store EULA field if a custom one is used): https://swarmseasons.com/terms. Both
+  are in `site/`. The policy should say that progress is saved only on the device
   and no account is needed. The game's fonts and art are bundled, but the apps show AdMob ads and sell
   in-app purchases through RevenueCat, which do use the network; see
   [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms) for what the policy must add.

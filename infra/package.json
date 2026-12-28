@@ -4,9 +4,11 @@
   "version": "0.0.0",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "synth": "cdk synth SwarmSeasonDevStack --quiet",
+    "synth": "cdk synth --quiet",
     "diff:dev": "cdk diff SwarmSeasonDevStack",
-    "deploy:dev": "cdk deploy SwarmSeasonDevStack --require-approval never"
+    "deploy:dev": "cdk deploy SwarmSeasonDevStack --require-approval never",
+    "diff:site": "cdk diff SwarmSeasonSiteStack",
+    "deploy:site": "cdk deploy SwarmSeasonSiteStack --require-approval never"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.278.0",

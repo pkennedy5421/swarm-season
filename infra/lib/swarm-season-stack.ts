@@ -13,7 +13,7 @@ import { Construct } from "constructs";
 /** Registered domain. Each stage is served from `<stage>.swarmseasons.com`. */
 export const SITE_DOMAIN = "swarmseasons.com";
 /** Route 53 hosted zone that Amazon Registrar created for SITE_DOMAIN. */
-const HOSTED_ZONE_ID = "Z0672804182O6NL9PF4L6";
+export const HOSTED_ZONE_ID = "Z0672804182O6NL9PF4L6";
 
 export type DeployStage = "dev";
 

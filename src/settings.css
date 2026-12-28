@@ -287,6 +287,14 @@ html.text-large .shed-title { flex-wrap: wrap; }
   --text-scale: 1;
 }
 
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
 /* Larger text: any panel that outgrows the screen scrolls instead of clipping its buttons. */
 html.text-large .panel {
   overflow-y: auto;

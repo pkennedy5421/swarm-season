@@ -52,7 +52,7 @@ export const DIFFICULTIES: Record<Difficulty, { label: string; hp: number; detai
   hard: {
     label: "Hard",
     hp: 1.25,
-    detail: "Bugs have 25% more health and push further before they fall. No extra Credits: it's for players who want a tougher fight.",
+    detail: "Bugs have 25% more health and push further before they fall. No extra Credits: it's for players who want a tougher fight. Switch back any time between waves.",
   },
 };
 

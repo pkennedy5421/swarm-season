@@ -27,13 +27,47 @@ export interface StarterBundle {
   hours: number;
 }
 
+export type ProPlan = "monthly" | "yearly" | "lifetime";
+
+export interface ProProduct {
+  /** Store product ID; on Google Play, the subscription ID (RevenueCat adds the base plan after a colon). */
+  productId: string;
+  plan: ProPlan;
+  title: string;
+  usd: number;
+  /** RevenueCat package type in the default offering. */
+  packageType: "MONTHLY" | "ANNUAL" | "LIFETIME";
+}
+
 export const MONETIZATION = {
   revenueCat: {
     /** Public SDK keys from RevenueCat > Project settings > API keys (safe to ship in the app). */
     iosApiKey: "appl_REPLACE_WITH_REVENUECAT_IOS_KEY",
     androidApiKey: "goog_REPLACE_WITH_REVENUECAT_ANDROID_KEY",
+    /**
+     * RevenueCat Test Store key: simulated purchases with no Apple or Google account, for development and
+     * test builds only. `monetization:release-check` always fails while it is in use.
+     */
+    testStoreApiKey: "test_LJNhKAJDXgGhCtHMUWxbcwposUO",
+    /** Use the Test Store key on both platforms. Set false (and fill in the keys above) for release. */
+    useTestStore: true,
     /** Entitlement attached to the Remove ads product. */
     noAdsEntitlement: "no_ads",
+    /** Entitlement attached to every Pro product: no ads plus the daily Credit bonus. */
+    proEntitlement: "swarm_season_pro",
+  },
+  pro: {
+    /** All three are in RevenueCat's default offering and attached to `proEntitlement`. */
+    plans: [
+      { productId: "monthly", plan: "monthly", title: "Pro Monthly", usd: 2.99, packageType: "MONTHLY" },
+      { productId: "yearly", plan: "yearly", title: "Pro Yearly", usd: 19.99, packageType: "ANNUAL" },
+      { productId: "lifetime", plan: "lifetime", title: "Pro Lifetime", usd: 49.99, packageType: "LIFETIME" },
+    ] as ProProduct[],
+    /**
+     * Credits per UTC day while Pro is active, times the season multiplier, granted once per day by
+     * RevenueCat's clock. A month of claims is about a Crate (14,500), a year about a Silo (180,000).
+     */
+    dailyBaseCredits: 500,
   },
   products: {
     /** Consumables, cheapest first. Base rate 1,200 Credits for $0.99; bigger packs pay a bonus on that rate. */
@@ -117,11 +151,29 @@ export function allProductIds(): string[] {
   return [...creditPacks.map((pack) => pack.productId), starterBundle.productId, removeAds.productId];
 }
 
+/** The Pro plan for a store product ID; Google Play subscription IDs may carry `:base-plan`. */
+export function proPlan(productId: string): ProProduct | undefined {
+  const id = productId.split(":")[0];
+  return MONETIZATION.pro.plans.find((plan) => plan.productId === id);
+}
+
 export function usdOf(productId: string): number | undefined {
-  const { creditPacks, starterBundle, removeAds } = MONETIZATION.products;
+  const { starterBundle, removeAds } = MONETIZATION.products;
   if (productId === starterBundle.productId) return starterBundle.usd;
   if (productId === removeAds.productId) return removeAds.usd;
-  return creditPack(productId)?.usd;
+  return creditPack(productId)?.usd ?? proPlan(productId)?.usd;
+}
+
+/** The SDK key a native build configures RevenueCat with. */
+export function revenueCatKey(platform: NativePlatform, config = MONETIZATION): string {
+  const { revenueCat } = config;
+  if (revenueCat.useTestStore) return revenueCat.testStoreApiKey;
+  return platform === "ios" ? revenueCat.iosApiKey : revenueCat.androidApiKey;
+}
+
+/** Credits one day of Pro grants in a season. */
+export function proDailyCredits(season: number): number {
+  return Math.round(MONETIZATION.pro.dailyBaseCredits * seasonMultiplier(season));
 }
 
 export function formatUsd(usd: number): string {
@@ -161,7 +213,8 @@ export const STANDARD_USD_POINTS = [
 export function catalogProblems(config = MONETIZATION): string[] {
   const problems: string[] = [];
   const { creditPacks, starterBundle, removeAds, confirmFromUsd } = config.products;
-  const priced = [...creditPacks, starterBundle, removeAds];
+  const plans = config.pro.plans;
+  const priced = [...creditPacks, starterBundle, removeAds, ...plans];
   for (const product of priced) {
     if (!STANDARD_USD_POINTS.includes(product.usd)) problems.push(`${product.productId}: ${formatUsd(product.usd)} isn't a standard price point`);
     if (!/^[a-z0-9_.]+$/.test(product.productId)) problems.push(`${product.productId}: product IDs use lowercase letters, digits, _ and .`);
@@ -180,5 +233,56 @@ export function catalogProblems(config = MONETIZATION): string[] {
   if (!creditPacks.some((pack) => pack.usd >= confirmFromUsd)) problems.push("no pack reaches the confirm-step price");
   const mults = config.seasonMultipliers;
   if (mults[0] !== 1 || mults.some((m, i) => i > 0 && m <= mults[i - 1])) problems.push("season multipliers must start at 1 and rise");
+  const plan = (name: ProPlan) => plans.find((p) => p.plan === name);
+  const [monthly, yearly, lifetime] = [plan("monthly"), plan("yearly"), plan("lifetime")];
+  if (plans.length !== 3 || !monthly || !yearly || !lifetime) problems.push("Pro needs exactly one monthly, yearly and lifetime plan");
+  else {
+    if (yearly.usd >= monthly.usd * 12) problems.push("Pro yearly must cost less than 12 months");
+    if (lifetime.usd <= yearly.usd) problems.push("Pro lifetime must cost more than a year");
+  }
+  // A month of daily Pro bonuses must not out-pay the $19.99 pack, or Pro would undercut the ladder.
+  const barrel = creditPacks[3];
+  const monthOfBonus = config.pro.dailyBaseCredits * 30;
+  if (!(config.pro.dailyBaseCredits > 0) || (barrel && monthOfBonus >= barrel.baseCredits)) {
+    problems.push(`Pro daily bonus ${config.pro.dailyBaseCredits} must be positive and pay less than ${barrel?.productId} over 30 days`);
+  }
+  return problems;
+}
+
+/**
+ * Settings that must never reach a store build, whatever ALLOW_TEST_MONETIZATION says: a RevenueCat Test
+ * Store key only simulates purchases, so a release with one could never charge anyone.
+ */
+export function testStoreProblems(config = MONETIZATION): string[] {
+  const { revenueCat } = config;
+  const problems: string[] = [];
+  if (revenueCat.useTestStore) problems.push("revenueCat.useTestStore is true (the Test Store key is for development and test builds only)");
+  for (const [name, key] of [
+    ["iosApiKey", revenueCat.iosApiKey],
+    ["androidApiKey", revenueCat.androidApiKey],
+  ] as const) {
+    if (key.startsWith("test_")) problems.push(`revenueCat.${name} is a RevenueCat Test Store key`);
+  }
+  return problems;
+}
+
+/** Reasons a store build isn't ready to earn money that a test build may accept (ALLOW_TEST_MONETIZATION=1). */
+export function releaseProblems(config = MONETIZATION): string[] {
+  const problems: string[] = [];
+  const { revenueCat, admob } = config;
+  for (const [name, key] of [
+    ["iosApiKey", revenueCat.iosApiKey],
+    ["androidApiKey", revenueCat.androidApiKey],
+  ] as const) {
+    if (key.includes("REPLACE")) problems.push(`revenueCat.${name} is a placeholder`);
+  }
+  const ids: Record<string, string> = {};
+  for (const group of ["appId", "rewardedUnit", "interstitialUnit"] as const) {
+    for (const [platform, id] of Object.entries(admob[group])) ids[`${group}.${platform}`] = id;
+  }
+  for (const [name, id] of Object.entries(ids)) {
+    if (id.startsWith("ca-app-pub-3940256099942544")) problems.push(`admob.${name} is Google's test ID`);
+  }
+  if (admob.testing) problems.push("admob.testing is true");
   return problems;
 }

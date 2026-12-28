@@ -615,7 +615,7 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.rumbleMarks) merged.rumbleMarks = [];
   if (!merged.sporePatches) merged.sporePatches = [];
   if (!merged.shedTab) merged.shedTab = "offense";
-  // Added in v15; v13 and v14 saves start with an empty ledger.
+  // Added in v15; v13 and v14 saves start with an empty ledger. v25 adds the Pro fields and keeps Remove ads apart.
   merged.store = migrateLedger(raw.store);
   if (!merged.fenceMaterial) merged.fenceMaterial = "picket";
   if (merged.houseTier < 1) merged.houseTier = 1;

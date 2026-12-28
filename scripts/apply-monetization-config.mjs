@@ -1,31 +1,13 @@
 // Copies the AdMob app IDs from src/monetization/config.ts into the native projects, which read them
 // before any JavaScript runs. `--check` only reports drift (exit 1) without writing. `--release` also
 // fails while the config still has placeholder RevenueCat keys, Google's test ad IDs, or testing on
-// (set ALLOW_TEST_MONETIZATION=1 to build a test release anyway).
+// (set ALLOW_TEST_MONETIZATION=1 to build a test release anyway), and always fails while the RevenueCat
+// Test Store key is in use, even with ALLOW_TEST_MONETIZATION=1.
 import { readFileSync, writeFileSync } from "node:fs";
-import { MONETIZATION, catalogProblems } from "../src/monetization/config.ts";
+import { MONETIZATION, catalogProblems, releaseProblems, testStoreProblems } from "../src/monetization/config.ts";
 
 const check = process.argv.includes("--check");
 const release = process.argv.includes("--release");
-
-/** Reasons a store build isn't ready to earn money; empty when it is. */
-function releaseProblems(config) {
-  const problems = [];
-  const { revenueCat, admob } = config;
-  for (const [name, key] of [["iosApiKey", revenueCat.iosApiKey], ["androidApiKey", revenueCat.androidApiKey]]) {
-    if (key.includes("REPLACE")) problems.push(`revenueCat.${name} is a placeholder`);
-  }
-  const ids = { ...prefix("appId", admob.appId), ...prefix("rewardedUnit", admob.rewardedUnit), ...prefix("interstitialUnit", admob.interstitialUnit) };
-  for (const [name, id] of Object.entries(ids)) {
-    if (id.startsWith("ca-app-pub-3940256099942544")) problems.push(`admob.${name} is Google's test ID`);
-  }
-  if (admob.testing) problems.push("admob.testing is true");
-  return problems;
-}
-
-function prefix(group, byPlatform) {
-  return Object.fromEntries(Object.entries(byPlatform).map(([platform, id]) => [`${group}.${platform}`, id]));
-}
 
 // The product list must be valid in every mode: price points, ladder order and bonuses, product IDs.
 const catalog = catalogProblems(MONETIZATION);
@@ -35,6 +17,12 @@ if (catalog.length) {
 }
 
 if (release) {
+  const testStore = testStoreProblems(MONETIZATION);
+  if (testStore.length) {
+    console.error(`Not a store-ready build: src/monetization/config.ts\n  - ${testStore.join("\n  - ")}`);
+    console.error("Set revenueCat.useTestStore to false and use the appl_/goog_ keys (docs/monetization.md). ALLOW_TEST_MONETIZATION doesn't override this.");
+    process.exit(1);
+  }
   const problems = releaseProblems(MONETIZATION);
   if (problems.length) {
     const allowed = process.env.ALLOW_TEST_MONETIZATION === "1";

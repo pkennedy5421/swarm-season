@@ -7,9 +7,10 @@ export const SAVE_KEY = "swarm-season-save";
  * 16 paid ledger and Undo; 17 per-gun levels; 18 tier lines and retired items; 19 seasons and Spring Rematch;
  * 20 Summer and Long Night return; 21 Autumn, Hail Cannon and Summer Villa; 22 Arrange grid and unlimited copies;
  * 23 Winter, Tier IV, Mk IV, Winter Lodge and Drone Controller; 24 Rematch for every season and the weekly boss;
- * 25 player settings (profile, audio, accessibility, gameplay) in one versioned `settings` object.
+ * 25 player settings (profile, audio, accessibility, gameplay) in one versioned `settings` object;
+ * 26 Swarm Season Pro in the store ledger (Remove ads tracked apart from Pro).
  */
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 

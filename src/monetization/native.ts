@@ -1,26 +1,59 @@
-import { MONETIZATION, type NativePlatform } from "./config";
-import { StoreError, type AdConsent, type AdsBackend, type ProductLike, type StoreBackend, type StoreFailure } from "./controller";
+import { MONETIZATION, proPlan, revenueCatKey, type NativePlatform, type ProPlan } from "./config";
+import {
+  StoreError,
+  type AdConsent,
+  type AdsBackend,
+  type PaywallOutcome,
+  type ProductLike,
+  type ProOffer,
+  type StoreBackend,
+  type StoreFailure,
+} from "./controller";
 import type { AgeGroup } from "../age";
 import type { CustomerInfoLike } from "./ledger";
 
 // The plugins load with dynamic imports so the web build never runs their code.
 
 type RevenueCat = typeof import("@revenuecat/purchases-capacitor");
+type RevenueCatUI = typeof import("@revenuecat/purchases-capacitor-ui");
+type RcPackage = import("@revenuecat/purchases-capacitor").PurchasesPackage;
 type AdMobModule = typeof import("@capacitor-community/admob");
 
+const PLAN_BY_PACKAGE: Record<string, ProPlan> = { MONTHLY: "monthly", ANNUAL: "yearly", LIFETIME: "lifetime" };
+
 export function revenueCatBackend(platform: NativePlatform): StoreBackend {
-  const apiKey = platform === "ios" ? MONETIZATION.revenueCat.iosApiKey : MONETIZATION.revenueCat.androidApiKey;
+  const apiKey = revenueCatKey(platform);
   let rc: RevenueCat | null = null;
+  let setup: Promise<RevenueCat> | null = null;
   let listening = false;
   const products = new Map<string, import("@revenuecat/purchases-capacitor").PurchasesStoreProduct>();
+  const packages = new Map<string, RcPackage>();
 
-  async function sdk(): Promise<RevenueCat> {
-    if (rc) return rc;
-    if (apiKey.includes("REPLACE")) throw new StoreError("unavailable", "store keys aren't set up yet");
-    const module = await import("@revenuecat/purchases-capacitor");
-    await module.Purchases.configure({ apiKey });
-    rc = module;
-    return module;
+  /** Configures RevenueCat once per app run; every call shares that one setup. */
+  function sdk(): Promise<RevenueCat> {
+    if (!setup) {
+      setup = (async () => {
+        if (apiKey.includes("REPLACE")) throw new StoreError("unavailable", "store keys aren't set up yet");
+        const module = await import("@revenuecat/purchases-capacitor");
+        const { isConfigured } = await module.Purchases.isConfigured();
+        if (!isConfigured) {
+          if (MONETIZATION.revenueCat.useTestStore) await module.Purchases.setLogLevel({ level: module.LOG_LEVEL.DEBUG });
+          await module.Purchases.configure({ apiKey });
+        }
+        rc = module;
+        return module;
+      })();
+      // A failed setup (offline plugin load) may be retried later.
+      setup.catch(() => {
+        setup = null;
+      });
+    }
+    return setup;
+  }
+
+  async function ui(): Promise<RevenueCatUI> {
+    await sdk();
+    return import("@revenuecat/purchases-capacitor-ui");
   }
 
   async function fetchProducts(ids: string[]): Promise<void> {
@@ -69,6 +102,66 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
       } catch (error) {
         throw toStoreError(rc!, error);
       }
+    },
+    async refresh() {
+      const { Purchases } = await sdk();
+      const { customerInfo } = await Purchases.getCustomerInfo();
+      return customerInfo as CustomerInfoLike;
+    },
+    async proPackages(): Promise<ProOffer[]> {
+      const { Purchases } = await sdk();
+      const offerings = await Purchases.getOfferings();
+      const offering = offerings.current ?? offerings.all.default ?? null;
+      packages.clear();
+      const offers: ProOffer[] = [];
+      for (const pkg of offering?.availablePackages ?? []) {
+        const plan = PLAN_BY_PACKAGE[pkg.packageType] ?? proPlan(pkg.product.identifier)?.plan;
+        if (!plan) continue;
+        packages.set(pkg.identifier, pkg);
+        offers.push({
+          packageId: pkg.identifier,
+          productId: pkg.product.identifier,
+          plan,
+          priceString: pkg.product.priceString,
+          price: pkg.product.price,
+          currencyCode: pkg.product.currencyCode,
+        });
+      }
+      return offers;
+    },
+    async purchasePackage(packageId) {
+      const { Purchases } = await sdk();
+      const aPackage = packages.get(packageId);
+      if (!aPackage) throw new StoreError("unavailable");
+      try {
+        const { customerInfo } = await Purchases.purchasePackage({ aPackage });
+        return { customerInfo: customerInfo as CustomerInfoLike };
+      } catch (error) {
+        throw toStoreError(rc!, error);
+      }
+    },
+    async presentPaywall(): Promise<PaywallOutcome> {
+      const { RevenueCatUI, PAYWALL_RESULT } = await ui();
+      const { result } = await RevenueCatUI.presentPaywallIfNeeded({
+        requiredEntitlementIdentifier: MONETIZATION.revenueCat.proEntitlement,
+        displayCloseButton: true,
+      });
+      switch (result) {
+        case PAYWALL_RESULT.PURCHASED:
+          return "purchased";
+        case PAYWALL_RESULT.RESTORED:
+          return "restored";
+        case PAYWALL_RESULT.NOT_PRESENTED:
+          return "notPresented";
+        case PAYWALL_RESULT.ERROR:
+          return "error";
+        default:
+          return "cancelled";
+      }
+    },
+    async customerCenter() {
+      const { RevenueCatUI } = await ui();
+      await RevenueCatUI.presentCustomerCenter();
     },
   };
 }

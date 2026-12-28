@@ -44,6 +44,7 @@
     "@capacitor/ios": "^8.7.2",
     "@capacitor/preferences": "^8.0.2",
     "@capacitor/splash-screen": "^8.0.3",
-    "@revenuecat/purchases-capacitor": "^15.5.1"
+    "@revenuecat/purchases-capacitor": "^15.5.2",
+    "@revenuecat/purchases-capacitor-ui": "^15.5.2"
   }
 }

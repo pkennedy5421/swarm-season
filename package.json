@@ -20,7 +20,11 @@
     "monetization:apply": "node scripts/apply-monetization-config.mjs",
     "monetization:release-check": "node scripts/apply-monetization-config.mjs --release",
     "test:monetization": "npx tsx scripts/sim-monetization.mjs",
-    "sim:economy": "npx -y tsx scripts/sim-economy.mjs"
+    "sim:economy": "npx -y tsx scripts/sim-economy.mjs",
+    "infra:install": "npm ci --prefix infra",
+    "infra:synth": "npm run build && npm run --prefix infra synth",
+    "infra:diff:dev": "npm run build && npm run --prefix infra diff:dev",
+    "infra:deploy:dev": "node scripts/deploy-stage.mjs dev"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",

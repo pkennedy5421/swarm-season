@@ -28,3 +28,15 @@ Android and iOS store builds wrap this web build with Capacitor (`android/`, `io
 The yard grid lives in `src/layout.ts` and Arrange yard's rules in `src/arrange.ts`; `npx tsx scripts/sim-layout.mjs` fails if any grid cell, holding any piece it takes, reaches a fence, the house or the HUD, or if pieces in different cells could overlap. `npx tsx scripts/sim-arrange.mjs` checks moving, storing and the saved layout. `npx tsx scripts/debug-everything-save.mjs` prints a save with everything bought.
 
 Every Shed card has an (i) that opens what it does, its numbers and the bugs it suits; the descriptions live in `src/shedInfo.ts`. `npx tsx scripts/sim-shed-info.mjs` fails if a card has none or if a number they quote no longer matches `src/game.ts`.
+
+## Deploy (AWS)
+
+The dev environment runs at https://dev.swarmseasons.com on S3 and CloudFront. With an AWS CLI session, deploy the current checkout with:
+
+```bash
+npm ci
+npm run infra:install
+npm run infra:deploy:dev
+```
+
+See `infra/README.md` for details.

@@ -19,6 +19,11 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 - Preview the Store in the browser with `npm run dev` at `http://127.0.0.1:4173/?store-demo` (development only).
 - See [docs/mobile-release.md](docs/mobile-release.md) and [docs/monetization.md](docs/monetization.md). Never commit keystores, certificates, passwords, or secrets.
 
+## AWS dev environment
+
+- `infra/` is an AWS CDK app whose only stack, `SwarmSeasonDevStack`, hosts the web build at https://dev.swarmseasons.com.
+- Deploy it with `npm run infra:install` then `npm run infra:deploy:dev`. Preview changes with `npm run infra:diff:dev`. See [infra/README.md](infra/README.md).
+
 ## Workflow
 
 - Never push straight to `main`. Work on a feature branch and open a pull request for review.

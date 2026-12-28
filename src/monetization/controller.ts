@@ -69,6 +69,10 @@ export interface StoreBackend {
    * store's subscription page where Customer Center can't open; rejects when neither can.
    */
   customerCenter?(): Promise<void>;
+  /** Links purchases to a signed-in player's account (RevenueCat `logIn`), so they restore on other devices. */
+  logIn?(appUserId: string): Promise<CustomerInfoLike>;
+  /** Back to an anonymous user after sign-out (RevenueCat `logOut`). Null when already anonymous. */
+  logOut?(): Promise<CustomerInfoLike | null>;
 }
 
 export interface AdConsent {
@@ -151,6 +155,12 @@ export class Monetization {
   private consentTask: Promise<AdConsent> | null = null;
   private storeTask: Promise<void> | null = null;
   private checkout: { productId: string; consumed: boolean; deferred: CustomerInfoLike[] } | null = null;
+  /** The signed-in player's ID for the store (null when signed out); undefined until the game says. */
+  private user: string | null | undefined;
+  /** The user the store is linked to; undefined until linked after the store starts. */
+  private linkedUser: string | null | undefined;
+  private storeStarted = false;
+  private linking: Promise<void> | null = null;
 
   constructor(
     private readonly host: GameHost,
@@ -219,7 +229,9 @@ export class Monetization {
         this.storeState = "loading";
         try {
           const info = await store.start((update) => this.applyInfo(update));
+          this.storeStarted = true;
           this.applyInfo(info);
+          await this.linkUser();
           await this.loadPrices();
           if (this.note === STORE_DOWN) this.note = "";
         } catch (error) {
@@ -233,6 +245,41 @@ export class Monetization {
       })();
     }
     return this.storeTask;
+  }
+
+  /**
+   * Links store purchases to the signed-in player (null after sign-out), so Remove ads, Pro and the purchase history
+   * follow the account to other devices. Applied once the store has started.
+   */
+  setUser(userId: string | null): Promise<void> {
+    this.user = userId;
+    return this.linkUser();
+  }
+
+  private linkUser(): Promise<void> {
+    if (!this.linking) {
+      this.linking = this.runLink().finally(() => {
+        this.linking = null;
+      });
+    }
+    return this.linking;
+  }
+
+  private async runLink(): Promise<void> {
+    // Loops when the player signs in or out again while a request runs.
+    for (;;) {
+      const store = this.store;
+      const target = this.user;
+      if (!store?.logIn || !store.logOut || !this.storeStarted || target === undefined || target === this.linkedUser) return;
+      try {
+        const info = target ? await store.logIn(target) : await store.logOut();
+        this.linkedUser = target;
+        this.applyInfo(info);
+      } catch (error) {
+        console.warn("Store account link failed:", describe(error));
+        return;
+      }
+    }
   }
 
   /**

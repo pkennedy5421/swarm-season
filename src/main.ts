@@ -151,6 +151,8 @@ import { TEXT_SIZES, resolveChoice } from "./settings";
 import { avatarSrc, bindSettings, displayName, settingsHtml, type SettingsTab } from "./settingsView";
 import { audioSupported, configureAudio, playSfx, setAudioHidden, unlockAudio } from "./audio";
 import { buzz, hapticsAvailable } from "./haptics";
+import { Accounts } from "./account/service";
+import { AccountView } from "./account/view";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -279,13 +281,31 @@ const shopHost = {
 };
 // Disabled until the platform check finishes; stays disabled on the web.
 let shop = new Monetization(shopHost, null, null);
+/** The signed-in player, for linking store purchases; undefined until accounts have loaded. */
+let purchasesUser: string | null | undefined;
 void createMonetization(shopHost).then((ready) => {
   shop = ready;
   if (!shop.enabled) return;
   if (ageGroup) shop.setAudience(ageGroup);
+  if (purchasesUser !== undefined) void shop.setUser(purchasesUser);
   void shop.start();
   if (state.phase === "shed" && !settingsOpen) renderUi();
 });
+// Optional sign-in and cloud saves; hidden where the host has no account-config.json.
+const accounts = new Accounts({
+  savesBlocked,
+  inWave: inWaveView,
+  pause: pauseGame,
+  setPurchasesUser: (userId) => {
+    purchasesUser = userId;
+    void shop.setUser(userId);
+  },
+  changed: () => {
+    if (!notice && !shop.adBeforeWave && (state.phase === "shed" || state.phase === "result" || state.phase === "resume")) renderUi();
+  },
+});
+const accountView = new AccountView(accounts, () => renderUi());
+void accounts.init();
 /** Buttons that can start the next wave; an interstitial may play before them. */
 const WAVE_STARTS = new Set(["next", "retry", "back"]);
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
@@ -370,14 +390,17 @@ document.addEventListener("visibilitychange", () => {
   setAudioHidden(document.hidden);
   if (!document.hidden) {
     shop.retryStore();
+    accounts.resume();
     return;
   }
   pauseGame();
   persist();
+  accounts.flush();
 });
 window.addEventListener("pagehide", () => {
   pauseGame();
   persist();
+  accounts.flush();
 });
 // Another tab wrote or cleared the save; stop autosaving here so the tabs don't revert each other.
 window.addEventListener("storage", (event) => {
@@ -504,6 +527,7 @@ function persist(): WriteResult {
   }
   const changed = result !== lastWrite;
   lastWrite = result;
+  if (result === "saved") accounts.noteSaved();
   const recovered = shop.noteSave(result);
   if ((changed || recovered) && state.phase === "shed") renderUi();
   return result;
@@ -1603,6 +1627,7 @@ function renderUi(): void {
         <button class="secondary" data-act="guide">Field Guide</button>
         <button class="secondary" data-act="daily">Daily</button>
         <button class="secondary" data-act="settings">Settings</button>
+        ${accountButton()}
       </div>
     </div>`;
     overlay.querySelector(".panel")?.addEventListener("pointerdown", (event) => {
@@ -1644,6 +1669,7 @@ function renderUi(): void {
           <button class="secondary" data-act="settings">Settings</button>
           ${night ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>` : ""}
           ${weekly && lost ? `<button class="secondary" data-act="leave-weekly">Leave weekly boss</button>` : ""}
+          ${accountButton()}
         </div>
       </div>
     </div>`;
@@ -1788,7 +1814,7 @@ function noticeHtml(kind: Notice): string {
   if (kind === "confirm-reset") {
     const keep = savesBlocked()
       ? `<p class="muted">Saving is off in this tab, so the save on this device stays as it is.</p>`
-      : `<p class="muted">This can't be undone in the game. Your name, avatar and settings stay.</p>`;
+      : `<p class="muted">This can't be undone in the game. Your name, avatar and settings stay.${accounts.signedIn ? " Your account's cloud save starts over too." : ""}</p>`;
     return `<div class="panel notice">
       <h1>Start over?</h1>
       <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${displayWave(state)}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
@@ -1930,6 +1956,7 @@ function shedHtml(): string {
         ${state.mode === "longNight" || state.mode === "weekly" ? "" : nightLine(waveStar(state) > 0 ? state.wave + 1 : state.wave)}
         ${state.weeklyBlueprints > 0 ? `<p class="muted">Blueprints ${state.weeklyBlueprints}: your next Tier or Mk step costs half.</p>` : ""}
         ${saveStatusHtml()}
+        ${accounts.signedIn ? `<p class="muted">Account: ${accounts.statusText()}</p>` : ""}
       </div>
       <div class="row shed-tabs">
         <button class="${tab === "offense" ? "" : "secondary"}" data-act="tab:offense">Offense</button>
@@ -1949,6 +1976,7 @@ function shedHtml(): string {
       <button class="secondary" data-act="guide">Field Guide</button>
       <button class="secondary" data-act="daily">Daily</button>
       ${modeButtons}
+      ${accountButton()}
       <button class="secondary" data-act="reset">Start over</button>
     </div>
   </div>`;
@@ -1964,6 +1992,11 @@ function undoBarHtml(): string {
     <p>Bought <strong>${last.label}</strong> for ${last.paid}<small>Full refund until the next wave${more}</small></p>
     <button class="secondary" data-act="undo">Undo</button>
   </div>`;
+}
+
+function accountButton(): string {
+  if (!accounts.enabled) return "";
+  return `<button class="secondary" data-act="account">${accounts.signedIn ? "Account" : "Sign in"}</button>`;
 }
 
 function saveStatusHtml(): string {
@@ -2636,6 +2669,10 @@ function onAction(act: string): void {
   }
   if (act === "ad-privacy") {
     void shop.privacyChoices();
+    return;
+  }
+  if (act === "account") {
+    accountView.show();
     return;
   }
   if (act === "age-change") {

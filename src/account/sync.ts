@@ -87,11 +87,14 @@ export function summarize(save: SaveLike): SaveSummary {
   };
 }
 
-/** Anything worth keeping: a wave past the first, a star, a trophy or a purchase. */
+/**
+ * Anything worth asking about: a purchase, a trophy, or more than the opening wave. A new device plays wave 1 before
+ * the player can reach Sign in, so that alone doesn't count (the replaced save is still backed up).
+ */
 export function hasProgress(save: SaveLike | null): boolean {
   if (!save) return false;
   const s = summarize(save);
-  return s.wave > 1 || s.stars > 0 || s.trophies > 0 || s.boughtCredits > 0 || (save.store?.grantedTx?.length ?? 0) > 0;
+  return s.wave > 2 || s.stars > 3 || s.trophies > 0 || s.boughtCredits > 0 || (save.store?.grantedTx?.length ?? 0) > 0;
 }
 
 /** A hash of the save without its activity clock, which changes on every autosave. */

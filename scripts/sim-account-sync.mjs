@@ -41,6 +41,7 @@ const furtherCloud = save((s) => {
 
 // --- progress and fingerprints -------------------------------------------------------------------------------
 check(!hasProgress(fresh), "a new game has no progress");
+check(!hasProgress(save((s) => ((s.wave = 2), (s.stars = [3])))), "only wave 1 cleared doesn't count (new devices play it before Sign in)");
 check(hasProgress(played), "wave 12 has progress");
 check(hasProgress(save((s) => (s.store.boughtCredits = 500))), "a purchase counts as progress");
 check(fingerprint(played) === fingerprint({ ...played, lastActiveAt: 99 }), "fingerprint ignores the activity clock");

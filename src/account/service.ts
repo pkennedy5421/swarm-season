@@ -262,6 +262,8 @@ export class Accounts {
         headers: { authorization: `Bearer ${session.idToken}`, "content-type": "application/json", ...init.headers },
       });
     } catch {
+      // The authorizer's 401 for an expired token has no CORS headers and fails like a network error here.
+      if (!retried) return this.api(path, init, true);
       throw new ApiError(0, "offline");
     }
     if (res.status === 401 && !retried) return this.api(path, init, true);

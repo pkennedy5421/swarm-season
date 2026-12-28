@@ -224,7 +224,12 @@ export class SwarmSeasonStack extends cdk.Stack {
       code: lambda.Code.fromAsset(path.join(__dirname, "../lambda/save-api")),
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
-      environment: { TABLE_NAME: saves.tableName, USER_POOL_ID: userPool.userPoolId },
+      environment: {
+        TABLE_NAME: saves.tableName,
+        USER_POOL_ID: userPool.userPoolId,
+        // capacitor://localhost and https://localhost are the iOS and Android app origins.
+        ALLOWED_ORIGINS: [siteOrigin, ...localOrigins, "capacitor://localhost", "https://localhost"].join(","),
+      },
       logGroup: new logs.LogGroup(this, "SaveApiLogs", {
         retention: logs.RetentionDays.ONE_MONTH,
         removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -233,16 +238,8 @@ export class SwarmSeasonStack extends cdk.Stack {
     saves.grantReadWriteData(saveFn);
     saveFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cognito-idp:AdminDeleteUser"], resources: [userPool.userPoolArn] }));
 
-    const api = new apigwv2.HttpApi(this, "SaveApi", {
-      apiName: `swarm-season-${stage}-saves`,
-      corsPreflight: {
-        allowHeaders: ["authorization", "content-type"],
-        allowMethods: [apigwv2.CorsHttpMethod.GET, apigwv2.CorsHttpMethod.PUT, apigwv2.CorsHttpMethod.DELETE],
-        // capacitor://localhost and https://localhost are the iOS and Android app origins.
-        allowOrigins: [siteOrigin, ...localOrigins, "capacitor://localhost", "https://localhost"],
-        maxAge: cdk.Duration.days(1),
-      },
-    });
+    // The Lambda answers CORS itself: API Gateway's CORS settings reject the iOS app's capacitor:// origin.
+    const api = new apigwv2.HttpApi(this, "SaveApi", { apiName: `swarm-season-${stage}-saves` });
     const stageCfn = api.defaultStage?.node.defaultChild as apigwv2.CfnStage;
     stageCfn.defaultRouteSettings = { throttlingRateLimit: 20, throttlingBurstLimit: 40 };
 
@@ -257,6 +254,7 @@ export class SwarmSeasonStack extends cdk.Stack {
       ["/account", apigwv2.HttpMethod.DELETE],
     ];
     for (const [routePath, method] of routes) api.addRoutes({ path: routePath, methods: [method], integration, authorizer });
+    api.addRoutes({ path: "/{proxy+}", methods: [apigwv2.HttpMethod.OPTIONS], integration });
 
     const authDomain = `${domain.domainName}.auth.${this.region}.amazoncognito.com`;
     const providerNames = providers.filter((p) => p !== cognito.UserPoolClientIdentityProvider.COGNITO).map((p) => p.name);

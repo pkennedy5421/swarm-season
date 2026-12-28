@@ -17,9 +17,25 @@ const MAX_NAME = 24;
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const cognito = new CognitoIdentityProviderClient({});
 
+const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "").split(",").filter(Boolean));
+
+function cors(event) {
+  const origin = event.headers?.origin;
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) return {};
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-headers": "authorization,content-type",
+    "access-control-allow-methods": "GET,PUT,DELETE,OPTIONS",
+    "access-control-max-age": "86400",
+    vary: "origin",
+  };
+}
+
+let corsHeaders = {};
+
 const json = (statusCode, body) => ({
   statusCode,
-  headers: { "content-type": "application/json", "cache-control": "no-store" },
+  headers: { "content-type": "application/json", "cache-control": "no-store", ...corsHeaders },
   body: body === undefined ? "" : JSON.stringify(body),
 });
 
@@ -130,6 +146,8 @@ async function deleteAccount(userId, username) {
 }
 
 export async function handler(event) {
+  corsHeaders = cors(event);
+  if (event.requestContext?.http?.method === "OPTIONS") return json(204);
   const claims = event.requestContext?.authorizer?.jwt?.claims ?? {};
   const userId = claims.sub;
   const username = claims["cognito:username"] ?? claims.username;

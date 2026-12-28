@@ -346,6 +346,11 @@ html.hc button.danger {
   color: #fff;
 }
 
+html.hc .settings-switch {
+  background: #fffdf6;
+  color: #1a1408;
+}
+
 html.hc .settings-switch[aria-checked="true"] {
   background: #1a2410;
   color: #fff;

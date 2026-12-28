@@ -8,6 +8,29 @@
 }
 .account-layer[hidden] { display: none; }
 
+.account-flash {
+  position: absolute;
+  z-index: 21;
+  top: max(14px, calc(env(safe-area-inset-top, 0px) + 8px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(92vw, 440px);
+  padding: 9px 16px;
+  border: 2px solid var(--wood-deep);
+  border-radius: 8px;
+  background: #f6f0e4f2;
+  color: var(--ink);
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 6px 18px #0006;
+  pointer-events: none;
+  animation: account-flash 6s ease forwards;
+}
+@keyframes account-flash {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 .panel.account {
   overflow-y: auto;
   gap: 10px;

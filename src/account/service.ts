@@ -88,6 +88,8 @@ export class Accounts {
   status: SyncStatus = "off";
   /** Last sync problem or outcome to show the player. */
   note = "";
+  /** What the sync just did before reloading the game ("Loaded your cloud save."), shown once as a banner. */
+  flash = "";
   conflict: Conflict | null = null;
   /** The player chose "Decide later"; the chooser stays closed until they open it from Account. */
   conflictDeferred = false;
@@ -124,7 +126,7 @@ export class Accounts {
     if (!this.config) return;
     this.status = "idle";
     try {
-      this.note = sessionStorage.getItem(RELOAD_NOTE_KEY) ?? "";
+      this.flash = sessionStorage.getItem(RELOAD_NOTE_KEY) ?? "";
       sessionStorage.removeItem(RELOAD_NOTE_KEY);
     } catch {
       // No session storage: no note.
@@ -442,7 +444,7 @@ export class Accounts {
       return;
     }
     this.setMeta(rev || (choice === "cloud" && carried === 0) ? { ...meta, adoptNext: true } : meta);
-    const outcome = choice === "cloud" ? "Loaded your account's save." : "Kept this device's save.";
+    const outcome = choice === "cloud" ? "Loaded your cloud save." : "Kept this device's save.";
     reloadWith(carried > 0 ? `${outcome} ${carried.toLocaleString("en-US")} purchased Credits from the other save were added.` : outcome);
   }
 

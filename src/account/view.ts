@@ -104,7 +104,20 @@ export class AccountView {
     return (this.layer.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value ?? "").trim();
   }
 
+  private showFlash(text: string): void {
+    const banner = document.createElement("div");
+    banner.className = "account-flash";
+    banner.setAttribute("role", "status");
+    banner.textContent = text;
+    this.layer.before(banner);
+    window.setTimeout(() => banner.remove(), 6000);
+  }
+
   render(): void {
+    if (this.accounts.flash) {
+      this.showFlash(this.accounts.flash);
+      this.accounts.flash = "";
+    }
     const show = this.visible;
     const focused = (document.activeElement as HTMLInputElement | null)?.name;
     if (show && !this.layer.hidden) this.capture();

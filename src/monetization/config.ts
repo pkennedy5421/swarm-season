@@ -76,8 +76,8 @@ export const MONETIZATION = {
   },
   /** Linked under the Pro plans, as the stores require for subscriptions. Release needs a privacy policy. */
   legal: {
-    termsUrl: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
-    privacyUrl: "",
+    termsUrl: "https://swarmseasons.com/terms",
+    privacyUrl: "https://swarmseasons.com/privacy",
   },
   products: {
     /** Consumables, cheapest first. Base rate 1,200 Credits for $0.99; bigger packs pay a bonus on that rate. */

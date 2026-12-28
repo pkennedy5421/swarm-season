@@ -839,7 +839,8 @@ try {
   check(testStoreProblems(config(real)).length === 0, "real keys pass the Test Store check");
   check(/iosApiKey is a RevenueCat Test Store key/.test(testStoreProblems(config({ ...real, iosApiKey: "test_abc" })).join()), "a test_ key in iosApiKey is refused");
   check(/androidApiKey is a RevenueCat Test Store key/.test(testStoreProblems(config({ ...real, androidApiKey: "test_abc" })).join()), "a test_ key in androidApiKey is refused");
-  const placeholders = releaseProblems(config({ useTestStore: false })).join();
+  check(MONETIZATION.legal.termsUrl === "https://swarmseasons.com/terms" && MONETIZATION.legal.privacyUrl === "https://swarmseasons.com/privacy", "Terms and Privacy point at swarmseasons.com");
+  const placeholders = [...releaseProblems(config({ useTestStore: false })), ...releaseProblems({ ...config({ useTestStore: false }), legal: { termsUrl: "", privacyUrl: "" } })].join();
   check(/iosApiKey is a placeholder/.test(placeholders) && /test ID/.test(placeholders) && /testing is true/.test(placeholders), "release check refuses placeholders", placeholders);
   check(/privacyUrl is empty/.test(placeholders), "release check wants a privacy policy link", placeholders);
   const ready = { ...config(real, { testing: false, appId: { android: "ca-app-pub-1~1", ios: "ca-app-pub-1~2" }, rewardedUnit: { android: "ca-app-pub-1/1", ios: "ca-app-pub-1/2" }, interstitialUnit: { android: "ca-app-pub-1/3", ios: "ca-app-pub-1/4" } }), legal: { termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" } };

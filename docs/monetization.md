@@ -146,8 +146,9 @@ US price differs).
 All IDs and keys are in `src/monetization/config.ts`: RevenueCat SDK keys, product IDs and Credit amounts,
 the `no_ads` and `swarm_season_pro` entitlements, the Pro plans and daily bonus, AdMob app and ad unit
 IDs, the reward and interstitial limits, and the Terms of Use and Privacy Policy links (`legal`) shown
-under the Pro plans with the auto-renewal notice the stores require. `legal.termsUrl` defaults to Apple's
-standard EULA; replace it if you publish your own terms.
+under the Pro plans with the auto-renewal notice the stores require: https://swarmseasons.com/terms and
+https://swarmseasons.com/privacy. Use the same two URLs in App Store Connect (app description or the
+custom EULA field) and in both store listings' privacy policy field.
 
 RevenueCat is configured once per app run, the first time the store is used (`Purchases.isConfigured`
 guards against a second `configure`), with debug logging while the Test Store is on.
@@ -361,7 +362,7 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 ### 5. Privacy policy, labels and forms
 
 The policy is published at https://swarmseasons.com/privacy (source `site/privacy.html`), with the Terms at
-https://swarmseasons.com/terms. The Store tab, the Pro plans' renewal notice (`legal` in the config; the release check requires an https privacy URL) and the age question link to both. It must say:
+https://swarmseasons.com/terms. The Store tab, the Pro plans' renewal notice (`legal` in the config; the release check requires an https privacy URL) and the age question link to both. Put the same URLs in both store listings. It must say:
 
 - AdMob shows ads and may collect device identifiers (IDFA/advertising ID), IP address and approximate
   location, and ad interaction data, for advertising, analytics and fraud prevention; personalized ads

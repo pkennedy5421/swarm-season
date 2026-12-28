@@ -1,6 +1,7 @@
 // Win rate per wave band for idle, casual and active players who all spend the same earned Credits.
 // npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,rematch,night] [--json=out.json] [--report] [--extras]
-// --report prints the numbers without failing on the targets.
+// --report prints the numbers without failing on the targets. The targets are for Normal difficulty.
+// --difficulty=relaxed|hard plays with that Settings difficulty; use it with --report.
 import * as data from "../src/data.ts";
 import { buy, copiesOwned, copyPrice, gunLevelOf, newGame, startWave, tick } from "../src/game.ts";
 import { roomFor } from "../src/arrange.ts";
@@ -184,6 +185,7 @@ function aim(state, rand, spread) {
 function play(mode, wave, strategy, trial, level = 0) {
   const rand = seeded(wave * 1000 + trial * 31 + strategy.length);
   const state = newGame();
+  if (args.difficulty) state.settings.gameplay.difficulty = args.difficulty;
   state.mode = mode;
   state.liveYard = mode !== "campaign";
   state.wave = mode === "longNight" ? 31 : wave;

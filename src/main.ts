@@ -95,7 +95,7 @@ import {
   threatNote,
   touchActivity,
 } from "./guide";
-import { blastShake, bombBlast, holdForBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
+import { blastShake, setBlastReducedMotion, bombBlast, holdForBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import { leaveApp, onBackButton } from "./native";
@@ -146,6 +146,10 @@ import { MONETIZATION, packBonus, packCredits, seasonMultiplier, seasonOf } from
 import { migrateLedger, rewardedCredits } from "./monetization/ledger";
 import { unavailableSaveNote } from "./monetization/controller";
 import { ageGateApplies, ageGateHtml, legalLinksHtml, readAgeGate, restoreAgeGroup, storeAgeGroup, storedAgeGroup, wireAgeGate, type AgeGroup } from "./age";
+import { TEXT_SIZES, resolveChoice } from "./settings";
+import { avatarSrc, bindSettings, displayName, settingsHtml, type SettingsTab } from "./settingsView";
+import { audioSupported, configureAudio, playSfx, setAudioHidden, unlockAudio } from "./audio";
+import { buzz, hapticsAvailable } from "./haptics";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -200,7 +204,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
 
 // Where the HUD choice lived before it moved into the save (v14).
 const OLD_HUD_PREF_KEY = "swarm-season-hud";
-const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle]";
+const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle], [data-settings]";
 
 type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab" | "confirm-sell" | "age";
 
@@ -260,12 +264,12 @@ const shopHost = {
   changed: () => {
     const result = persist();
     // While an interstitial is pending, the screen stays as runAction left it (buttons off).
-    if (state.phase === "shed" && !notice && !shop.adBeforeWave) renderUi();
+    if (state.phase === "shed" && !notice && !settingsOpen && !shop.adBeforeWave) renderUi();
     return result;
   },
   saveStatus: (): WriteResult => (savesBlocked() ? "blocked" : lastWrite),
   redraw: () => {
-    if (state.phase === "shed" && !notice && !shop.adBeforeWave) renderUi();
+    if (state.phase === "shed" && !notice && !settingsOpen && !shop.adBeforeWave) renderUi();
   },
 };
 // Disabled until the platform check finishes; stays disabled on the web.
@@ -275,11 +279,19 @@ void createMonetization(shopHost).then((ready) => {
   if (!shop.enabled) return;
   if (ageGroup) shop.setAudience(ageGroup);
   void shop.start();
-  if (state.phase === "shed") renderUi();
+  if (state.phase === "shed" && !settingsOpen) renderUi();
 });
 /** Buttons that can start the next wave; an interstitial may play before them. */
 const WAVE_STARTS = new Set(["next", "retry", "back"]);
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
+/** Settings is a view over the current screen, not a saved phase, so a reload never lands in it. */
+let settingsOpen = false;
+let settingsTab: SettingsTab = "profile";
+const reducedMotionMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
+const moreContrastMedia = window.matchMedia("(prefers-contrast: more)");
+let motionReduced = false;
+let highContrast = false;
+let textScale = 1;
 /** A press on the yard in Arrange yard: where it started and the copy under it, if any. */
 let arrangePress: { id: number; x: number; y: number; key: string | null; moved: boolean } | null = null;
 /** What the open sell confirm would sell. */
@@ -293,6 +305,12 @@ try {
 // The stylesheet sizes the phone button stacks from these.
 document.documentElement.style.setProperty("--side-clear", String(SIDE_CLEAR));
 document.documentElement.style.setProperty("--fence-bottom", String(FENCE_Y + FENCE_ART.below));
+applySettings();
+reducedMotionMedia.addEventListener("change", () => applySettings());
+moreContrastMedia.addEventListener("change", () => applySettings());
+// Browsers start audio only from a gesture; the first tap or key anywhere unlocks it.
+window.addEventListener("pointerdown", () => unlockAudio(), true);
+window.addEventListener("keydown", () => unlockAudio(), true);
 resize();
 window.addEventListener("resize", resize);
 new ResizeObserver(() => resize()).observe(canvas);
@@ -307,6 +325,13 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (notice) return;
+  if (settingsOpen) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSettings();
+    }
+    return;
+  }
   if (event.code === "Space") {
     if ((event.target as HTMLElement | null)?.id === "shed-purchasable") return;
     event.preventDefault();
@@ -337,6 +362,7 @@ hud.addEventListener("click", (event) => {
   if (event.detail === 0) onHudPress(target);
 });
 document.addEventListener("visibilitychange", () => {
+  setAudioHidden(document.hidden);
   if (!document.hidden) {
     shop.retryStore();
     return;
@@ -381,16 +407,22 @@ function frame(now: number): void {
       renderUi();
     }
   } else if (!paused && state.phase === "play") {
-    acc += dt;
+    // Game speed paces real time only; every simulation step stays the same size.
+    acc += dt * state.settings.gameplay.gameSpeed;
+    const before = { kills: state.kills, shots: state.shots.length, house: state.houseHp };
     while (acc >= STEP) {
       tick(state, STEP, gunShouldFire());
       acc -= STEP;
       // A spore patch can bring new bugs into a yard the bomb had emptied.
       if (bombCleared && state.bugs.some((bug) => bug.alive)) bombCleared = null;
     }
+    waveCues(before);
     if (state.phase !== "play") {
       const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
       const lost = state.houseHp <= 0 && waveNum > 3;
+      const held = !waveLost(state);
+      playSfx(held ? "win" : "lose");
+      buzz(held ? "success" : "error", vibrationOn());
       if (
         bombCleared === state &&
         !lost &&
@@ -417,7 +449,7 @@ function frame(now: number): void {
   shedRefreshTimer += dt;
   if (shedRefreshTimer >= 0.25) {
     shedRefreshTimer = 0;
-    if (shedPurchasableOnly && !notice && state.phase === "shed" && !shop.adBeforeWave && shedHtml() !== renderedShed) {
+    if (shedPurchasableOnly && !notice && !settingsOpen && state.phase === "shed" && !shop.adBeforeWave && shedHtml() !== renderedShed) {
       const scroll = overlay.querySelector<HTMLElement>(".panel.shed .shop")?.scrollTop ?? 0;
       const filterFocused = document.activeElement?.id === "shed-purchasable";
       renderUi();
@@ -434,6 +466,25 @@ function frame(now: number): void {
   draw();
   drawHud();
   requestAnimationFrame(frame);
+}
+
+/** House damage since the last hit sound, so slow chewing still thumps now and then. */
+let houseLoss = 0;
+
+/** Sounds and haptics for what changed during this frame's steps. */
+function waveCues(before: { kills: number; shots: number; house: number }): void {
+  if (state.shots.length > before.shots) playSfx("shot");
+  if (state.kills > before.kills) playSfx("kill");
+  houseLoss += Math.max(0, before.house - state.houseHp);
+  if (houseLoss >= 2) {
+    houseLoss = 0;
+    playSfx("hurt");
+    buzz("light", vibrationOn());
+  }
+}
+
+function vibrationOn(): boolean {
+  return state.settings.audio.vibration;
 }
 
 function persist(): WriteResult {
@@ -564,6 +615,7 @@ function onBack(): void {
   if (notice === "confirm-replace") return onAction("notice-unreadable");
   if (notice === "age" && ageChanging) return onAction("age-cancel");
   if (notice) return leaveApp();
+  if (settingsOpen) return closeSettings();
   // A purchase sheet or ad is open natively (it handles its own Back); the game waits for its result.
   if (shop.adBeforeWave || shop.busy) return;
   if (inWaveView() && !paused) {
@@ -590,6 +642,10 @@ function onHudPress(target: HTMLElement | null): boolean {
   }
   if (button.hasAttribute("data-hud-toggle")) {
     toggleHud();
+    return true;
+  }
+  if (button.hasAttribute("data-settings")) {
+    openSettings();
     return true;
   }
   const helper = button.getAttribute("data-helper");
@@ -630,6 +686,8 @@ function useHelper(kind: "bomb" | "kit" | "decoy"): void {
     const spent = state.bugBombs;
     toast = useBugBomb(state);
     if (state.bugBombs < spent) {
+      playSfx("bomb");
+      buzz("heavy", vibrationOn());
       bombBlast(before, state.bugs);
       if (bombClearedWave(state, before)) bombCleared = state;
     }
@@ -738,7 +796,11 @@ function draw(): void {
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);
   for (const drop of state.drops) drawDrop(drop.x, drop.y, drop.element, drop.age);
   const see = sight(state);
-  for (const bug of state.bugs) if (bug.alive && (!see || see(bug))) drawBug(bug);
+  for (const bug of state.bugs) {
+    if (!bug.alive || (see && !see(bug))) continue;
+    if (highContrast) drawContrastRing(bug);
+    drawBug(bug);
+  }
   drawFenceChips(ctx, state.fenceChips);
   drawShots(ctx, state.shots, state.time);
   for (const flash of state.zapFlashes) drawZapFlash(flash);
@@ -772,8 +834,8 @@ function draw(): void {
     ctx.font = "600 28px Georgia, 'Times New Roman', serif";
     ctx.textAlign = "center";
     ctx.fillText("Paused", laneCenterX(), 380);
-    ctx.font = "600 14px Georgia, 'Times New Roman', serif";
-    ctx.fillText(touchUi() ? "Tap ▶ to resume" : "Press Space to resume", laneCenterX(), 408);
+    ctx.font = `600 ${Math.round(14 * textScale)}px Georgia, 'Times New Roman', serif`;
+    ctx.fillText(touchUi() ? "Tap ▶ to resume" : "Press Space to resume", laneCenterX(), 408 + 8 * (textScale - 1));
     ctx.textAlign = "start";
   }
   if (countdown > 0) {
@@ -791,26 +853,31 @@ function draw(): void {
 function drawToast(): void {
   if (toastLife > 0 && toast) {
     const top = state.phase === "arrange" && !isWideYard() ? 214 : 120;
-    ctx.font = "600 15px Georgia, 'Times New Roman', serif";
-    const width = Math.max(210, ctx.measureText(toast).width + 36);
+    const size = Math.round(15 * textScale);
+    const height = Math.round(36 * textScale);
+    ctx.font = `600 ${size}px Georgia, 'Times New Roman', serif`;
+    const width = Math.min(yardViewW() - 8, Math.max(210, ctx.measureText(toast).width + 36));
     const parchment = getPaintKit().parchment;
     ctx.save();
-    ctx.globalAlpha = 0.92;
+    ctx.globalAlpha = highContrast ? 1 : 0.92;
     const toastX = laneCenterX() - width / 2;
-    ctx.drawImage(parchment, toastX, top, width, 36);
-    ctx.strokeStyle = "#5a4834";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(toastX + 0.5, top + 0.5, width - 1, 35);
+    if (highContrast) {
+      ctx.fillStyle = "#fffaf0";
+      ctx.fillRect(toastX, top, width, height);
+    } else ctx.drawImage(parchment, toastX, top, width, height);
+    ctx.strokeStyle = highContrast ? "#000000" : "#5a4834";
+    ctx.lineWidth = highContrast ? 3 : 2;
+    ctx.strokeRect(toastX + 0.5, top + 0.5, width - 1, height - 1);
     ctx.restore();
-    ctx.fillStyle = "#2a2112";
-    ctx.fillText(toast, toastX + 18, top + 23);
+    ctx.fillStyle = highContrast ? "#000000" : "#2a2112";
+    ctx.fillText(toast, toastX + 18, top + height / 2 + size * 0.35, width - 24);
   }
 }
 
 /** The closing-rush warning: a red band across the yard, pulsing while it shows. */
 function drawSwarmBanner(strength: number): void {
   const cx = laneCenterX();
-  const pulse = 1 + 0.06 * Math.sin(state.time * 14);
+  const pulse = motionReduced ? 1 : 1 + 0.06 * Math.sin(state.time * 14);
   ctx.save();
   ctx.globalAlpha = strength * 0.9;
   ctx.fillStyle = "#5a1410";
@@ -1107,6 +1174,23 @@ function drawCloud(x: number, y: number, life: number): void {
   ctx.globalAlpha = 1;
 }
 
+/** High contrast: a dark ring with a light core around each visible bug reads on every yard, day or night. */
+function drawContrastRing(bug: GameState["bugs"][number]): void {
+  if (bug.kind === "rumble" && bug.dug) return;
+  const r = BUGS[bug.kind].radius * pieceScale() * 1.45 + 3;
+  ctx.save();
+  if (bug.faded) ctx.globalAlpha = 0.5;
+  ctx.beginPath();
+  ctx.arc(bug.x, bug.y, r, 0, Math.PI * 2);
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.75;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawBug(bug: GameState["bugs"][number]): void {
   drawPaintedBug(ctx, bug, bar);
 }
@@ -1171,6 +1255,7 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
         <span data-hud="summary"></span><span class="hud-chevron" data-hud="chevron" aria-hidden="true"></span>
       </button>
       <button type="button" class="pause-btn" data-pause aria-label="Pause"></button>
+      <button type="button" class="settings-btn" data-settings aria-label="Settings" title="Settings"><span aria-hidden="true">⚙\uFE0E</span></button>
     </div>
     <div id="hud-boxes">
       <div class="topbar">
@@ -1486,6 +1571,10 @@ function lossText(): string {
 }
 
 function renderUi(): void {
+  if (!notice && settingsOpen) {
+    renderSettings();
+    return;
+  }
   if (notice) {
     overlay.innerHTML = noticeHtml(notice);
     if (notice === "age") wireAgeGate(overlay);
@@ -1504,10 +1593,11 @@ function renderUi(): void {
       <button data-act="claim-catch">Collect</button>
     </div>`;
   } else if (state.phase === "resume") {
-    overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1><p>Tap to continue</p><p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)}. The yard is paused.</p>
+    overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1>${profileHtml("Welcome back, ")}<p>Tap to continue</p><p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)}. The yard is paused.</p>
       <div class="row meta-row">
         <button class="secondary" data-act="guide">Field Guide</button>
         <button class="secondary" data-act="daily">Daily</button>
+        <button class="secondary" data-act="settings">Settings</button>
       </div>
     </div>`;
     overlay.querySelector(".panel")?.addEventListener("pointerdown", (event) => {
@@ -1537,7 +1627,7 @@ function renderUi(): void {
       ${news}
       ${night || weekly ? "" : nightLine(lost ? state.wave : state.wave + 1)}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}${night ? ` · Best ${state.longNightBest}` : ""}</p>
-      ${weeklyDone() ? "" : suggestionHtml(state)}
+      ${weeklyDone() || !hintsOn() ? "" : suggestionHtml(state)}
       <div class="panel-actions">
         <div class="row">
           ${primary}
@@ -1546,6 +1636,7 @@ function renderUi(): void {
         <div class="row meta-row">
           <button class="secondary" data-act="guide">Field Guide</button>
           <button class="secondary" data-act="daily">Daily</button>
+          <button class="secondary" data-act="settings">Settings</button>
           ${night ? `<button class="secondary" data-act="leave-night">Leave Long Night</button>` : ""}
           ${weekly && lost ? `<button class="secondary" data-act="leave-weekly">Leave weekly boss</button>` : ""}
         </div>
@@ -1590,13 +1681,109 @@ function renderUi(): void {
   if (!notice && state.phase === "shed") decorateShed(overlay, state);
 }
 
+function openSettings(): void {
+  if (notice || settingsOpen) return;
+  pauseGame();
+  settingsOpen = true;
+  renderUi();
+  overlay.querySelector<HTMLElement>("#settings-title")?.focus();
+}
+
+function closeSettings(): void {
+  if (!settingsOpen) return;
+  settingsOpen = false;
+  persist();
+  renderUi();
+}
+
+/** A wave is running, paused, or waiting to resume after a reload. */
+function settingsMidWave(): boolean {
+  return inWaveView() || state.phase === "resume" || (state.phase === "catch" && state.uiReturn === "resume");
+}
+
+function renderSettings(): void {
+  const body = overlay.querySelector<HTMLElement>(".settings-body");
+  const scroll = body?.scrollTop ?? 0;
+  const focusKey = settingsFocusKey(document.activeElement);
+  overlay.innerHTML = settingsHtml(state.settings, {
+    tab: settingsTab,
+    midWave: settingsMidWave(),
+    audioAvailable: audioSupported(),
+    hapticsAvailable: hapticsAvailable(),
+    device: { reducedMotion: reducedMotionMedia.matches, highContrast: moreContrastMedia.matches },
+  });
+  const root = overlay.firstElementChild as HTMLElement;
+  bindSettings(root, {
+    change: (apply, rerender) => {
+      apply(state.settings);
+      state.settings.updatedAt = Date.now();
+      applySettings();
+      persist();
+      if (rerender) renderSettings();
+    },
+    tab: (tab) => {
+      settingsTab = tab;
+      renderSettings();
+      overlay.querySelector<HTMLElement>(`[data-set-tab="${tab}"]`)?.focus();
+      const next = overlay.querySelector<HTMLElement>(".settings-body");
+      if (next) next.scrollTop = 0;
+    },
+    close: closeSettings,
+    preview: (kind) => {
+      if (kind === "sfx") playSfx("kill");
+      else buzz("heavy", vibrationOn());
+    },
+  });
+  const next = overlay.querySelector<HTMLElement>(".settings-body");
+  if (next && body) next.scrollTop = scroll;
+  if (focusKey) overlay.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
+}
+
+/** A selector that finds the same control after the panel redraws, so keyboard focus stays put. */
+function settingsFocusKey(el: Element | null): string | null {
+  if (!(el instanceof HTMLElement) || !overlay.contains(el)) return null;
+  for (const attr of ["data-set-tab", "data-set-avatar", "data-set-toggle", "data-set-range"]) {
+    const value = el.getAttribute(attr);
+    if (value) return `[${attr}="${value}"]`;
+  }
+  const choice = el.getAttribute("data-set-choice");
+  if (choice) return `[data-set-choice="${choice}"][data-value="${el.getAttribute("data-value")}"]`;
+  return el.id ? `#${el.id}` : null;
+}
+
+/** Applies display, motion and audio settings; device preferences fill in "Match device". */
+function applySettings(): void {
+  const { accessibility: access, audio } = state.settings;
+  motionReduced = resolveChoice(access.reducedMotion, reducedMotionMedia.matches);
+  highContrast = resolveChoice(access.highContrast, moreContrastMedia.matches);
+  textScale = TEXT_SIZES[access.textSize].scale;
+  const root = document.documentElement;
+  root.classList.toggle("hc", highContrast);
+  root.classList.toggle("reduce-motion", motionReduced);
+  root.classList.toggle("text-large", textScale > 1);
+  root.style.setProperty("--text-scale", String(textScale));
+  setBlastReducedMotion(motionReduced);
+  configureAudio(audio);
+}
+
+function hintsOn(): boolean {
+  return state.settings.gameplay.hints;
+}
+
+/** The player's avatar and name, for Seed Shed and the welcome back screen, once a name is set. */
+function profileHtml(greeting: string): string {
+  const { profile } = state.settings;
+  if (!profile.name) return "";
+  return `<p class="profile-line"><img class="profile-avatar" src="${avatarSrc(profile.avatar)}" alt="">${greeting}<strong>${escapeHtml(displayName(state.settings))}</strong></p>`;
+}
+
 function noticeHtml(kind: Notice): string {
   if (kind === "age") return ageGateHtml(new Date(), ageChanging);
   if (kind === "confirm-sell") return sellNoticeHtml();
   if (kind === "confirm-reset") {
     const keep = savesBlocked()
       ? `<p class="muted">Saving is off in this tab, so the save on this device stays as it is.</p>`
-      : `<p class="muted">This can't be undone in the game.</p>`;
+      : `<p class="muted">This can't be undone in the game. Your name, avatar and settings stay.</p>`;
     return `<div class="panel notice">
       <h1>Start over?</h1>
       <p>This deletes your whole yard: <strong>${state.credits} Credits</strong>, wave ${displayWave(state)}, house tier ${state.houseTier}, every gun and defense, and your Field Guide (${discoveredCount(state)}/${Object.keys(BUGS).length}).</p>
@@ -1727,8 +1914,10 @@ function shedHtml(): string {
           <input type="checkbox" id="shed-purchasable" ${shedPurchasableOnly ? "checked" : ""} ${shop.adBeforeWave ? "disabled" : ""}>
           <span>Purchasable only</span>
         </label>
+        <button type="button" class="secondary settings-gear" data-act="settings" aria-label="Settings" title="Settings"><span aria-hidden="true">⚙\uFE0E</span></button>
       </div>
       <div class="shed-status">
+        ${profileHtml("")}
         <p>${state.credits} Credits · House tier ${state.houseTier} · ${state.fenceMaterial} fence</p>
         <p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)} · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length} · Streak ${state.streak || 0}</p>
         <p class="muted">Live Yard ${liveYardActive(state) ? (liveForced ? "forced on" : "on") : "off"}${state.houseTier < 3 && !liveForced ? " · unlocks at Cottage" : ""}</p>
@@ -1745,7 +1934,7 @@ function shedHtml(): string {
         ${shop.enabled ? `<button class="${tab === "store" ? "" : "secondary"}" data-act="tab:store">Store</button>` : ""}
       </div>
     </div>
-    <div class="shed-advice">${weeklyDone() ? "" : suggestionHtml(state)}${undoBarHtml()}</div>
+    <div class="shed-advice">${weeklyDone() || !hintsOn() ? "" : suggestionHtml(state)}${undoBarHtml()}</div>
     <div class="shop">
       ${content}
     </div>
@@ -1854,7 +2043,7 @@ function wonHtml(): string {
       <p>${body}</p>
       ${rematchDone ? "" : `<p>${end.next}</p>`}
       <p class="muted">${state.credits} Credits · Guide ${discoveredCount(state)}/${Object.keys(BUGS).length}</p>
-      ${rematchDone ? "" : suggestionHtml(state)}
+      ${rematchDone || !hintsOn() ? "" : suggestionHtml(state)}
       <div class="row panel-actions">
         ${main}
         <button class="secondary" data-act="shed">Seed Shed</button>
@@ -2408,6 +2597,7 @@ function onAction(act: string): void {
   }
   if (act.startsWith("buy:")) {
     const result = buy(state, act.slice(4));
+    if (result === "Bought") playSfx("buy");
     // The undo bar says what was bought.
     state.message = result === "Bought" ? "" : result;
     persist();
@@ -2452,6 +2642,10 @@ function onAction(act: string): void {
     if (state.phase === "guide" || state.phase === "daily") state.phase = "shed";
     persist();
     renderUi();
+    return;
+  }
+  if (act === "settings") {
+    openSettings();
     return;
   }
   if (act === "guide") {
@@ -2673,11 +2867,12 @@ function onAction(act: string): void {
   }
   if (act === "reset-confirm") {
     if (!savesBlocked()) clearSave();
-    const { hudOpen, store } = state;
+    const { hudOpen, store, settings } = state;
     state = newGame();
     shedPurchasableOnly = false;
     state.hudOpen = hudOpen;
     state.store = store;
+    state.settings = settings;
     notice = null;
     persist();
     renderUi();

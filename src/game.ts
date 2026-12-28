@@ -95,6 +95,7 @@ import {
 } from "./tiers";
 import { migrateLegacyLayout, nearestPlaced, pieceCount, placedSpots, settleYard, spotOf, standingSpots, type YardLayout } from "./arrange";
 import { backfillLedger, clearUndo, dropRetiredLedger, migrateGunLedger, purchaseSnapshot, reconcileLedger, recordPurchase, retiredRefund, validUndoEntry, type PaidLedger, type UndoEntry } from "./sell";
+import { defaultSettings, difficultyHp, migrateSettings, type Settings } from "./settings";
 import { defenseScale, laneCenterX, laneDist, laneDx, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX, pieceScale, remapLaneX, unmapLaneX } from "./yard";
 
 export type Phase = "play" | "result" | "shed" | "resume" | "won" | "catch" | "guide" | "daily" | "seasons" | "arrange";
@@ -399,6 +400,8 @@ export interface GameState {
   weeklyWeek: string;
   /** Player preference: show the full wave info boxes. Hidden by default so they don't cover bugs. */
   hudOpen: boolean;
+  /** Profile, audio, accessibility and gameplay choices. Kept across Start over. */
+  settings: Settings;
 }
 
 export { FENCE_Y, FENCE2_Y, FENCE3_Y };
@@ -566,6 +569,7 @@ export function newGame(): GameState {
     longNightWave: 1,
     longNightBest: 0,
     hudOpen: false,
+    settings: defaultSettings(),
   };
 }
 
@@ -685,6 +689,8 @@ export function migrateSave(raw: GameState): GameState {
   if (merged.longNightBest == null) merged.longNightBest = 0;
   // Before v14 this lived in its own storage key; every save starts hidden again.
   if (typeof merged.hudOpen !== "boolean") merged.hudOpen = false;
+  // v25: settings arrive as defaults; a later settings shape migrates inside migrateSettings by its own version.
+  merged.settings = (raw.version ?? 0) < 25 ? defaultSettings() : migrateSettings(raw.settings);
   // Before v12 each of these was a single piece with its own health and cooldown fields.
   const single = raw as Partial<GameState> & { nailHp?: number; nailCd?: number; zapPoleCd?: number };
   if (!Array.isArray(single.nailHps)) merged.nailHps = single.nailOwned ? [single.nailHp ?? merged.nailMax] : [];
@@ -1106,7 +1112,7 @@ function spawnDue(state: GameState): void {
 function addBug(state: GameState, kind: BugKind, x: number, y: number): Bug {
   const def = BUGS[kind];
   const mercy = state.losses >= 2 ? Math.max(0.85, 1 - 0.05 * (state.losses - 1)) : 1;
-  const hp = Math.round(def.hp * mercy * threatScale(state));
+  const hp = Math.round(def.hp * mercy * threatScale(state) * difficultyHp(state));
   state.bugs.push({
     id: state.nextId++,
     kind,
@@ -2598,7 +2604,7 @@ function settle(state: GameState, lost: boolean): void {
     return;
   }
   state.phase = "result";
-  const ironTip = state.bugs.some((bug) => bug.alive && bug.ironback)
+  const ironTip = state.settings?.gameplay.hints !== false && state.bugs.some((bug) => bug.alive && bug.ironback)
     ? " Ironbacks walk past your defenses: only your gun and Bug Bombs hurt them."
     : "";
   state.message = lost

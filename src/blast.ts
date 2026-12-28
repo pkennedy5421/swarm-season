@@ -100,7 +100,13 @@ let shake = 0;
 const SHAKE_TIME = 0.45;
 
 const motionPreference = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-const reducedMotion = motionPreference?.matches ?? false;
+let reducedMotion = motionPreference?.matches ?? false;
+
+/** The game passes the player's Reduced motion setting, which defaults to the device preference. */
+export function setBlastReducedMotion(on: boolean): void {
+  reducedMotion = on;
+  if (on) shake = 0;
+}
 
 const CLOD_COLORS = ["#5a4630", "#6e5638", "#4a3a26", "#7a8a48", "#56702e", "#8a7350"];
 const EMBER_COLORS = ["#fff4c0", "#ffd060", "#ff9a30", "#ff6a20"];

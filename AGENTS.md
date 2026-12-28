@@ -57,7 +57,7 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 
 ## Saves
 
-- `SAVE_VERSION` in `src/data.ts` is currently **24**. Check the latest `main` before changing it.
+- `SAVE_VERSION` in `src/data.ts` is currently **25**. Check the latest `main` before changing it.
 - When the saved data changes, increment `SAVE_VERSION` by one and add a chained migration to `migrateSave` in `src/game.ts`. Retain earlier migrations so every older save upgrades in order to the current version. Each migration must run only once.
 - If another change lands a new save version first, rebase and renumber your migration to follow it. Update the version history comment and the simulations that pin the version.
 - Preserve existing progress, Credits, items, yard layout, and purchase records. Never reset a save to handle a schema change.
@@ -80,6 +80,7 @@ Run simulations in `scripts/sim-*.mjs` with `npx tsx`; `tsx` is not a project de
 - Shop and economy: `sim-shed-info.mjs`, `sim-shed-filter.mjs`, `sim-sell.mjs`, `sim-suggestions.mjs`, `sim-economy.mjs` (also `npm run sim:economy`).
 - Combat and progression: `sim-difficulty.mjs`, `sim-late-defense.mjs`, `sim-night.mjs`, `sim-summer.mjs`, `sim-autumn.mjs`, `sim-winter.mjs`, `sim-endgame.mjs`.
 - Monetization: `npm run test:monetization`.
+- Settings (profile, audio, accessibility, difficulty, speed, hints): `sim-settings.mjs`.
 
 Run the type check, build, and relevant simulations before opening or updating a PR. For broad gameplay changes, run every simulation:
 

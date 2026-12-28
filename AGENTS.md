@@ -21,8 +21,11 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 
 ## AWS dev environment
 
-- `infra/` is an AWS CDK app whose only stack, `SwarmSeasonDevStack`, hosts the web build at https://dev.swarmseasons.com.
-- Deploy it with `npm run infra:install` then `npm run infra:deploy:dev`. Preview changes with `npm run infra:diff:dev`. See [infra/README.md](infra/README.md).
+- `infra/` is an AWS CDK app whose only stack, `SwarmSeasonDevStack` (`us-east-1`), hosts the web build at https://dev.swarmseasons.com. S3 and CloudFront serve it as a public static site with no backend. See [infra/README.md](infra/README.md).
+- This dev site is separate from https://swarm-season.apps.grok.bot. Each site keeps its own saves, and publishing one does not update the other.
+- `infra/` has its own dependencies (`npm run infra:install`). The root type check covers only `src/`, so after changing infrastructure run `npm run --prefix infra build` and `npm run infra:synth`. With an AWS session, `npm run infra:diff:dev` previews what a deploy would change.
+- Deploys are manual. Run `npm run infra:deploy:dev` only when the user explicitly asks or approves. `scripts/deploy-stage.mjs` then builds the current checkout, replaces the shared dev site with it, and applies changes without a confirmation prompt. Review the diff first.
+- Use the existing AWS CLI session. Keep AWS credentials out of the repo and out of `dist/`, and leave other stacks and the `swarmseasons.com` hosted zone alone.
 
 ## Workflow
 

@@ -97,10 +97,17 @@ export function hasProgress(save: SaveLike | null): boolean {
   return s.wave > 2 || s.stars > 3 || s.trophies > 0 || s.boughtCredits > 0 || (save.store?.grantedTx?.length ?? 0) > 0;
 }
 
-/** A hash of the save without its activity clock, which changes on every autosave. */
+/**
+ * Fields that opening the game or moving between screens rewrites without any progress: the activity clock, the
+ * screen, an Overnight Catch not yet collected (collecting it changes Credits), and the Undo list the catch clears.
+ * They still sync inside the save; they just don't make a save count as changed.
+ */
+const SESSION_FIELDS = new Set(["lastActiveAt", "phase", "uiReturn", "pendingCatch", "message", "undo", "shedTab", "guideFocus"]);
+
+/** A hash of the save's progress, ignoring SESSION_FIELDS. */
 export function fingerprint(save: SaveLike | null): string {
   if (!save) return "";
-  const { lastActiveAt: _ignored, ...rest } = save;
+  const rest = Object.fromEntries(Object.entries(save).filter(([key]) => !SESSION_FIELDS.has(key)));
   const text = JSON.stringify(rest);
   // cyrb53
   let h1 = 0xdeadbeef;

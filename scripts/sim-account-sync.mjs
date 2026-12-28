@@ -46,6 +46,12 @@ check(hasProgress(played), "wave 12 has progress");
 check(hasProgress(save((s) => (s.store.boughtCredits = 500))), "a purchase counts as progress");
 check(fingerprint(played) === fingerprint({ ...played, lastActiveAt: 99 }), "fingerprint ignores the activity clock");
 check(fingerprint(played) !== fingerprint({ ...played, credits: 1 }), "fingerprint sees Credits");
+{
+  // phaseAfterLoad on another device: Overnight Catch screen, its pending Credits, cleared Undo.
+  const reopened = { ...clone(played), phase: "catch", uiReturn: "shed", pendingCatch: 24, undo: [], lastActiveAt: 77 };
+  check(fingerprint(played) === fingerprint(reopened), "just opening the game doesn't count as a change");
+  check(decide(raw(reopened), cloudOf(furtherCloud, 6), metaFor(USER, 4, played, 0), USER, SAVE_VERSION).kind === "pull", "a device that only reopened the game takes newer cloud progress");
+}
 check(moreProgress(played, furtherCloud) === "cloud", "more stars wins");
 check(moreProgress(save((s) => (s.lastActiveAt = 9)), save((s) => (s.lastActiveAt = 3))) === "local", "a tie goes to the most recent play");
 

@@ -80,7 +80,7 @@ export function ageGateHtml(now: Date, changing: boolean): string {
       <label>Month<select id="age-month"><option value="" selected>Month</option>${months}</select></label>
       <label>Year<select id="age-year"><option value="" selected>Year</option>${years}</select></label>
     </div>
-    <p class="muted">Your answer stays on this device.</p>
+    <p class="muted">Your answer isn't sent to us.</p>
     <div class="panel-actions">
       <button data-act="age-submit" disabled>Continue</button>
       ${changing ? `<button class="secondary" data-act="age-cancel">Cancel</button>` : ""}

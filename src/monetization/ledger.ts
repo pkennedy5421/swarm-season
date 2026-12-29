@@ -223,13 +223,17 @@ export interface ReconcileResult {
   adsRemoved: boolean;
   adsChanged: boolean;
   pro: boolean;
+  /** Pro turned on or off. */
   proChanged: boolean;
+  /** Anything saved about Pro changed: on/off, product, expiry or renewal. */
+  proUpdated: boolean;
   /** Credits from today's Pro bonus, granted by this call. */
   proBonus: number;
 }
 
-/** Copies the Pro entitlement into the ledger; returns whether Pro turned on or off. */
-function applyPro(ledger: StoreLedger, entitlement: EntitlementLike | undefined): boolean {
+/** Copies the Pro entitlement into the ledger; reports whether Pro turned on or off, and whether anything changed. */
+function applyPro(ledger: StoreLedger, entitlement: EntitlementLike | undefined): { changed: boolean; updated: boolean } {
+  const before = [ledger.pro, ledger.proProduct, ledger.proExpiresAt, ledger.proWillRenew].join("|");
   const pro = Boolean(entitlement);
   const changed = pro !== ledger.pro;
   ledger.pro = pro;
@@ -237,13 +241,14 @@ function applyPro(ledger: StoreLedger, entitlement: EntitlementLike | undefined)
     ledger.proProduct = "";
     ledger.proExpiresAt = 0;
     ledger.proWillRenew = false;
-    return changed;
+  } else {
+    const expires = entitlement.expirationDate ? Date.parse(entitlement.expirationDate) : NaN;
+    ledger.proProduct = entitlement.productIdentifier ?? "";
+    ledger.proExpiresAt = Number.isFinite(expires) ? expires : 0;
+    ledger.proWillRenew = entitlement.willRenew === true;
   }
-  const expires = entitlement.expirationDate ? Date.parse(entitlement.expirationDate) : NaN;
-  ledger.proProduct = entitlement.productIdentifier ?? "";
-  ledger.proExpiresAt = Number.isFinite(expires) ? expires : 0;
-  ledger.proWillRenew = entitlement.willRenew === true;
-  return changed;
+  const after = [ledger.pro, ledger.proProduct, ledger.proExpiresAt, ledger.proWillRenew].join("|");
+  return { changed, updated: before !== after };
 }
 
 /**
@@ -264,10 +269,6 @@ export function grantProBonus(holder: LedgerHolder, info: CustomerInfoLike): num
   return credits;
 }
 
-/** Whether today's Pro bonus (by this device's clock) is still to come. */
-export function proBonusDue(ledger: StoreLedger, now = Date.now()): boolean {
-  return ledger.pro && dayKey(now) > ledger.proBonusDay;
-}
 
 /**
  * Applies what RevenueCat knows: the Remove ads entitlement, and every credit pack bought on this install
@@ -281,7 +282,7 @@ export interface CompletedCheckout {
 }
 
 export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | undefined, completed?: CompletedCheckout): ReconcileResult {
-  if (!info) return { granted: 0, adsRemoved: holder.store.adsRemoved, adsChanged: false, pro: holder.store.pro, proChanged: false, proBonus: 0 };
+  if (!info) return { granted: 0, adsRemoved: holder.store.adsRemoved, adsChanged: false, pro: holder.store.pro, proChanged: false, proUpdated: false, proBonus: 0 };
   const firstSeen = info.firstSeen ? Date.parse(info.firstSeen) : NaN;
   if (Number.isFinite(firstSeen) && !holder.store.sinceFromServer) {
     holder.store.since = firstSeen;
@@ -289,7 +290,7 @@ export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | 
   }
   const active = info.entitlements?.active ?? {};
   holder.store.removeAdsOwned = Boolean(active[MONETIZATION.revenueCat.noAdsEntitlement]);
-  const proChanged = applyPro(holder.store, active[MONETIZATION.revenueCat.proEntitlement]);
+  const { changed: proChanged, updated: proUpdated } = applyPro(holder.store, active[MONETIZATION.revenueCat.proEntitlement]);
   const owned = holder.store.removeAdsOwned || holder.store.pro;
   const adsChanged = owned !== holder.store.adsRemoved;
   holder.store.adsRemoved = owned;
@@ -321,7 +322,7 @@ export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | 
     if (tx === current) completed?.onGranted();
   }
   const proBonus = grantProBonus(holder, info);
-  return { granted, adsRemoved: owned, adsChanged, pro: holder.store.pro, proChanged, proBonus };
+  return { granted, adsRemoved: owned, adsChanged, pro: holder.store.pro, proChanged, proUpdated, proBonus };
 }
 
 export function dayKey(now: number): string {

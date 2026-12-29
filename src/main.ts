@@ -2442,29 +2442,33 @@ function proRows(unsaved: boolean): string[] {
     ];
   }
   const pitch = `No ads, plus +${daily} Credits every day you play. The bonus scales with your season.`;
+  const monthly = shop.proOffers.find((offer) => offer.plan === "monthly");
+  const plans = shop.proOffers
+    .map((offer) => {
+      const act = `pro:${offer.packageId}`;
+      let detail = offer.plan === "monthly" ? "Renews monthly. Cancel anytime." : offer.plan === "yearly" ? "Renews yearly. Cancel anytime." : "One payment. Pro for good.";
+      if (offer.plan === "yearly" && monthly?.price && offer.price && monthly.currencyCode === offer.currencyCode) {
+        const saving = Math.round((1 - offer.price / (monthly.price * 12)) * 100);
+        if (saving > 0) detail = `Renews yearly: ${saving}% less than monthly.`;
+      }
+      return storeRow(act, `Pro ${PRO_PLAN_NAMES[offer.plan]}`, detail, shop.busy === act ? "…" : offer.priceString, !ready || busy || unsaved, "pro-plan");
+    })
+    .filter(Boolean);
   const rows: string[] = [];
   if (shop.hasPaywall) {
     rows.push(storeRow("pro-paywall", "Swarm Season Pro", pitch, shop.busy === "paywall" ? "…" : "See Pro", !ready || busy || unsaved, "pro"));
-  } else if (!shedPurchasableOnly) {
-    // No published paywall: the plan rows below are how Pro is bought.
+  } else if (plans.length || !shedPurchasableOnly) {
+    // No published paywall: the plan rows below are how Pro is bought, and they always come with this pitch.
     const detail = shop.proOffers.length ? `${pitch} Pick a plan:` : ready ? `${pitch} Not on sale right now.` : pitch;
     rows.push(`<div class="item store-item pro pro-header"><div><strong>Swarm Season Pro</strong><small>${detail}</small></div></div>`);
   }
-  const monthly = shop.proOffers.find((offer) => offer.plan === "monthly");
-  for (const offer of shop.proOffers) {
-    const act = `pro:${offer.packageId}`;
-    let detail = offer.plan === "monthly" ? "Renews monthly. Cancel anytime." : offer.plan === "yearly" ? "Renews yearly. Cancel anytime." : "One payment. Pro for good.";
-    if (offer.plan === "yearly" && monthly?.price && offer.price && monthly.currencyCode === offer.currencyCode) {
-      const saving = Math.round((1 - offer.price / (monthly.price * 12)) * 100);
-      if (saving > 0) detail = `Renews yearly: ${saving}% less than monthly.`;
-    }
-    rows.push(storeRow(act, `Pro ${PRO_PLAN_NAMES[offer.plan]}`, detail, shop.busy === act ? "…" : offer.priceString, !ready || busy || unsaved, "pro-plan"));
-  }
-  if (shop.proOffers.length && !shedPurchasableOnly) {
+  rows.push(...plans);
+  // The stores require the renewal terms and links wherever a plan can be bought, filter or not.
+  if (plans.length) {
     const { termsUrl, privacyUrl } = MONETIZATION.legal;
     const links = [termsUrl && `<a href="${escapeHtml(termsUrl)}" target="_blank" rel="noopener">Terms of Use</a>`, privacyUrl && `<a href="${escapeHtml(privacyUrl)}" target="_blank" rel="noopener">Privacy Policy</a>`].filter(Boolean);
     rows.push(
-      `<p class="store-season muted">Monthly and Yearly renew automatically at the price shown until you cancel in your App Store or Google Play account, at least 24 hours before the period ends.${links.length ? ` ${links.join(" · ")}` : ""}</p>`,
+      `<p class="store-season muted pro-terms">Monthly and Yearly renew automatically at the price shown until you cancel in your App Store or Google Play account, at least 24 hours before the period ends.${links.length ? ` ${links.join(" · ")}` : ""}</p>`,
     );
   }
   return rows;

@@ -22,3 +22,13 @@ Reviewed local commit `98cc6fa` against `origin/main` and checked the additional
 - `sim-monetization`, `sim-save` and `sim-integration` passed on Node 22, including daily bonus deduplication, v25 migration and preservation of permanent Remove ads ownership.
 - Targeted controller checks reproduced findings 1, 3, 4 and 5. Finding 2 was identified by tracing the Store rendering conditions.
 - Native Android and iOS builds were not verified. GitHub reported no CI checks at review time.
+
+### Response
+
+All five findings hold up and are fixed. Each one has a test in `scripts/sim-monetization.mjs`, and each test fails with its fix reverted. None is declined.
+
+1. **Fixed: interstitials after Pro lapses.** The controller remembers whether ads were off at the last save. When the last ad-free entitlement ends (for example, a lapse reported by the listener after a launch with Pro), it runs the existing consent flow (`prepareAds`), so interstitials become due again. A player who owns Remove ads still never sees the consent prompts at launch or after Pro lapses.
+2. **Fixed: Purchasable only.** Whenever a Pro plan button is visible, the Store also shows the Pro pitch (the header card when no paywall is published, or the See Pro card when one is) and the auto-renewal notice with Terms of Use and Privacy Policy links, whether the filter is on or off. Checked in the browser at 1280×800 and 390×844, with and without a published paywall.
+3. **Fixed: same-day refreshes.** `refreshPro` now runs whenever Pro is active, still at most once a minute, instead of only when a day's bonus is due. A lapse later the same day is found the next time the Store opens. The bonus is still deduplicated by RevenueCat's server date, so these extra refreshes never pay twice.
+4. **Fixed: failed offering.** A failed offering load is remembered and retried when the Store opens again or the app resumes. Credit packs stay available meanwhile, and a loaded offering isn't fetched again.
+5. **Fixed: renewal changes.** `reconcile` now reports `proUpdated` when Pro's on/off state, product, expiry or renewal changes. The controller saves and redraws on it. Tested: a cancellation through the listener while Pro stays active saves, and the end date and renewal flag survive a reload.

@@ -1146,7 +1146,7 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   check(state.credits === before + 2 * BONUS, "next day's bonus arrives", state.credits - before);
   check(/today's Swarm Season Pro bonus/.test(shop.note), "bonus note", shop.note);
   shop.refreshPro();
-  check(store.refreshes === refreshes + 1, "no refresh once today's bonus is in", store.refreshes);
+  check(store.refreshes === refreshes + 1, "refreshes are throttled to one a minute", store.refreshes);
 
   // Device clock wound ahead while RevenueCat's day hasn't changed: a refresh, but no grant.
   clock.now += 3 * DAY;
@@ -1169,6 +1169,88 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   store.serverNow += DAY;
   const lapsed = reconcile(state, store.info());
   check(lapsed.proChanged && !state.store.pro && !state.store.adsRemoved && lapsed.proBonus === 0, "lapsed Pro turns ads back on", lapsed);
+}
+
+// Review finding 3: a same-day lapse is found on the next Store open, after today's bonus was claimed.
+{
+  const { state, store, shop, clock } = setup();
+  await shop.start();
+  await shop.buyPro(MONTHLY);
+  const credits = state.credits;
+  store.pro = null;
+  clock.now += 2 * 60 * 1000;
+  const refreshes = store.refreshes ?? 0;
+  shop.retryStore();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(store.refreshes === refreshes + 1 && !state.store.pro && !state.store.adsRemoved, "same-day lapse found on Store open", state.store.pro);
+  check(state.credits === credits, "the refresh pays no second bonus");
+  shop.retryStore();
+  check(store.refreshes === refreshes + 1, "no refreshes without Pro");
+}
+
+// Review finding 1: when Pro lapses after a launch with Pro, the ad consent flow and interstitials come back.
+{
+  const { state, store, shop, ads, clock } = setup();
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  state.store.pro = true;
+  state.store.adsRemoved = true;
+  await shop.start();
+  check(ads.prepared === 0, "launch with Pro skips ad consent");
+  store.pro = null;
+  store.listener(store.info());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(ads.prepared === 1 && shop.consent?.canRequestAds, "Pro lapse prepares ads", ads.prepared);
+  state.wave = 20;
+  state.phase = "result";
+  state.store.wavesSinceInterstitial = 10;
+  state.store.lastInterstitialAt = clock.now - DAY;
+  check(shop.interstitialDue(), "interstitials due again after Pro lapses");
+
+  const owner = setup();
+  owner.store.noAds = true;
+  owner.store.subscribe(MONETIZATION.pro.plans[0]);
+  Object.assign(owner.state.store, { pro: true, adsRemoved: true, removeAdsOwned: true });
+  await owner.shop.start();
+  owner.store.pro = null;
+  owner.store.listener(owner.store.info());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(owner.ads.prepared === 0 && owner.state.store.adsRemoved, "Remove ads owners still skip ad consent after Pro lapses", owner.ads.prepared);
+}
+
+// Review finding 4: a failed offering is retried on Store reopen; packs stay available meanwhile.
+{
+  const { shop, store } = setup();
+  let calls = 0;
+  const offering = store.proOffering.bind(store);
+  store.proOffering = async () => {
+    calls += 1;
+    if (calls === 1) throw new Error("timeout");
+    return offering();
+  };
+  await shop.start();
+  check(shop.storeState === "ready" && shop.proOffers.length === 0 && shop.prices[SMALL.productId], "packs ready while the offering failed");
+  shop.retryStore();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(calls === 2 && shop.proOffers.length === 3, "offering retried on Store reopen", calls);
+  shop.retryStore();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(calls === 2, "a loaded offering isn't fetched again", calls);
+}
+
+// Review finding 5: a cancellation while Pro stays active is saved and survives reload.
+{
+  const { state, store, shop, saves } = setup();
+  await shop.start();
+  await shop.buyPro(YEARLY);
+  const before = saves();
+  const ends = state.store.proExpiresAt;
+  store.pro = { ...store.pro, willRenew: false };
+  store.listener(store.info());
+  check(saves() > before && state.store.pro && !state.store.proWillRenew, "listener cancellation saves", saves() - before);
+  const reloaded = migrateSave(JSON.parse(JSON.stringify(state)));
+  check(reloaded.store.pro && !reloaded.store.proWillRenew && reloaded.store.proExpiresAt === ends, "end date and renewal survive reload", reloaded.store);
+  const replay = reconcile(state, store.info());
+  check(!replay.proUpdated, "an unchanged entitlement reports no update");
 }
 
 // Remove ads stays when Pro lapses.

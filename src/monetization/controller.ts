@@ -3,7 +3,6 @@ import { MONETIZATION, allProductIds, creditPack, formatUsd, proPlan, usdOf, typ
 import {
   dropLatestQuote,
   grantRewarded,
-  proBonusDue,
   quoteList,
   quotePack,
   starterOffered,
@@ -144,6 +143,11 @@ export class Monetization {
   /** A paywall is published for the offering (offering metadata); otherwise the plan rows are the way to buy. */
   proPaywall = false;
   private lastProCheck = -Infinity;
+  /** The Pro offering failed to load; the next Store open or resume tries again. */
+  private proOffersFailed = false;
+  private proOffersTask: Promise<void> | null = null;
+  /** Whether ads were off at the last save, so a lapsed Pro can bring the ad consent flow back. */
+  private adsWereOff: boolean | null = null;
   private consentTask: Promise<AdConsent> | null = null;
   private storeTask: Promise<void> | null = null;
   private checkout: { productId: string; consumed: boolean; deferred: CustomerInfoLike[] } | null = null;
@@ -186,6 +190,7 @@ export class Monetization {
   }
 
   async start(): Promise<void> {
+    this.adsWereOff = this.adsRemoved;
     await this.startStore();
     this.started = true;
     // Players who bought Remove ads only see the consent prompts if they choose a rewarded ad.
@@ -230,10 +235,22 @@ export class Monetization {
     return this.storeTask;
   }
 
-  /** Store tab opened or app resumed: after an offline launch tries the store again, else checks for a new day's Pro bonus. */
+  /**
+   * Store tab opened or app resumed: after an offline launch tries the store again; otherwise retries a
+   * failed Pro offering and refreshes Pro's status.
+   */
   retryStore(): void {
-    if (this.storeState === "error") void this.startStore();
-    else this.refreshPro();
+    if (this.storeState === "error") {
+      void this.startStore();
+      return;
+    }
+    if (this.storeState === "ready" && this.proOffersFailed && !this.proOffersTask) {
+      this.proOffersTask = this.loadProOffers().finally(() => {
+        this.proOffersTask = null;
+        this.host.changed();
+      });
+    }
+    this.refreshPro();
   }
 
   async loadPrices(): Promise<void> {
@@ -259,6 +276,7 @@ export class Monetization {
     const order: ProPlan[] = ["monthly", "yearly", "lifetime"];
     try {
       const offering = await this.store.proOffering();
+      this.proOffersFailed = false;
       this.proPaywall = offering.paywall;
       const offers = offering.packages.filter((offer) => order.includes(offer.plan));
       offers.sort((a, b) => order.indexOf(a.plan) - order.indexOf(b.plan));
@@ -271,6 +289,7 @@ export class Monetization {
         }
       }
     } catch (error) {
+      this.proOffersFailed = true;
       this.proOffers = [];
       this.proPaywall = false;
       console.warn("Pro offering unavailable:", describe(error));
@@ -400,6 +419,7 @@ export class Monetization {
 
   /** Saves the game; after a purchase, retries a failed write and reports anything still unsaved. */
   private saveChanges(purchase: boolean): void {
+    this.syncAds();
     this.host.changed();
     let result = this.host.saveStatus?.() ?? "saved";
     if ((purchase || this.saveRecovery) && result === "failed") {
@@ -416,6 +436,13 @@ export class Monetization {
       this.saveRecovery = "";
     }
     if (before !== this.saveRecovery) this.host.redraw?.();
+  }
+
+  /** When the last ad-free entitlement ends (Pro lapsed), ads need consent and the SDK again. */
+  private syncAds(): void {
+    const off = this.adsRemoved;
+    if (this.adsWereOff && !off && this.ads) void this.prepareAds();
+    this.adsWereOff = off;
   }
 
   /** Called after every save, including autosaves, so a recovered purchase clears its warning. */
@@ -563,13 +590,14 @@ export class Monetization {
   }
 
   /**
-   * Looks for today's Pro bonus after a new day starts (Store tab opened, app resumed, wave finished).
-   * RevenueCat's clock decides the day; this only asks for fresh CustomerInfo, at most once a minute.
+   * While Pro is active, asks RevenueCat for fresh CustomerInfo (Store tab opened, app resumed, wave
+   * finished), at most once a minute: a lapse, cancellation or renewal shows up, and on a new day the
+   * bonus arrives. RevenueCat's clock decides the day, so extra refreshes never pay twice.
    */
   refreshPro(): void {
     if (!this.store?.refresh || this.busy || this.storeState !== "ready") return;
     const now = this.now();
-    if (!proBonusDue(this.host.state().store, now) || now - this.lastProCheck < PRO_CHECK_GAP_MS) return;
+    if (!this.host.state().store.pro || now - this.lastProCheck < PRO_CHECK_GAP_MS) return;
     this.lastProCheck = now;
     this.store.refresh().then(
       (info) => this.applyInfo(info),
@@ -756,7 +784,7 @@ function mergeDeferred(info: CustomerInfoLike, deferred: CustomerInfoLike[]): Cu
 }
 
 function changedByReconcile(result: ReconcileResult): boolean {
-  return result.granted > 0 || result.adsChanged || result.proChanged || result.proBonus > 0;
+  return result.granted > 0 || result.adsChanged || result.proUpdated || result.proBonus > 0;
 }
 
 function proBonusNote(credits: number): string {

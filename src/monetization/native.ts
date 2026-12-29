@@ -1,5 +1,6 @@
 import { MONETIZATION, type NativePlatform } from "./config";
 import { StoreError, type AdConsent, type AdsBackend, type ProductLike, type StoreBackend, type StoreFailure } from "./controller";
+import type { AgeGroup } from "../age";
 import type { CustomerInfoLike } from "./ledger";
 
 // The plugins load with dynamic imports so the web build never runs their code.
@@ -108,52 +109,69 @@ function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
 
 export function admobBackend(platform: NativePlatform): AdsBackend {
   const ids = MONETIZATION.admob;
-  let started = false;
+  /** The age group the SDK was last started with; initialize() applies the request configuration again. */
+  let configured: AgeGroup | null = null;
+  let child = false;
   let interstitialLoadedAt = 0;
   const interstitialFresh = () => interstitialLoadedAt > 0 && Date.now() - interstitialLoadedAt < PRELOAD_LIFE_MS;
 
   const load = (): Promise<AdMobModule> => import("@capacitor-community/admob");
 
-  function toConsent(info: { canRequestAds: boolean; privacyOptionsRequirementStatus?: string }): AdConsent {
-    return { canRequestAds: info.canRequestAds, privacyOptionsRequired: info.privacyOptionsRequirementStatus === "REQUIRED" };
+  function consentRequest(audience: AgeGroup) {
+    // Tagged as under the age of consent, Google's consent form isn't shown.
+    return { testDeviceIdentifiers: [...ids.testDevices], tagForUnderAgeOfConsent: audience === "under13" };
   }
 
-  async function startSdk(admob: AdMobModule, consent: AdConsent): Promise<void> {
-    if (started || !consent.canRequestAds) return;
+  function toConsent(info: { canRequestAds: boolean; privacyOptionsRequirementStatus?: string }, audience: AgeGroup): AdConsent {
+    return {
+      canRequestAds: info.canRequestAds,
+      privacyOptionsRequired: audience !== "under13" && info.privacyOptionsRequirementStatus === "REQUIRED",
+    };
+  }
+
+  async function startSdk(admob: AdMobModule, consent: AdConsent, audience: AgeGroup): Promise<void> {
+    if (configured === audience || !consent.canRequestAds) return;
+    const under13 = audience === "under13";
     await admob.AdMob.initialize({
       initializeForTesting: ids.testing,
       testingDevices: [...ids.testDevices],
-      maxAdContentRating: admob.MaxAdContentRating.ParentalGuidance,
+      tagForChildDirectedTreatment: under13,
+      tagForUnderAgeOfConsent: under13,
+      maxAdContentRating: under13 ? admob.MaxAdContentRating.General : admob.MaxAdContentRating.ParentalGuidance,
     });
-    started = true;
+    configured = audience;
+    child = under13;
+    // A preloaded ad was requested with the old settings.
+    interstitialLoadedAt = 0;
   }
 
   return {
-    async prepare() {
+    async prepare(audience) {
       const admob = await load();
       const { AdMob, AdmobConsentStatus } = admob;
-      let info = await AdMob.requestConsentInfo({ testDeviceIdentifiers: [...ids.testDevices] });
-      if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) info = await AdMob.showConsentForm();
+      const under13 = audience === "under13";
+      let info = await AdMob.requestConsentInfo(consentRequest(audience));
+      if (!under13 && info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) info = await AdMob.showConsentForm();
       // Apple's prompt comes after Google's consent message, which can explain why it's asked,
-      // and only when ads may be requested at all.
-      if (platform === "ios" && info.canRequestAds) {
+      // and only when ads may be requested at all. Players under 13 are never asked.
+      if (!under13 && platform === "ios" && info.canRequestAds) {
         const tracking = await AdMob.trackingAuthorizationStatus();
         if (tracking.status === "notDetermined") await AdMob.requestTrackingAuthorization();
       }
-      const consent = toConsent(info);
-      await startSdk(admob, consent);
+      const consent = toConsent(info, audience);
+      await startSdk(admob, consent, audience);
       return consent;
     },
-    async showPrivacyOptions() {
+    async showPrivacyOptions(audience) {
       const admob = await load();
-      await admob.AdMob.showPrivacyOptionsForm();
-      const consent = toConsent(await admob.AdMob.requestConsentInfo({ testDeviceIdentifiers: [...ids.testDevices] }));
-      await startSdk(admob, consent);
+      if (audience !== "under13") await admob.AdMob.showPrivacyOptionsForm();
+      const consent = toConsent(await admob.AdMob.requestConsentInfo(consentRequest(audience)), audience);
+      await startSdk(admob, consent, audience);
       return consent;
     },
     async showRewarded() {
       const { AdMob } = await load();
-      await withTimeout(AdMob.prepareRewardVideoAd({ adId: ids.rewardedUnit[platform], isTesting: ids.testing }), AD_LOAD_TIMEOUT_MS);
+      await withTimeout(AdMob.prepareRewardVideoAd({ adId: ids.rewardedUnit[platform], isTesting: ids.testing, npa: child }), AD_LOAD_TIMEOUT_MS);
       try {
         await AdMob.showRewardVideoAd();
         return true;
@@ -165,13 +183,13 @@ export function admobBackend(platform: NativePlatform): AdsBackend {
     async preloadInterstitial() {
       if (interstitialFresh()) return;
       const { AdMob } = await load();
-      await withTimeout(AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing }), AD_LOAD_TIMEOUT_MS);
+      await withTimeout(AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing, npa: child }), AD_LOAD_TIMEOUT_MS);
       interstitialLoadedAt = Date.now();
     },
     async showInterstitial() {
       const { AdMob, InterstitialAdPluginEvents } = await load();
       if (!interstitialFresh()) {
-        await withTimeout(AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing }), AD_LOAD_TIMEOUT_MS);
+        await withTimeout(AdMob.prepareInterstitial({ adId: ids.interstitialUnit[platform], isTesting: ids.testing, npa: child }), AD_LOAD_TIMEOUT_MS);
       }
       interstitialLoadedAt = 0;
       // showInterstitial resolves when the ad appears; the next wave waits until it is closed.

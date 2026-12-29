@@ -136,6 +136,7 @@ function setup(options = {}) {
   const store = options.noStore ? null : new FakeStore(clock);
   const ads = options.noAds ? null : new FakeAds();
   const shop = new Monetization(host, store, ads, { beforeWaveTimeoutMs: options.timeoutMs ?? 200 });
+  shop.setAudience("13plus");
   if (store) stores.set(shop, store);
   return { clock, state, store, ads, shop, saves: () => saves };
 }

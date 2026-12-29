@@ -425,6 +425,41 @@ button.danger {
   background: var(--wood-deep);
   color: #fff8e8;
 }
+.age-fields {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.age-fields label {
+  flex: 1 1 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--wood-deep);
+}
+.age-fields select {
+  font: inherit;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--wood-deep);
+  border-radius: 8px;
+  background: #fffaf0;
+  color: var(--ink);
+}
+.legal-links {
+  font-size: 14px;
+  text-align: center;
+}
+.legal-links a {
+  color: var(--wood-deep);
+  font-weight: 600;
+  display: inline-block;
+  padding: 6px 4px;
+}
+.store-legal {
+  grid-column: 1 / -1;
+}
 .store-season {
   grid-column: 1 / -1;
   margin: 0;

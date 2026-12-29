@@ -1,5 +1,6 @@
 import { MONETIZATION, allProductIds, formatUsd, usdOf } from "./config";
 import type { AdsBackend, StoreBackend } from "./controller";
+import type { AgeGroup } from "../age";
 import type { CustomerInfoLike, TxLike } from "./ledger";
 
 // Dev-server stand-in for the native plugins (`npm run dev`, then open /?store-demo) so the Store tab can be
@@ -49,13 +50,15 @@ export function demoStore(offline = false): StoreBackend {
 }
 
 export function demoAds(): AdsBackend {
-  const consent = { canRequestAds: true, privacyOptionsRequired: true };
+  // Players under 13 get child-directed ads with no consent form, so Privacy choices hides for them.
+  const consent = (audience: AgeGroup) => ({ canRequestAds: true, privacyOptionsRequired: audience !== "under13" });
   return {
-    async prepare() {
-      return consent;
+    async prepare(audience) {
+      console.info(`[store-demo] ads prepared for ${audience}`);
+      return consent(audience);
     },
-    async showPrivacyOptions() {
-      return consent;
+    async showPrivacyOptions(audience) {
+      return consent(audience);
     },
     async showRewarded() {
       await new Promise((resolve) => setTimeout(resolve, 400));

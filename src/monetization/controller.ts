@@ -1,3 +1,4 @@
+import type { AgeGroup } from "../age";
 import { MONETIZATION, allProductIds, creditPack, formatUsd, usdOf } from "./config";
 import {
   dropLatestQuote,
@@ -49,11 +50,17 @@ export interface AdConsent {
   privacyOptionsRequired: boolean;
 }
 
-/** AdMob with UMP consent and App Tracking Transparency. */
+/**
+ * AdMob with UMP consent and App Tracking Transparency. Under 13, ads are child-directed and
+ * non-personalized, and neither the consent form nor the tracking prompt is shown.
+ */
 export interface AdsBackend {
-  /** Consent form if needed, then the iOS tracking prompt, then SDK start. Safe to call more than once. */
-  prepare(): Promise<AdConsent>;
-  showPrivacyOptions(): Promise<AdConsent>;
+  /**
+   * Consent form if needed, then the iOS tracking prompt, then SDK start with the age group's ad settings.
+   * Safe to call more than once, including after the age group changes.
+   */
+  prepare(audience: AgeGroup): Promise<AdConsent>;
+  showPrivacyOptions(audience: AgeGroup): Promise<AdConsent>;
   /** Resolves true only when the player earned the reward. */
   showRewarded(): Promise<boolean>;
   preloadInterstitial(): Promise<void>;
@@ -97,6 +104,9 @@ export class Monetization {
   adBeforeWave = false;
   /** Shown while a delivered purchase hasn't been saved on this device. */
   saveRecovery = "";
+  /** The player's age group. No consent prompt or ad request happens until it is known. */
+  audience: AgeGroup | null = null;
+  private started = false;
   private consentTask: Promise<AdConsent> | null = null;
   private storeTask: Promise<void> | null = null;
   private checkout: { productId: string; consumed: boolean; deferred: CustomerInfoLike[] } | null = null;
@@ -127,8 +137,22 @@ export class Monetization {
 
   async start(): Promise<void> {
     await this.startStore();
+    this.started = true;
     // Players who bought Remove ads only see the consent prompts if they choose a rewarded ad.
     if (this.ads && !this.adsRemoved) void this.prepareAds();
+  }
+
+  /**
+   * Sets or corrects the age group. Consent is asked again for the new group, and the ad SDK is
+   * reconfigured before the next ad.
+   */
+  setAudience(audience: AgeGroup): void {
+    if (audience === this.audience) return;
+    this.audience = audience;
+    this.consent = null;
+    this.consentTask = null;
+    this.host.redraw?.();
+    if (this.started && this.ads && !this.adsRemoved) void this.prepareAds();
   }
 
   /** Connects to the store and loads prices. Overlapping calls share one attempt. */
@@ -178,20 +202,25 @@ export class Monetization {
   }
 
   prepareAds(): Promise<AdConsent> {
-    if (!this.ads) return Promise.resolve({ canRequestAds: false, privacyOptionsRequired: false });
+    const audience = this.audience;
+    if (!this.ads || !audience) return Promise.resolve({ canRequestAds: false, privacyOptionsRequired: false });
     if (!this.consentTask) {
-      this.consentTask = this.ads.prepare().then(
+      const task: Promise<AdConsent> = this.ads.prepare(audience).then(
         (consent) => {
+          // The age group was corrected meanwhile: this answer is for the old one.
+          if (this.consentTask !== task) return this.prepareAds();
           this.consent = consent;
           this.host.changed();
           return consent;
         },
         () => {
+          if (this.consentTask !== task) return this.prepareAds();
           // Let the next request try again (for example after a network error).
           this.consentTask = null;
           return { canRequestAds: false, privacyOptionsRequired: false };
         },
       );
+      this.consentTask = task;
     }
     return this.consentTask;
   }
@@ -388,11 +417,11 @@ export class Monetization {
   }
 
   async privacyChoices(): Promise<void> {
-    if (!this.ads || this.busy) return;
+    if (!this.ads || !this.audience || this.busy) return;
     this.busy = "privacy";
     this.host.changed();
     try {
-      const consent = await this.ads.showPrivacyOptions();
+      const consent = await this.ads.showPrivacyOptions(this.audience);
       this.consent = consent;
       this.consentTask = Promise.resolve(consent);
     } catch {

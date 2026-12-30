@@ -343,6 +343,7 @@ export class Accounts {
         this.conflict = { cloud, recommend: decision.recommend };
         this.conflictDeferred = false;
         this.status = "conflict";
+        this.note = "";
         this.host.pause();
         return;
     }

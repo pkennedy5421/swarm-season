@@ -84,7 +84,6 @@ function reloadWith(note: string): void {
 export class Accounts {
   config: AccountConfig | null = null;
   session: Session | null = null;
-  displayName = "";
   status: SyncStatus = "off";
   /** Last sync problem or outcome to show the player. */
   note = "";
@@ -208,7 +207,6 @@ export class Accounts {
 
   private endSession(note: string): void {
     this.session = null;
-    this.displayName = "";
     this.conflict = null;
     this.conflictDeferred = false;
     this.status = "idle";
@@ -225,12 +223,6 @@ export class Accounts {
     this.meta = null;
     writeJson(META_KEY, null);
     this.endSession("Your account and its cloud save were deleted. Your yard on this device is still here.");
-  }
-
-  async setDisplayName(name: string): Promise<void> {
-    const result = await this.run(() => this.api<{ profile: { displayName?: string } }>("/profile", { method: "PUT", body: JSON.stringify({ displayName: name }) }));
-    this.displayName = result.profile.displayName ?? "";
-    this.emit();
   }
 
   // ---- API -----------------------------------------------------------------------------------------------
@@ -310,7 +302,6 @@ export class Accounts {
     this.lastPullAt = Date.now();
     try {
       const cloud = await this.api<CloudSave>("/save");
-      this.displayName = cloud.profile?.displayName ?? "";
       await this.apply(cloud);
     } catch (error) {
       this.fail(error);

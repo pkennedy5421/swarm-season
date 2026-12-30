@@ -27,7 +27,6 @@ export interface CloudSave {
   rev: number;
   updatedAt?: string;
   deviceId?: string;
-  profile?: { displayName?: string };
 }
 
 /** The cloud revision this device last matched: the common ancestor of the local and cloud saves. */

@@ -1,7 +1,6 @@
 // Player save API behind an API Gateway HTTP API with a Cognito JWT authorizer.
-//   GET    /save     -> { exists, save?, rev, updatedAt?, deviceId?, summary?, profile }
+//   GET    /save     -> { exists, save?, rev, updatedAt?, deviceId?, summary? }
 //   PUT    /save     { save, baseRev, deviceId, summary } -> { rev, updatedAt } | 409 { conflict: true, current }
-//   PUT    /profile  { displayName } -> { profile }
 //   DELETE /account  -> 204 (deletes the save item, then the Cognito user)
 // Only the AWS SDK that ships with the Lambda Node.js runtime is used, so there is nothing to bundle.
 import { DynamoDBClient, ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
@@ -12,7 +11,6 @@ const TABLE = process.env.TABLE_NAME;
 const USER_POOL_ID = process.env.USER_POOL_ID;
 /** DynamoDB items are capped at 400 KB; a fully equipped save is about 11 KB. */
 const MAX_SAVE_CHARS = 300_000;
-const MAX_NAME = 24;
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const cognito = new CognitoIdentityProviderClient({});
@@ -50,11 +48,6 @@ function parseBody(event) {
   }
 }
 
-function cleanName(value) {
-  if (typeof value !== "string") return "";
-  return value.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, MAX_NAME);
-}
-
 function cleanSummary(value) {
   if (!value || typeof value !== "object") return {};
   const out = {};
@@ -65,7 +58,7 @@ function cleanSummary(value) {
 }
 
 function view(item) {
-  if (!item || typeof item.save !== "string") return { exists: false, rev: item?.rev ?? 0, profile: item?.profile ?? {} };
+  if (!item || typeof item.save !== "string") return { exists: false, rev: item?.rev ?? 0 };
   return {
     exists: true,
     save: item.save,
@@ -73,7 +66,6 @@ function view(item) {
     updatedAt: item.updatedAt,
     deviceId: item.deviceId ?? "",
     summary: item.summary ?? {},
-    profile: item.profile ?? {},
   };
 }
 
@@ -122,19 +114,6 @@ async function putSave(userId, body) {
   return json(200, { rev: baseRev + 1, updatedAt: now });
 }
 
-async function putProfile(userId, body) {
-  const profile = { displayName: cleanName(body.displayName) };
-  await db.send(
-    new UpdateCommand({
-      TableName: TABLE,
-      Key: { userId },
-      UpdateExpression: "SET profile = :profile",
-      ExpressionAttributeValues: { ":profile": profile },
-    }),
-  );
-  return json(200, { profile });
-}
-
 async function deleteAccount(userId, username) {
   await db.send(new DeleteCommand({ TableName: TABLE, Key: { userId } }));
   try {
@@ -160,7 +139,6 @@ export async function handler(event) {
     const body = parseBody(event);
     if (!body) return json(400, { message: "Body must be JSON" });
     if (route === "PUT /save") return await putSave(userId, body);
-    if (route === "PUT /profile") return await putProfile(userId, body);
     return json(404, { message: "Not found" });
   } catch (error) {
     console.error(route, error);

@@ -250,7 +250,6 @@ export class SwarmSeasonStack extends cdk.Stack {
     const routes: [string, apigwv2.HttpMethod][] = [
       ["/save", apigwv2.HttpMethod.GET],
       ["/save", apigwv2.HttpMethod.PUT],
-      ["/profile", apigwv2.HttpMethod.PUT],
       ["/account", apigwv2.HttpMethod.DELETE],
     ];
     for (const [routePath, method] of routes) api.addRoutes({ path: routePath, methods: [method], integration, authorizer });

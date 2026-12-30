@@ -73,11 +73,6 @@
   outline: 2px solid var(--gold-deep);
   outline-offset: 1px;
 }
-.account-form.inline {
-  flex-direction: row;
-  align-items: flex-end;
-}
-.account-form.inline label { flex: 1; }
 .account-row > button { flex: 1; }
 .account-form .small { font-size: 13px; }
 

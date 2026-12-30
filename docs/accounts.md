@@ -1,6 +1,6 @@
 # Player accounts and cloud saves
 
-Sign-in is optional. Without it the game plays exactly as before, with the save on the device. A signed-in player's whole save (yard, progress, Credits, purchase ledger, and any settings stored in the save) follows them to every device where they sign in.
+Sign-in is optional. Without it the game plays exactly as before, with the save on the device. A signed-in player's whole save (yard, progress, Credits, purchase ledger, and Settings, including the name and avatar) follows them to every device where they sign in.
 
 Accounts appear only where the host serves `account-config.json`, which today is https://dev.swarmseasons.com. Backend setup and the Apple and Google steps are in [infra/README.md](../infra/README.md).
 
@@ -8,7 +8,7 @@ Accounts appear only where the host serves `account-config.json`, which today is
 
 - **Sign in** (or **Account** once signed in) sits on the "Tap to continue" screen, in the wave result's second row, and in the Seed Shed's bottom row. A new device plays wave 1 before it reaches a button.
 - Sign-in options: email with a password and a 6-digit email code, plus **Continue with Apple** and **Continue with Google** on the web once those providers are configured. Forgot password resets with an emailed code.
-- The signed-in panel shows the sync status, an optional **Player name** (stored with the account), **Sync now**, **Sign out** and **Delete account**. The Seed Shed shows "Account: Synced" (or Offline, Sync failed...).
+- The signed-in panel shows the sync status, **Sync now**, **Sign out** and **Delete account**. The player's name and avatar are the Settings profile, which is part of the save and syncs with it. The Seed Shed shows "Account: Synced" (or Offline, Sync failed...).
 
 ## How syncing works
 
@@ -48,6 +48,10 @@ Whichever yard is kept:
 
 - **Sign out** uploads unsent changes, revokes the refresh token, and leaves the yard on the device.
 - **Delete account** asks for confirmation, then deletes the cloud save and the Cognito user (the in-app account deletion that Apple requires). The yard on the device stays. The confirmation explains that store purchases stay with the Apple or Google account (Restore purchases) and that subscriptions are cancelled in the App Store or Google Play.
+
+## Save version
+
+Accounts don't change the save format: the session (`swarm-season-account`), the sync match (`swarm-season-sync`) and the device ID (`swarm-season-device`) are separate local storage keys. The save syncs at whatever `SAVE_VERSION` it has (25 with Settings), and a device never loads or overwrites a cloud save from a newer version.
 
 ## Code
 

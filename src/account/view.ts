@@ -210,11 +210,7 @@ export class AccountView {
       return `<h1 id="account-title">Account</h1>
         <p>Signed in${via} as <strong>${esc(a.session.email || "your account")}</strong>.</p>
         <p class="account-status" data-status="${a.status}">${esc(status)}${a.status === "synced" ? ` · ${when(a.lastSyncedAt)}` : ""}</p>
-        <p class="muted">Your yard, settings and purchases follow you to any device where you sign in.</p>
-        <form class="account-form inline" data-submit="name">
-          <label>Player name<input name="displayName" maxlength="24" autocomplete="nickname" placeholder="Optional" value="${esc(a.displayName)}"></label>
-          <button type="submit" class="secondary">Save</button>
-        </form>
+        <p class="muted">Your yard, purchases, and Settings (name, avatar and options) follow you to any device where you sign in.</p>
         ${this.messages()}
         <div class="panel-actions">
           ${a.conflict ? `<button data-acc="choose">Choose a save</button>` : `<button data-acc="sync"${a.status === "syncing" ? " disabled" : ""}>Sync now</button>`}
@@ -329,11 +325,6 @@ export class AccountView {
         await a.confirmForgotPassword(this.email, this.field("code"), password);
         await a.signIn(this.email, password);
         return this.afterSignIn();
-      }
-      if (action === "name") {
-        await a.setDisplayName(this.field("displayName"));
-        this.info = "Player name saved.";
-        return this.render();
       }
       if (action === "sync") return await a.sync(true);
       if (action === "signout" || action === "delete") {

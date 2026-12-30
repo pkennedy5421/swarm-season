@@ -19,9 +19,9 @@ Two stacks in `us-east-1`:
 | Cognito user pool `swarm-season-dev-players` | Player accounts: email sign-up with a code now; Apple and Google once configured (below). Lite plan |
 | Cognito domain `swarm-season-dev-players` | Hosted sign-in pages that Apple and Google return to |
 | Cognito app client `swarm-season-dev-game` | Public client (no secret) used by the game |
-| DynamoDB table `PlayerSaves` | One item per player: the whole save, its revision, and the player's profile. On-demand |
+| DynamoDB table `PlayerSaves` | One item per player: the whole save (including Settings) and its revision. On-demand |
 | Lambda `SaveApiHandler` | Node.js 22 on Arm, no dependencies (`lambda/save-api/index.mjs`). Logs kept one month |
-| HTTP API `swarm-season-dev-saves` | `GET /save`, `PUT /save`, `PUT /profile`, `DELETE /account`, all behind a Cognito JWT authorizer. Throttled to 20 requests/s |
+| HTTP API `swarm-season-dev-saves` | `GET /save`, `PUT /save`, `DELETE /account`, all behind a Cognito JWT authorizer. Throttled to 20 requests/s |
 
 The site itself is public. The deploy Lambda and auto-delete handler are CDK helpers that run only during stack changes.
 

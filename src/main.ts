@@ -100,6 +100,7 @@ import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import { leaveApp, onBackButton } from "./native";
 import {
+  drawBugPortrait,
   drawIronbackPortrait,
   drawPaintedBug,
   drawPaintedHouse,
@@ -156,7 +157,7 @@ const hud = document.querySelector<HTMLDivElement>("#hud")!;
 const overlay = document.querySelector<HTMLDivElement>("#overlay")!;
 const ctx = canvas.getContext("2d")!;
 getPaintKit();
-void loadSprites().then(() => drawGuideIronbacks());
+void loadSprites().then(() => drawGuidePortraits());
 
 /** Keys 1-9, 0 and - pick a gun. */
 const GUN_KEYS: GunId[] = ["pellet", "salt", "nailGun", "soaker", "spud", "zap", "torch", "firework", "lance", "hail", "drone"];
@@ -1665,7 +1666,7 @@ function renderUi(): void {
     overlay.innerHTML = arrangeHtml();
   } else if (state.phase === "guide") {
     overlay.innerHTML = guideHtml();
-    drawGuideIronbacks();
+    drawGuidePortraits();
   } else if (state.phase === "daily") {
     overlay.innerHTML = dailyHtml();
   } else if (state.phase === "seasons") {
@@ -1982,7 +1983,10 @@ function shortName(kind: BugKind): string {
 /** Kinds that appear as gun-only Ironbacks in the campaign and other modes. */
 const IRONBACK_GUIDE_KINDS: readonly BugKind[] = ["nibbler", "hauler", "hornet"];
 
-function drawGuideIronbacks(): void {
+function drawGuidePortraits(): void {
+  overlay.querySelectorAll<HTMLCanvasElement>("canvas[data-bug]").forEach((portrait) => {
+    drawBugPortrait(portrait, portrait.dataset.bug as BugKind);
+  });
   overlay.querySelectorAll<HTMLCanvasElement>("canvas[data-ironback]").forEach((portrait) => {
     drawIronbackPortrait(portrait, portrait.dataset.ironback as BugKind);
   });
@@ -1996,7 +2000,9 @@ function guideHtml(): string {
     const tier = stampTier(entry.kills);
     return `<div class="panel">
       <h1>${entry.discovered ? def.name : "Unknown bug"}</h1>
-      <div class="guide-swatch" style="background:${entry.discovered ? def.color : "#24301c"};border-color:${entry.discovered ? def.accent : "#5a4834"}"></div>
+      ${entry.discovered
+        ? `<canvas class="guide-portrait" width="160" height="160" data-bug="${focus}" role="img" aria-label="${def.name}"></canvas>`
+        : `<div class="guide-swatch" style="background:#24301c;border-color:#5a4834"></div>`}
       <p>${entry.discovered ? GUIDE_TIPS[focus] : "Fight this bug to open its page."}</p>
       ${entry.discovered && IRONBACK_GUIDE_KINDS.includes(focus) ? `<div class="guide-ironback">
         <canvas width="160" height="160" data-ironback="${focus}" role="img" aria-label="Silver armored ${def.name}"></canvas>
@@ -2014,7 +2020,9 @@ function guideHtml(): string {
         const def = BUGS[kind];
         const known = entry?.discovered;
         return `<button class="guide-cell ${known ? "" : "locked"}" data-act="guide:${kind}" style="--bug:${known ? def.color : "#2a3622"}">
-          <span class="dot"></span>
+          ${known
+            ? `<canvas class="guide-pic" width="96" height="96" data-bug="${kind}" role="img" aria-label="${def.name}"></canvas>`
+            : `<span class="dot"></span>`}
           <small>${known ? shortName(kind) : "???"}</small>
         </button>`;
       })

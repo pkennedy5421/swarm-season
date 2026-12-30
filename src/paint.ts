@@ -427,8 +427,25 @@ export function drawPaintedBug(
   drawIronTag(ctx, bug, barFn);
 }
 
-/** Field Guide portrait of a bug's gun-only variant, using the same art as the yard. */
-export function drawIronbackPortrait(canvas: HTMLCanvasElement, kind: BugKind): void {
+/** Resting Field Guide look: same extras the bug shows when it first walks into the yard. */
+function guidePortraitBug(kind: BugKind, ironback = false) {
+  const def = BUGS[kind];
+  return {
+    kind,
+    x: 0,
+    y: 0,
+    hp: 1,
+    maxHp: 1,
+    pebble: kind === "hauler" ? 22 : 0,
+    shielded: kind === "pinch",
+    crystalHp: def.prism ? 80 : kind === "glowShield" ? 24 : def.crystal ? 40 : 0,
+    lanternStage: kind === "lantern" ? 3 : 0,
+    wingHp: kind === "lantern" ? 120 : 0,
+    ironback,
+  };
+}
+
+function paintPortrait(canvas: HTMLCanvasElement, kind: BugKind, ironback: boolean): void {
   const g = canvas.getContext("2d");
   if (!g) return;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -436,8 +453,22 @@ export function drawIronbackPortrait(canvas: HTMLCanvasElement, kind: BugKind): 
   const r = BUGS[kind].radius * pieceScale();
   const scale = Math.min(canvas.width, canvas.height) / (r * 4.2);
   g.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
-  const bug = { kind, x: 0, y: 0, hp: 1, maxHp: 1, ironback: true };
-  if (!(spritesReady() && drawSpriteBug(g, bug, () => {}))) drawArmoredFallback(g, bug);
+  const bug = guidePortraitBug(kind, ironback);
+  if (ironback) {
+    if (!(spritesReady() && drawSpriteBug(g, bug, () => {}))) drawArmoredFallback(g, bug);
+    return;
+  }
+  drawPaintedBug(g, bug, () => {});
+}
+
+/** Field Guide portrait of a bug, using the same art as the yard. */
+export function drawBugPortrait(canvas: HTMLCanvasElement, kind: BugKind): void {
+  paintPortrait(canvas, kind, false);
+}
+
+/** Field Guide portrait of a bug's gun-only variant, using the same art as the yard. */
+export function drawIronbackPortrait(canvas: HTMLCanvasElement, kind: BugKind): void {
+  paintPortrait(canvas, kind, true);
 }
 
 const fallbackArmor = new WeakMap<object, { key: string; canvas: HTMLCanvasElement; outlined?: OutlinedArmor }>();

@@ -133,17 +133,19 @@ export function readRawSave(): string | null {
 
 /**
  * Puts another save (from the cloud) in the save slot for the next page load. Backs up the current save, stops
- * this page from saving over it, and waits for the app's native mirror. Returns false if storage refused it.
+ * this page from saving over it, and waits for the app's native mirror. Returns false, changing nothing, when this
+ * page may not save (another tab owns the slot, or the save couldn't be read) or storage refused the write.
  */
 export async function replaceSave(raw: string): Promise<boolean> {
+  if (writesBlocked) return false;
   const current = readRawSave();
   if (current && current !== raw) backupRaw(current);
-  writesBlocked = true;
   try {
     localStorage.setItem(SAVE_KEY, raw);
   } catch {
     return false;
   }
+  writesBlocked = true;
   mirrored = raw;
   await writeMirror(SAVE_KEY, raw).catch(() => {
     mirrored = undefined;

@@ -20,3 +20,6 @@ android/.gradle/
 ios/App/Pods/
 ios/App/build/
 ios/DerivedData/
+
+# Local env files, such as the native account config from scripts/account-native-config.mjs.
+.env*.local

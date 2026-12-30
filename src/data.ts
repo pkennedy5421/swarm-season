@@ -8,9 +8,10 @@ export const SAVE_KEY = "swarm-season-save";
  * 20 Summer and Long Night return; 21 Autumn, Hail Cannon and Summer Villa; 22 Arrange grid and unlimited copies;
  * 23 Winter, Tier IV, Mk IV, Winter Lodge and Drone Controller; 24 Rematch for every season and the weekly boss;
  * 25 player settings (profile, audio, accessibility, gameplay) in one versioned `settings` object;
- * 26 Swarm Season Pro in the store ledger (Remove ads tracked apart from Pro).
+ * 26 Swarm Season Pro in the store ledger (Remove ads tracked apart from Pro);
+ * 27 what each purchase granted (`store.grants`), so cloud saves can be merged by transaction.
  */
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 

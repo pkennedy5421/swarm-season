@@ -303,6 +303,7 @@ const accounts = new Accounts({
   changed: () => {
     if (!notice && !shop.adBeforeWave && (state.phase === "shed" || state.phase === "result" || state.phase === "resume")) renderUi();
   },
+  childPlayer: () => storedAgeGroup() === "under13",
 });
 const accountView = new AccountView(accounts, () => renderUi());
 void accounts.init();
@@ -1995,7 +1996,8 @@ function undoBarHtml(): string {
 }
 
 function accountButton(): string {
-  if (!accounts.enabled) return "";
+  // Accounts are 13+ only; younger players play as guests with on-device saves.
+  if (!accounts.enabled || (!accounts.signedIn && storedAgeGroup() === "under13")) return "";
   return `<button class="secondary" data-act="account">${accounts.signedIn ? "Account" : "Sign in"}</button>`;
 }
 
@@ -2456,6 +2458,7 @@ function answerAge(group: AgeGroup, save = true): void {
   noticeAfterAge = null;
   ageChanging = false;
   shop.setAudience(group);
+  accounts.ageChanged();
   renderUi();
 }
 

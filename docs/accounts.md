@@ -2,7 +2,9 @@
 
 Sign-in is optional. Without it the game plays exactly as before, with the save on the device. A signed-in player's whole save (yard, progress, Credits, purchase ledger, and Settings, including the name and avatar) follows them to every device where they sign in.
 
-Accounts appear only where the host serves `account-config.json`, which today is https://dev.swarmseasons.com. Backend setup and the Apple and Google steps are in [infra/README.md](../infra/README.md).
+Accounts appear only where the host serves `account-config.json`, which today is https://dev.swarmseasons.com, and in app builds that bundle it (`npm run account:native-config`, then the usual `cap:sync`, `ios:sync` or Android scripts). Backend setup and the Apple and Google steps are in [infra/README.md](../infra/README.md).
+
+**Accounts are for players 13 and older.** Before any sign-in field appears, the Account panel asks the same neutral birth month and year question the apps ask for ads (stored in `swarm-season-age`; the apps already have the answer from their first launch). Players under 13 see a guest message and no email, password, Apple or Google sign-in, and the Sign in button disappears for them. A saved session is ended on a device whose answer is under 13, at launch or when the answer is changed. The service refuses sign-up and sign-in steps for that answer too. Guest play is unchanged.
 
 ## Where players find it
 
@@ -33,7 +35,10 @@ When the player is asked, both yards are shown (season and wave, stars, trophies
 Whichever yard is kept:
 
 - The other is saved as a local backup (`swarm-season-save-backup-<time>`), the same backups the game makes for unreadable saves.
-- **Purchased Credits are never dropped.** Purchase transaction IDs that the kept save lacks are added to its ledger, so they're never granted again, along with the Credits they brought. The ledger stores only totals, so the amount is what the other save's `boughtCredits` gained since the last match. When both saves granted some of the same new purchases, it's how far the other save is ahead. Remove ads, the Starter Bundle and cosmetics are combined. The banner after the reload says how many Credits were added.
+- **Purchased Credits are never dropped.** Purchases are merged by RevenueCat transaction ID. Since save v27 the ledger records what each transaction granted (`store.grants`: its Credits, including the amount quoted at purchase time, and the Starter Bundle's helpers). Each transaction the kept save lacks is added with exactly that grant, so overlapping histories add up correctly, and the ID is never granted again on reload or replay. Remove ads, the Starter Bundle, cosmetics and the last Pro bonus day are combined, even when no Credits move.
+- Purchases from before v27 have no recorded amount. Together they're the part of `boughtCredits` not covered by `grants`, and that lump is carried only when none of those older purchases is also in the kept save. Otherwise the amounts can't be told apart: that choice is shown as unavailable, and the conflict stays open until the player keeps the other yard.
+- The choice runs as the only sync operation, and the chooser stays busy until the server accepts the merged save. If another device saved first (HTTP 409), the device decides again against that newer save, including the newer-version check. If the device is offline or the server fails, nothing is installed or recorded, the chooser stays open, and it reopens after a reload. A purchase that clears on this device while the choice uploads is merged into the accepted save and uploaded too.
+- A tab that loses the save to another tab (the game's storage event) doesn't apply a response, finish a choice, write the save slot, or update the sync record.
 
 **Start over** while signed in also starts the cloud save over, and its confirmation says so.
 
@@ -43,6 +48,7 @@ Whichever yard is kept:
 - RevenueCat's customer info after `logIn` goes through the same `reconcile` as every other update. Purchases already in the synced ledger aren't granted twice.
 - On sign-out the device returns to an anonymous RevenueCat user. Pro and Remove ads linked to the account stop on that device until the player signs in again; Credits already in the save stay.
 - The link is applied once the store has started and re-applied if the player signs in or out while a request runs (`Monetization.setUser` in `src/monetization/controller.ts`).
+- Purchases, Pro checkout, the paywall and Restore purchases wait for the store to use the intended account. If linking failed (for example offline), they retry once, then stop with "The store isn't connected to your account yet" instead of buying under another or an anonymous identity. Opening the Store or resuming the app retries the link.
 
 ## Sign out and account deletion
 
@@ -51,7 +57,7 @@ Whichever yard is kept:
 
 ## Save version
 
-Accounts don't change the save format: the session (`swarm-season-account`), the sync match (`swarm-season-sync`) and the device ID (`swarm-season-device`) are separate local storage keys. The save syncs at whatever `SAVE_VERSION` it has (26 on `main` with Settings and Pro), and a device never loads or overwrites a cloud save from a newer version.
+**v27** adds `store.grants` (what each purchase granted). Older saves migrate with an empty map: their purchase IDs and totals stay, and no amounts are invented. The session (`swarm-season-account`), the sync match (`swarm-season-sync`), the device ID (`swarm-season-device`) and the age answer (`swarm-season-age`) are separate local storage keys. A device never loads or overwrites a cloud save from a newer version.
 
 ## Code
 
@@ -61,10 +67,14 @@ Accounts don't change the save format: the session (`swarm-season-account`), the
 | `src/account/service.ts` | Session, save API calls, sync scheduling, conflict resolution, sign-out and deletion |
 | `src/account/cognito.ts` | Cognito user pool API and hosted sign-in (PKCE) with `fetch`; no SDK |
 | `src/account/view.ts`, `account.css` | Account panel, save chooser, and the post-reload banner |
-| `src/save.ts` | `readRawSave` and `replaceSave` (backs up the current save, blocks this page's writes, waits for the native mirror) |
+| `src/save.ts` | `readRawSave` and `replaceSave` (refuses when this page may not save; backs up the current save; blocks this page's writes only once the slot holds the new save; waits for the native mirror) |
+| `src/account/config.ts`, `scripts/account-native-config.mjs` | The web reads `/account-config.json`; app builds bundle it as `VITE_ACCOUNT_CONFIG` from `.env.native.local` (`vite build --mode native`) |
 | `infra/lambda/save-api/index.mjs` | The save API |
 
-Checks: `npx tsx scripts/sim-account-sync.mjs` covers the decisions, the purchased-Credit carry-over and the RevenueCat link.
+Checks:
+
+- `npx tsx scripts/sim-account-sync.mjs`: the decisions, merging by transaction ID (overlapping histories, both choices, reload and replay, older saves, ownership-only and cosmetic-only), the v27 migration, and the RevenueCat link (including failed login and logout, retry, and a switch while linking).
+- `npx tsx scripts/sim-account-service.mjs`: the service with in-memory storage, a fake save API and delayed responses. Covers 409 and offline choices through a reload, a purchase during a choice, a second tab taking over during a GET and during a choice, failed replacements, the under-13 rule, and unavailable choices.
 
 ## Not done yet
 

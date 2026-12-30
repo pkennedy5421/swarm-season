@@ -1,10 +1,11 @@
 import "./account.css";
+import { ageGroupFor, storeAgeGroup, storedAgeGroup } from "../age";
 import { readRawSave } from "../save";
 import { AuthError } from "./cognito";
 import type { Accounts } from "./service";
 import { parseSave, summarize, type SaveSummary } from "./sync";
 
-type Screen = "home" | "code" | "forgot" | "reset" | "signout" | "delete";
+type Screen = "home" | "code" | "forgot" | "reset" | "signout" | "delete" | "age";
 
 const PROVIDER_LABEL: Record<string, string> = { SignInWithApple: "Apple", Google: "Google", email: "email" };
 const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
@@ -22,13 +23,16 @@ function when(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function summaryCard(title: string, summary: SaveSummary, recommended: boolean, act: string, label: string): string {
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function summaryCard(title: string, summary: SaveSummary, recommended: boolean, act: string, label: string, available: boolean): string {
   return `<div class="account-save${recommended ? " recommended" : ""}">
     <h2>${title}${recommended ? ` <span class="account-tag">Further along</span>` : ""}</h2>
     <p>${SEASONS[Math.max(0, Math.min(3, summary.season - 1))]} · wave ${summary.wave}</p>
     <p class="muted">${summary.stars} stars · ${summary.trophies} trophies · ${summary.credits.toLocaleString("en-US")} Credits${summary.boughtCredits ? ` (${summary.boughtCredits.toLocaleString("en-US")} bought)` : ""}</p>
     <p class="muted">Last played ${when(summary.lastActiveAt)}</p>
-    <button class="${recommended ? "" : "secondary"}" data-acc="${act}">${label}</button>
+    <button class="${recommended ? "" : "secondary"}" data-acc="${act}"${available ? "" : " disabled data-unavailable"}>${label}</button>
+    ${available ? "" : `<p class="muted small">Not available: the purchases in the other yard come from an older version and can't be added exactly.</p>`}
   </div>`;
 }
 
@@ -134,6 +138,15 @@ export class AccountView {
     this.layer.querySelectorAll<HTMLButtonElement>("button[data-acc]").forEach((button) => {
       if (busy && button.dataset.acc !== "close") button.disabled = true;
     });
+    const month = this.layer.querySelector<HTMLSelectElement>("#account-age-month");
+    const year = this.layer.querySelector<HTMLSelectElement>("#account-age-year");
+    const ageSubmit = this.layer.querySelector<HTMLButtonElement>('button[data-acc="age-continue"]');
+    if (month && year && ageSubmit) {
+      const update = () => (ageSubmit.disabled = !month.value || !year.value);
+      month.addEventListener("change", update);
+      year.addEventListener("change", update);
+      update();
+    }
     this.layer.querySelectorAll<HTMLButtonElement>("button[data-arm]").forEach((button) => {
       button.disabled = true;
       window.setTimeout(() => (button.disabled = this.accounts.working), 700);
@@ -221,6 +234,18 @@ export class AccountView {
           <button class="secondary" data-acc="close">Close</button>
         </div>`;
     }
+    const age = storedAgeGroup();
+    if (!age || this.screen === "age") return this.ageHtml();
+    if (age === "under13") {
+      return `<h1 id="account-title">Playing as a guest</h1>
+        <p>Accounts are for players 13 and older. You can keep playing as you are: your yard is saved on this device.</p>
+        <p class="muted">Nothing you entered was sent anywhere.</p>
+        ${this.messages()}
+        <div class="panel-actions">
+          <button data-acc="close" data-autofocus>Keep playing</button>
+          <button class="secondary" data-acc="age-change">Change my answer</button>
+        </div>`;
+    }
     const providers = a.config?.providers ?? [];
     const providerButtons = providers
       .map((p) => `<button class="account-provider ${p === "SignInWithApple" ? "apple" : "google"}" data-acc="provider:${p}">Continue with ${PROVIDER_LABEL[p]}</button>`)
@@ -241,6 +266,27 @@ export class AccountView {
       <div class="panel-actions"><button class="secondary" data-acc="close">Not now</button></div>`;
   }
 
+  /** The same neutral birth month and year question the apps ask, before any sign-in field is shown. */
+  private ageHtml(): string {
+    const thisYear = new Date().getFullYear();
+    const months = MONTHS.map((name, i) => `<option value="${i + 1}">${name}</option>`).join("");
+    const years = Array.from({ length: 101 }, (_, i) => thisYear - i)
+      .map((y) => `<option value="${y}">${y}</option>`)
+      .join("");
+    return `<h1 id="account-title">When were you born?</h1>
+      <p>Choose your birth month and year.</p>
+      <div class="age-fields account-age">
+        <label>Month<select id="account-age-month"><option value="" selected>Month</option>${months}</select></label>
+        <label>Year<select id="account-age-year"><option value="" selected>Year</option>${years}</select></label>
+      </div>
+      <p class="muted">Your answer isn't sent to us.</p>
+      ${this.messages()}
+      <div class="panel-actions">
+        <button data-acc="age-continue" disabled>Continue</button>
+        <button class="secondary" data-acc="close">Not now</button>
+      </div>`;
+  }
+
   private conflictHtml(): string {
     const conflict = this.accounts.conflict!;
     const local = parseSave(readRawSave());
@@ -249,11 +295,11 @@ export class AccountView {
     return `<h1 id="account-title">Choose a save</h1>
       <p>This device and your account both have progress. Which yard do you want to keep?</p>
       <div class="account-saves">
-        ${summaryCard("This device", summarize(local), conflict.recommend === "local", "keep-local", "Keep this device's save")}
-        ${summaryCard("Your account", summarize(cloud), conflict.recommend === "cloud", "keep-cloud", "Use account save")}
+        ${summaryCard("This device", summarize(local), conflict.recommend === "local", "keep-local", "Keep this device's save", this.accounts.canChoose("local"))}
+        ${summaryCard("Your account", summarize(cloud), conflict.recommend === "cloud", "keep-cloud", "Use account save", this.accounts.canChoose("cloud"))}
       </div>
       <p class="muted">The other yard is kept as a backup on this device. Credits you bought in it are added to the yard you keep.</p>
-      ${this.messages()}
+      ${this.accounts.working ? `<p class="account-note" role="status">Saving your choice…</p>` : this.messages()}
       <div class="panel-actions"><button class="secondary" data-acc="later">Decide later</button></div>`;
   }
 
@@ -274,6 +320,19 @@ export class AccountView {
         return a.postpone();
       }
       if (action === "choose") return a.reopenConflict();
+      if (action === "age-change") {
+        this.screen = "age";
+        return this.render();
+      }
+      if (action === "age-continue") {
+        const month = Number(this.layer.querySelector<HTMLSelectElement>("#account-age-month")?.value);
+        const year = Number(this.layer.querySelector<HTMLSelectElement>("#account-age-year")?.value);
+        if (!month || !year) return;
+        storeAgeGroup(ageGroupFor(year, month, new Date()));
+        this.screen = "home";
+        a.ageChanged();
+        return this.render();
+      }
       if (action === "keep-local" || action === "keep-cloud") return await a.resolve(action === "keep-local" ? "local" : "cloud");
       if (action.startsWith("provider:")) return await a.signInWithProvider(action.slice("provider:".length));
       if (action === "signin") {

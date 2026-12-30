@@ -18,7 +18,7 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 - Sync native projects after web changes with `npm run cap:sync`, or use `npm run android:build` or `npm run ios:sync`. For iOS, run `npm ci && npm run ios:sync && npm run ios:open` before opening Xcode.
 - Preview the Store in the browser with `npm run dev` at `http://127.0.0.1:4173/?store-demo` (development only).
 - See [docs/mobile-release.md](docs/mobile-release.md) and [docs/monetization.md](docs/monetization.md). Never commit keystores, certificates, passwords, or secrets.
-- Optional accounts (`src/account/`) sync the whole save and link RevenueCat purchases with `Purchases.logIn`/`logOut` through `Monetization.setUser`. Keep sign-in optional. Sync and conflict rules are in [docs/accounts.md](docs/accounts.md); a conflict must never drop purchased Credits. Run `npx tsx scripts/sim-account-sync.mjs` after changing them.
+- Optional accounts (`src/account/`) sync the whole save and link RevenueCat purchases with `Purchases.logIn`/`logOut` through `Monetization.setUser`. Keep sign-in optional. Sync and conflict rules are in [docs/accounts.md](docs/accounts.md); a conflict must never drop purchased Credits. Accounts are 13+ only (the age question comes first). Run `npx tsx scripts/sim-account-sync.mjs` and `npx tsx scripts/sim-account-service.mjs` after changing them.
 
 ## AWS dev environment
 
@@ -60,7 +60,7 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 
 ## Saves
 
-- `SAVE_VERSION` in `src/data.ts` is currently **26**. Check the latest `main` before changing it.
+- `SAVE_VERSION` in `src/data.ts` is currently **27**. Check the latest `main` before changing it.
 - When the saved data changes, increment `SAVE_VERSION` by one and add a chained migration to `migrateSave` in `src/game.ts`. Retain earlier migrations so every older save upgrades in order to the current version. Each migration must run only once.
 - If another change lands a new save version first, rebase and renumber your migration to follow it. Update the version history comment and the simulations that pin the version.
 - Preserve existing progress, Credits, items, yard layout, and purchase records. Never reset a save to handle a schema change.
@@ -82,7 +82,7 @@ Run simulations in `scripts/sim-*.mjs` with `npx tsx`; `tsx` is not a project de
 - Layout and placement: `sim-layout.mjs`, `sim-arrange.mjs`, `sim-copies.mjs`, `sim-house-columns.mjs`, `sim-desktop-lane.mjs`.
 - Shop and economy: `sim-shed-info.mjs`, `sim-shed-filter.mjs`, `sim-sell.mjs`, `sim-suggestions.mjs`, `sim-economy.mjs` (also `npm run sim:economy`).
 - Combat and progression: `sim-difficulty.mjs`, `sim-late-defense.mjs`, `sim-night.mjs`, `sim-summer.mjs`, `sim-autumn.mjs`, `sim-winter.mjs`, `sim-endgame.mjs`.
-- Monetization: `npm run test:monetization`. Accounts and cloud saves: `sim-account-sync.mjs`.
+- Monetization: `npm run test:monetization`. Accounts and cloud saves: `sim-account-sync.mjs`, `sim-account-service.mjs`.
 - Settings (profile, audio, accessibility, difficulty, speed, hints): `sim-settings.mjs`.
 
 Run the type check, build, and relevant simulations before opening or updating a PR. For broad gameplay changes, run every simulation:

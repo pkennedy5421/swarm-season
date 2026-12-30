@@ -3,7 +3,7 @@ import { backupRaw, readRawSave, replaceSave } from "../save";
 import { loadAccountConfig, type AccountConfig } from "./config";
 import * as auth from "./cognito";
 import { AuthError, type Session } from "./cognito";
-import { carryPurchases, decide, fingerprint, metaFor, parseSave, summarize, type CloudSave, type SyncMeta } from "./sync";
+import { decide, fingerprint, mergePurchases, metaFor, parseSave, summarize, type CloudSave, type SaveLike, type SyncMeta } from "./sync";
 
 /** What the account code needs from the game. */
 export interface AccountHost {
@@ -16,6 +16,8 @@ export interface AccountHost {
   setPurchasesUser(userId: string | null): void;
   /** Something the Seed Shed shows changed. */
   changed(): void;
+  /** The player's age answer is under 13: no sign-in, and a saved session isn't used. */
+  childPlayer(): boolean;
 }
 
 export type SyncStatus = "off" | "idle" | "syncing" | "synced" | "offline" | "error" | "conflict" | "newer" | "paused";
@@ -137,6 +139,13 @@ export class Accounts {
       this.note = error instanceof Error ? error.message : "Sign-in didn't finish.";
     }
     this.session ??= auth.loadSession();
+    if (this.session && this.host.childPlayer()) {
+      // Accounts are 13+ only: a saved or just-returned session on a device answered under 13 is ended here.
+      const session = this.session;
+      this.session = null;
+      void auth.revoke(this.config, session);
+      this.note = "";
+    }
     auth.storeSession(this.session);
     if (this.session) this.host.setPurchasesUser(this.session.userId);
     this.emit();
@@ -144,6 +153,12 @@ export class Accounts {
   }
 
   // ---- Sign-in -------------------------------------------------------------------------------------------
+
+  /** Sign-up and sign-in steps: never for a player whose age answer is under 13. */
+  private enroll<T>(task: () => Promise<T>): Promise<T> {
+    if (this.host.childPlayer()) return Promise.reject(new AuthError("Child", "Accounts are for players 13 and older."));
+    return this.run(task);
+  }
 
   private async run<T>(task: () => Promise<T>): Promise<T> {
     this.working = true;
@@ -157,36 +172,40 @@ export class Accounts {
   }
 
   signUp(email: string, password: string): Promise<{ confirmed: boolean }> {
-    return this.run(() => auth.signUp(this.config!, email, password));
+    return this.enroll(() => auth.signUp(this.config!, email, password));
   }
 
   confirmSignUp(email: string, code: string): Promise<void> {
-    return this.run(() => auth.confirmSignUp(this.config!, email, code));
+    return this.enroll(() => auth.confirmSignUp(this.config!, email, code));
   }
 
   resendCode(email: string): Promise<void> {
-    return this.run(() => auth.resendCode(this.config!, email));
+    return this.enroll(() => auth.resendCode(this.config!, email));
   }
 
   forgotPassword(email: string): Promise<void> {
-    return this.run(() => auth.forgotPassword(this.config!, email));
+    return this.enroll(() => auth.forgotPassword(this.config!, email));
   }
 
   confirmForgotPassword(email: string, code: string, password: string): Promise<void> {
-    return this.run(() => auth.confirmForgotPassword(this.config!, email, code, password));
+    return this.enroll(() => auth.confirmForgotPassword(this.config!, email, code, password));
   }
 
   signInWithProvider(provider: string): Promise<void> {
-    return this.run(() => auth.startProviderSignIn(this.config!, provider));
+    return this.enroll(() => auth.startProviderSignIn(this.config!, provider));
   }
 
   async signIn(email: string, password: string): Promise<void> {
-    const session = await this.run(() => auth.signIn(this.config!, email, password));
+    const session = await this.enroll(() => auth.signIn(this.config!, email, password));
     this.adopt(session);
     await this.sync(true);
   }
 
   private adopt(session: Session): void {
+    if (this.host.childPlayer()) {
+      void auth.revoke(this.config!, session);
+      return;
+    }
     this.session = session;
     this.note = "";
     auth.storeSession(session);
@@ -243,6 +262,7 @@ export class Accounts {
         this.endSession("You were signed out. Sign in again to keep syncing.");
         throw new ApiError(401, "Signed out");
       }
+      if (error instanceof AuthError && error.code === "Network") throw new ApiError(0, "offline");
       throw error;
     }
   }
@@ -268,9 +288,45 @@ export class Accounts {
 
   // ---- Sync ----------------------------------------------------------------------------------------------
 
+  /** This tab still owns the save slot. Another tab taking over (a storage event) blocks saves here. */
+  private owns(): boolean {
+    return !this.host.savesBlocked();
+  }
+
+  private pausedHere(): void {
+    this.status = "paused";
+    this.note = "Saving is off in this tab, so sync waits for the tab that saves your game.";
+  }
+
+  /** Records the match. A tab that lost the save slot leaves the shared record to the tab that owns it. */
   private setMeta(meta: SyncMeta | null): void {
+    if (!this.owns()) return;
     this.meta = meta;
     writeJson(META_KEY, meta);
+  }
+
+  /**
+   * Puts a save in the slot and records its match together. replaceSave stops this page's writes once it
+   * succeeds, so the match is recorded first and put back if the slot refused the save.
+   */
+  private async replaceAndMatch(raw: string, meta: SyncMeta): Promise<boolean> {
+    if (!this.owns()) return false;
+    const previous = this.meta;
+    this.setMeta(meta);
+    if (await replaceSave(raw)) return true;
+    this.setMeta(previous);
+    return false;
+  }
+
+  /** Called when the player's age answer changes: an under-13 answer ends the session on this device. */
+  ageChanged(): void {
+    if (!this.session || !this.host.childPlayer()) {
+      this.emit();
+      return;
+    }
+    const session = this.session;
+    void auth.revoke(this.config!, session);
+    this.endSession("");
   }
 
   /** The local save differs from the last cloud revision this device matched. */
@@ -291,9 +347,8 @@ export class Accounts {
   }
 
   private async runSync(): Promise<void> {
-    if (this.host.savesBlocked()) {
-      this.status = "paused";
-      this.note = "Saving is off in this tab, so sync waits for the tab that saves your game.";
+    if (!this.owns()) {
+      this.pausedHere();
       this.emit();
       return;
     }
@@ -302,6 +357,11 @@ export class Accounts {
     this.lastPullAt = Date.now();
     try {
       const cloud = await this.api<CloudSave>("/save");
+      // Another tab may have taken the save while the request ran.
+      if (!this.owns()) {
+        this.pausedHere();
+        return;
+      }
       await this.apply(cloud);
     } catch (error) {
       this.fail(error);
@@ -310,7 +370,12 @@ export class Accounts {
   }
 
   private async apply(cloud: CloudSave): Promise<void> {
-    const userId = this.session!.userId;
+    if (!this.session) return;
+    if (!this.owns()) {
+      this.pausedHere();
+      return;
+    }
+    const userId = this.session.userId;
     const local = readRawSave();
     const decision = decide(local, cloud, this.meta, userId, SAVE_VERSION);
     switch (decision.kind) {
@@ -384,58 +449,143 @@ export class Accounts {
   private async pull(cloud: CloudSave): Promise<void> {
     if (!cloud.save) return;
     const meta = metaFor(this.session!.userId, cloud.rev, parseSave(cloud.save), Date.now());
-    if (!(await replaceSave(cloud.save))) {
-      this.status = "error";
-      this.note = "This device couldn't store the cloud save.";
+    if (!(await this.replaceAndMatch(cloud.save, meta))) {
+      if (!this.owns()) this.pausedHere();
+      else {
+        this.status = "error";
+        this.note = "This device couldn't store the cloud save.";
+      }
       return;
     }
-    this.setMeta(meta);
     reloadWith("Loaded your cloud save.");
   }
 
-  /** The player chose which save to keep. The other one is backed up on this device. */
-  async resolve(choice: "local" | "cloud"): Promise<void> {
+  /**
+   * Whether keeping one side can merge the other side's purchases exactly (see `mergePurchases`). A choice that
+   * can't stays unavailable, and the conflict stays open.
+   */
+  canChoose(choice: "local" | "cloud"): boolean {
     const conflict = this.conflict;
-    const session = this.session;
-    if (!conflict || !session) return;
-    const localRaw = readRawSave();
-    const local = parseSave(localRaw);
+    if (!conflict) return false;
+    const local = parseSave(readRawSave());
     const remote = parseSave(conflict.cloud.save);
-    if (!local || !remote) return;
-    const base = this.meta?.userId === session.userId ? this.meta : null;
+    if (!local || !remote) return false;
     const [kept, other] = choice === "cloud" ? [remote, local] : [local, remote];
-    const carried = carryPurchases(kept, other, base);
-    backupRaw(choice === "cloud" ? localRaw! : conflict.cloud.save!);
-    const keptRaw = JSON.stringify(kept);
+    return mergePurchases(kept, other).ok;
+  }
+
+  /**
+   * The player chose which save to keep. Runs as the one sync operation in flight, with the chooser busy until the
+   * server has the result. Nothing on this device changes unless the server accepted the merged save:
+   * - 409 (another device saved first): decides again against the save the server returned;
+   * - offline or a server error: the conflict stays open and nothing is recorded.
+   * A purchase that arrives on this device during the request is merged into the accepted save and uploaded too.
+   */
+  resolve(choice: "local" | "cloud"): Promise<void> {
+    if (!this.conflict || !this.session || this.syncing) return this.syncing ?? Promise.resolve();
+    this.syncing = this.runResolve(choice).finally(() => {
+      this.syncing = null;
+      this.working = false;
+      this.emit();
+    });
+    return this.syncing;
+  }
+
+  private async runResolve(choice: "local" | "cloud"): Promise<void> {
+    const conflict = this.conflict!;
+    const userId = this.session!.userId;
+    this.working = true;
+    this.note = "";
+    this.emit();
+    if (!this.owns()) {
+      this.note = "Another tab is saving your game now. Choose there, or reload this tab.";
+      return;
+    }
+    const snapshot = readRawSave();
+    const local = parseSave(snapshot);
+    const cloudRaw = conflict.cloud.save!;
+    if (!local || !parseSave(cloudRaw)) return;
+    const [kept, other] = choice === "cloud" ? [parseSave(cloudRaw)!, local] : [local, parseSave(cloudRaw)!];
+    const merge = mergePurchases(kept, other);
+    if (!merge.ok) {
+      this.note = "This choice can't keep every purchase from the other yard. Choose the other yard, or decide later.";
+      return;
+    }
+    let carried = merge.credits;
+    let acceptedRaw = JSON.stringify(kept);
+    let rev: number;
+    try {
+      rev = await this.upload(acceptedRaw, kept, conflict.cloud.rev);
+    } catch (error) {
+      const current = error instanceof ApiError && error.status === 409 ? (error.body as { current?: CloudSave } | null)?.current : undefined;
+      if (current) {
+        this.conflict = null;
+        this.conflictDeferred = false;
+        await this.apply(current);
+        return;
+      }
+      this.note =
+        error instanceof ApiError && error.status === 0
+          ? "No connection, so your choice wasn't saved. Try again when you're online."
+          : "Your choice couldn't be saved. Try again.";
+      return;
+    }
     this.conflict = null;
     this.conflictDeferred = false;
-    this.status = "syncing";
-    this.emit();
-    let rev = 0;
-    try {
-      const result = await this.api<{ rev: number }>("/save", {
-        method: "PUT",
-        body: JSON.stringify({ save: keptRaw, baseRev: conflict.cloud.rev, deviceId: deviceId(), summary: summarize(kept) }),
-      });
-      rev = result.rev;
-    } catch (error) {
-      this.fail(error);
+    if (!this.owns()) {
+      // The server has the choice; the tab that owns the slot picks it up on its next sync.
+      this.pausedHere();
+      return;
     }
-    // After a failed upload the cloud revision stays the match, so the kept save uploads on the next sync.
-    const meta = rev ? metaFor(session.userId, rev, kept, Date.now()) : metaFor(session.userId, conflict.cloud.rev, remote, Date.now());
-    if (choice === "local" && carried === 0) {
+    // A purchase can clear on this device while the request runs; it joins the accepted save.
+    let keptRaw = acceptedRaw;
+    const now = readRawSave();
+    if (now !== snapshot) {
+      const changed = parseSave(now);
+      const again = parseSave(acceptedRaw)!;
+      const late = changed ? mergePurchases(again, changed) : { ok: false as const };
+      if (late.ok && JSON.stringify(again) !== acceptedRaw) {
+        carried += choice === "cloud" ? late.credits : 0;
+        keptRaw = JSON.stringify(again);
+        try {
+          rev = await this.upload(keptRaw, again, rev);
+          acceptedRaw = keptRaw;
+        } catch {
+          // Installed below anyway; it differs from the accepted revision, so the next sync uploads it.
+        }
+      }
+    }
+    await this.install(keptRaw, acceptedRaw, rev, cloudRaw, choice, carried);
+  }
+
+  private async upload(raw: string, save: SaveLike, baseRev: number): Promise<number> {
+    const result = await this.api<{ rev: number }>("/save", {
+      method: "PUT",
+      body: JSON.stringify({ save: raw, baseRev, deviceId: deviceId(), summary: summarize(save) }),
+    });
+    return result.rev;
+  }
+
+  /**
+   * Puts the kept save in the slot, reloading the game, unless the slot already holds exactly that. The match
+   * recorded is the revision the server accepted, so a kept save that differs from it uploads on the next sync.
+   */
+  private async install(keptRaw: string, acceptedRaw: string, rev: number, cloudRaw: string, choice: "local" | "cloud", carried: number): Promise<void> {
+    const meta = metaFor(this.session!.userId, rev, parseSave(acceptedRaw), Date.now());
+    if (keptRaw === readRawSave()) {
       this.setMeta(meta);
-      if (rev) this.synced();
-      this.emit();
+      this.synced();
       return;
     }
-    if (!(await replaceSave(keptRaw))) {
-      this.status = "error";
-      this.note = "This device couldn't store the save.";
-      this.emit();
+    if (choice === "local") backupRaw(cloudRaw);
+    if (!(await this.replaceAndMatch(keptRaw, meta))) {
+      if (!this.owns()) this.pausedHere();
+      else {
+        this.status = "error";
+        this.note = "This device couldn't store the save.";
+      }
       return;
     }
-    this.setMeta(meta);
     const outcome = choice === "cloud" ? "Loaded your cloud save." : "Kept this device's save.";
     reloadWith(carried > 0 ? `${outcome} ${carried.toLocaleString("en-US")} purchased Credits from the other save were added.` : outcome);
   }

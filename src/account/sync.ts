@@ -14,6 +14,7 @@ export interface SaveLike {
   lastActiveAt?: number;
   store?: {
     grantedTx?: string[];
+    grants?: Record<string, { credits: number; bugBombs?: number; patchKits?: number }>;
     boughtCredits?: number;
     cosmetics?: string[];
     [key: string]: unknown;
@@ -34,9 +35,6 @@ export interface SyncMeta {
   userId: string;
   rev: number;
   fingerprint: string;
-  /** Purchase ledger of that revision, to tell which purchased Credits each side added since. */
-  bought: number;
-  tx: string[];
   syncedAt: number;
 }
 
@@ -153,35 +151,71 @@ export function decide(localRaw: string | null, cloud: CloudSave, meta: SyncMeta
   return { kind: "ask", recommend: moreProgress(local!, remote) };
 }
 
+export type MergeResult = { ok: true; credits: number } | { ok: false };
+
+interface Grant {
+  credits: number;
+  bugBombs?: number;
+  patchKits?: number;
+}
+
+/** Ownership the store reports; the save being replaced may know of one the kept save doesn't yet. */
+const OWNED_FLAGS = ["removeAdsOwned", "starterBought"];
+
 /**
- * Carries purchases from the save being replaced into the one being kept, so a choice never drops paid Credits.
- * Transaction IDs the kept save lacks are added to its ledger (they are never granted again), with the Credits they
- * brought. The ledger records only totals, so the amount comes from `boughtCredits`: what the other save gained since
- * the last match, or, when both saves granted some of the same new purchases, how far it is ahead of the kept save.
- * Ownership flags (Remove ads, the Starter Bundle) and cosmetics are combined. Returns the Credits added.
+ * Carries purchases from the save being replaced into the one being kept, by transaction ID, so a choice never drops
+ * a paid pack. Each transaction the kept save lacks is added with what it granted there (Credits, and the Starter
+ * Bundle's helpers), and it is never granted again. Remove ads, the Starter Bundle, cosmetics and the last Pro bonus
+ * day are combined.
+ *
+ * Purchases from before v27 have no recorded amount; together they are the part of `boughtCredits` not covered by
+ * `grants`. That lump can be carried only when none of those older purchases is also in the kept save. Otherwise the
+ * amounts can't be told apart, nothing is changed, and the result is `{ ok: false }`: that choice stays unavailable.
  */
-export function carryPurchases(kept: SaveLike, other: SaveLike, base: Pick<SyncMeta, "bought" | "tx"> | null): number {
+export function mergePurchases(kept: SaveLike, other: SaveLike): MergeResult {
   const keptStore = (kept.store ??= {});
   const otherStore = other.store ?? {};
   const keptTx = new Set(keptStore.grantedTx ?? []);
   const otherTx = otherStore.grantedTx ?? [];
+  const otherGrants = (otherStore.grants ?? {}) as Record<string, Grant>;
   const missing = otherTx.filter((id) => !keptTx.has(id));
-  for (const [key, value] of Object.entries(otherStore)) {
-    if (value === true && typeof keptStore[key] === "boolean") keptStore[key] = true;
+  const missingKnown = missing.filter((id) => Object.hasOwn(otherGrants, id));
+  const missingLegacy = missing.filter((id) => !Object.hasOwn(otherGrants, id));
+  let legacyCredits = 0;
+  if (missingLegacy.length > 0) {
+    const otherLegacy = otherTx.filter((id) => !Object.hasOwn(otherGrants, id));
+    if (otherLegacy.some((id) => keptTx.has(id))) return { ok: false };
+    const recorded = otherTx.reduce((sum, id) => sum + (otherGrants[id]?.credits ?? 0), 0);
+    legacyCredits = (otherStore.boughtCredits ?? 0) - recorded;
+    if (legacyCredits < 0) return { ok: false };
   }
+
+  for (const key of OWNED_FLAGS) {
+    if (otherStore[key] === true) keptStore[key] = true;
+  }
+  if (keptStore.removeAdsOwned === true) keptStore.adsRemoved = true;
   if (Array.isArray(otherStore.cosmetics)) {
     keptStore.cosmetics = [...new Set([...(keptStore.cosmetics ?? []), ...otherStore.cosmetics])];
   }
-  if (missing.length === 0) return 0;
-  const baseTx = new Set(base?.tx ?? []);
-  const otherBought = otherStore.boughtCredits ?? 0;
-  const keptBought = keptStore.boughtCredits ?? 0;
-  const shared = otherTx.some((id) => keptTx.has(id) && !baseTx.has(id));
-  const extra = Math.max(0, shared ? otherBought - keptBought : otherBought - (base?.bought ?? 0));
+  if (typeof otherStore.proBonusDay === "string" && otherStore.proBonusDay > String(keptStore.proBonusDay ?? "")) {
+    keptStore.proBonusDay = otherStore.proBonusDay;
+  }
+  if (missing.length === 0) return { ok: true, credits: 0 };
+
+  const grants = { ...((keptStore.grants ?? {}) as Record<string, Grant>) };
+  let credits = legacyCredits;
+  for (const id of missingKnown) {
+    const grant = otherGrants[id];
+    grants[id] = { ...grant };
+    credits += grant.credits;
+    if (grant.bugBombs && typeof kept.bugBombs === "number") kept.bugBombs += grant.bugBombs;
+    if (grant.patchKits && typeof kept.patchKits === "number") kept.patchKits += grant.patchKits;
+  }
+  keptStore.grants = grants;
   keptStore.grantedTx = [...(keptStore.grantedTx ?? []), ...missing];
-  keptStore.boughtCredits = keptBought + extra;
-  kept.credits = (kept.credits ?? 0) + extra;
-  return extra;
+  keptStore.boughtCredits = (keptStore.boughtCredits ?? 0) + credits;
+  kept.credits = (kept.credits ?? 0) + credits;
+  return { ok: true, credits };
 }
 
 export function metaFor(userId: string, rev: number, save: SaveLike | null, now: number): SyncMeta {
@@ -189,8 +223,6 @@ export function metaFor(userId: string, rev: number, save: SaveLike | null, now:
     userId,
     rev,
     fingerprint: fingerprint(save),
-    bought: save?.store?.boughtCredits ?? 0,
-    tx: [...(save?.store?.grantedTx ?? [])],
     syncedAt: now,
   };
 }

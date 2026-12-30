@@ -256,6 +256,30 @@ export class Monetization {
     return this.linkUser();
   }
 
+  /** The store isn't linked to the player the game says is signed in (or out) yet. */
+  get linkPending(): boolean {
+    return Boolean(this.store?.logIn && this.store.logOut && this.user !== undefined && this.user !== this.linkedUser);
+  }
+
+  /**
+   * Waits for the store to use the intended account before a purchase or restore, retrying a failed link once.
+   * False (with a note) when it still can't, so nothing is bought under another or an anonymous identity.
+   */
+  private async identityReady(): Promise<boolean> {
+    if (!this.linkPending) return true;
+    this.busy = "link";
+    this.host.changed();
+    try {
+      await this.linkUser();
+    } finally {
+      this.busy = "";
+    }
+    if (!this.linkPending) return true;
+    this.note = "The store isn't connected to your account yet. Check your connection and try again.";
+    this.host.changed();
+    return false;
+  }
+
   private linkUser(): Promise<void> {
     if (!this.linking) {
       this.linking = this.runLink().finally(() => {
@@ -291,6 +315,8 @@ export class Monetization {
       void this.startStore();
       return;
     }
+    // A failed account link (offline at sign-in) is retried here, before anything is bought.
+    if (this.linkPending) void this.linkUser().then(() => this.host.changed());
     if (this.storeState === "ready" && this.proOffersFailed && !this.proOffersTask) {
       this.proOffersTask = this.loadProOffers().finally(() => {
         this.proOffersTask = null;
@@ -374,6 +400,7 @@ export class Monetization {
 
   async buy(productId: string): Promise<void> {
     if (!this.store || this.busy) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     const holder = this.host.state();
     const pack = creditPack(productId);
     const starter = productId === MONETIZATION.products.starterBundle.productId;
@@ -510,6 +537,7 @@ export class Monetization {
 
   async restore(): Promise<void> {
     if (!this.store || this.busy) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     this.confirming = "";
     this.busy = "restore";
     this.note = "";
@@ -542,6 +570,7 @@ export class Monetization {
     if (!this.store?.purchasePackage || this.busy || this.pro) return;
     if (!this.proOffers.some((offer) => offer.packageId === packageId)) return;
     if (!this.readyToSave()) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     this.confirming = "";
     const busy = `pro:${packageId}`;
     this.busy = busy;
@@ -574,6 +603,7 @@ export class Monetization {
   async showPaywall(): Promise<void> {
     if (!this.hasPaywall || this.busy) return;
     if (!this.readyToSave()) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     this.confirming = "";
     this.busy = "paywall";
     this.note = "";

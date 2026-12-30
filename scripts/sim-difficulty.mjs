@@ -1,5 +1,5 @@
 // Win rate per wave band for idle, casual and active players who all spend the same earned Credits.
-// Ironbacks are gun-only only on campaign wave 8, so later casual and idle rates sit higher than when the yard could not hurt them.
+// Ironbacks stay gun-only, so later casual and idle rates sit lower than when the yard could hurt them.
 // npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,rematch,night] [--json=out.json] [--report] [--extras]
 // --report prints the numbers without failing on the targets. The targets are for Normal difficulty.
 // --difficulty=relaxed|hard plays with that Settings difficulty; use it with --report.
@@ -267,7 +267,7 @@ if (!("report" in args)) {
   for (const band of ["weeklySpring", "weeklySummer", "weeklyAutumn", "weeklyWinter"]) {
     if (s[band] && s[band].active < 0.7) failures.push(`${band}: active players only win ${pct(s[band].active)}`);
   }
-  // Casual aim should be losing more as the campaign goes on. After wave 8 the yard can hurt Ironbacks, so these caps sit above the old gun-only rates.
+  // Casual aim should be losing more as the campaign goes on. The yard cannot hurt Ironbacks, so these caps are an upper bound on how easy a band may be.
   if (s.mid && s.mid.casual > 0.96) failures.push(`waves 16-30: too easy, casual wins ${pct(s.mid.casual)}`);
   if (s.late && s.late.casual > 0.78) failures.push(`waves 31-50: too easy, casual wins ${pct(s.late.casual)}`);
   if (s.rematch && s.rematch.idle > 0.1) failures.push(`Spring Rematch: idle players win ${pct(s.rematch.idle)}`);

@@ -352,7 +352,7 @@ function tagScale(ctx: CanvasRenderingContext2D): { x: number; y: number } {
   };
 }
 
-/** Tag and health bar that say the yard can't hurt this one. Drawn only while Ironbacks are gun-only. */
+/** Tag and health bar that say the yard can't hurt this one. Drawn on every Ironback. */
 function drawIronTag(
   ctx: CanvasRenderingContext2D,
   bug: { kind: BugKind; x: number; y: number; hp: number; maxHp: number },
@@ -412,7 +412,7 @@ export function drawPaintedBug(
     lanternStage?: number;
     wingHp?: number;
     ironback?: boolean;
-    /** True on the first campaign round Ironbacks appear, when the yard still can't hurt them. */
+    /** True when the yard still can't hurt this Ironback. */
     gunOnly?: boolean;
   },
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,

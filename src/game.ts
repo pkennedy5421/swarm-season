@@ -11,7 +11,6 @@ import {
   H,
   W,
   LATE,
-  EARLY_IRONBACKS,
   BURNER_COPY_STEP,
   COPY_PAST_CAP_JUMP,
   COPY_PRICE_GROWTH,
@@ -143,14 +142,14 @@ export interface Bug {
   ironback?: boolean;
 }
 
-/** Campaign wave 8 is the first round Ironbacks appear. Only then are they gun-only. */
-export function ironbacksGunOnly(state: { mode: string; wave: number }): boolean {
-  return state.mode === "campaign" && state.wave === EARLY_IRONBACKS.from;
+/** Silver Ironbacks ignore yard defenses in every mode. Only the gun and Bug Bombs hurt them. */
+export function ironbacksGunOnly(_state?: { mode: string; wave: number }): boolean {
+  return true;
 }
 
-/** Yard defenses skip this bug while the current round still treats Ironbacks as gun-only. */
-export function ironbackShrugsYard(state: { mode: string; wave: number }, bug: { ironback?: boolean }): boolean {
-  return Boolean(bug.ironback) && ironbacksGunOnly(state);
+/** Yard defenses skip this bug. Ironbacks keep this immunity on every wave and in every mode. */
+export function ironbackShrugsYard(_state: { mode: string; wave: number }, bug: { ironback?: boolean }): boolean {
+  return Boolean(bug.ironback);
 }
 
 /** Which projectile art a shot wears, fixed at firing so switching guns can't reskin it mid-air. */
@@ -3140,7 +3139,7 @@ function pay(state: GameState, cost: number, apply: () => void): string {
   return "Bought";
 }
 
-/** `auto` is a yard defense aiming: other bugs first, then Ironbacks unless this round is still gun-only. Unlimited aim uses screen distance. */
+/** `auto` is a yard defense aiming: Ironbacks are skipped, because the yard cannot hurt them. Unlimited aim uses screen distance. */
 function nearestBug(state: GameState, x: number, y: number, skipCloud = false, auto = false): Bug | null {
   return nearestBugInRange(state, x, y, 9999, skipCloud, auto, false);
 }
@@ -3161,7 +3160,7 @@ function nearestUnhit(state: GameState, x: number, y: number, hits: number[]): B
 }
 
 /** Limited defense ranges measure the wide lane. Unlimited aim keeps the bug that is closer on screen.
- *  Yard aim clears other bugs first, then Ironbacks once the yard can hurt them. */
+ *  Yard aim never picks an Ironback. */
 function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false, auto = false, laneRange = true): Bug | null {
   const pick = (ironbacks: boolean): Bug | null => {
     let best: Bug | null = null;

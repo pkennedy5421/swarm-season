@@ -1,5 +1,5 @@
 // Late campaign: a full defense build with nobody shooting, against players who do shoot.
-// Ironbacks are gun-only only on wave 8, so a built yard can hold later waves without the gun.
+// Ironbacks stay gun-only, so a built yard still needs the gun to finish them.
 // The budget columns buy only what clearing the earlier waves paid out; casual is a sloppy shooter.
 // npx tsx scripts/sim-late-defense.mjs [--trials=12] [--waves=16,30,50] [--report]
 // --report prints the numbers without failing on the targets.
@@ -217,5 +217,5 @@ if (!("report" in args)) {
     console.error(failures.join("\n"));
     process.exit(1);
   }
-  console.log("late defense ok: shooting players win; idle rates are reported because Ironbacks are no longer gun-only after wave 8");
+  console.log("late defense ok: shooting players win; idle rates are reported because the yard cannot finish Ironbacks");
 }

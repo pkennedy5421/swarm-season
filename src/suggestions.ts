@@ -9,7 +9,6 @@ import {
   gunLevelOf,
   gunUnlocked,
   houseUnlocked,
-  ironbacksGunOnly,
   markLock,
   newGunLevel,
   repairCost,
@@ -250,14 +249,12 @@ export function suggestPurchase(state: GameState): Suggestion | null {
 
   const level = gunLevelOf(state);
   const targetLevel = Math.min(MAX_GUN_LEVEL, 2 + Math.floor(progress / 4));
-  const gunOnlyAhead = ironbacks > 0 && ironbacksGunOnly({ mode: state.mode, wave: next.wave });
+  const gunOnlyAhead = ironbacks > 0;
   const gunThreat = gunOnlyAhead
     ? `${ironbacks} Ironback${ironbacks === 1 ? "" : "s"} ahead: only your gun and Bug Bombs hurt them`
-    : ironbacks > 0
-      ? `${ironbacks} Ironback${ironbacks === 1 ? "" : "s"} ahead: they're tough, but your yard can hurt them`
-      : boss
-        ? `${boss.name} is coming. More gun damage helps.`
-        : "";
+    : boss
+      ? `${boss.name} is coming. More gun damage helps.`
+      : "";
   if (level < MAX_GUN_LEVEL) {
     const behind = level < targetLevel;
     add(

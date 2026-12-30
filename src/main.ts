@@ -2194,7 +2194,7 @@ function guideHtml(): string {
       <p>${entry.discovered ? GUIDE_TIPS[focus] : "Fight this bug to open its page."}</p>
       ${entry.discovered && IRONBACK_GUIDE_KINDS.includes(focus) ? `<div class="guide-ironback">
         <canvas width="160" height="160" data-ironback="${focus}" role="img" aria-label="Silver armored ${def.name}"></canvas>
-        <div><strong>Ironback · Armored</strong><p>The silver armored variant. On wave 8, the first round Ironbacks appear, only your gun and Bug Bombs can hurt them. After that round, yard defenses can hurt them too.</p></div>
+        <div><strong>Ironback · Armored</strong><p>The silver armored variant. Only your gun and Bug Bombs can hurt them. Yard defenses, including Nail Posts and roof guns, cannot.</p></div>
       </div>` : ""}
       <p class="muted">${entry.discovered ? `${threatNote(focus)} · ${creditValue(focus)}` : "Silhouette only"}</p>
       <p class="muted">Kills ${entry.kills} · Stamp ${stampLabel(tier)} · +${tier * 2}% damage</p>

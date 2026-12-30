@@ -120,7 +120,7 @@ export type ShedInfo = {
 };
 
 const N = SHED_NUMBERS;
-const NO_IRONBACK = "On wave 8, the first round Ironbacks appear, only your gun and Bug Bombs hurt them.";
+const NO_IRONBACK = "Ironbacks ignore this. Only your gun and Bug Bombs hurt them.";
 
 function num(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(value < 10 ? 1 : 0).replace(/\.0$/, "");
@@ -309,7 +309,7 @@ function gunInfo(state: GameState, gun: GunId): ShedInfo {
       ? `Level ${level}: +8% damage per level. Each gun levels on its own; the held gun powers the roof guns`
       : `Arrives at level ${level}, half your best gun's level. Each gun levels on its own`,
   );
-  stats.push("Hurts Ironbacks. On wave 8 they shrug off every yard defense.");
+  stats.push("Hurts Ironbacks. Yard defenses cannot.");
   const lock =
     gun === "pellet"
       ? "Starter gun"
@@ -536,7 +536,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
           `${def(N.saltRingDps)} damage/s to soft bugs chewing a fence inside it`,
           "Dries up Slime Slug trails",
           "Clear wave 30 first",
-          "Slows Ironbacks. On wave 8 the salt can't hurt them.",
+          "Slows Ironbacks. The salt can't hurt them.",
         ],
         good: "Slime Slugs, Shard Mantis.",
         weak: `Shelled bugs (${names((kind) => Boolean(BUGS[kind].shell))}) take no salt damage.`,
@@ -549,7 +549,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
     case "farmhouse":
       return {
         what: "Upgrades the house to a farmhouse with a roof gun that fires on its own.",
-        stats: [`House health ${N.houseHp[2]} → ${N.houseHp[3]}`, `Roof gun: ${pct(N.roofShare)} of your gun's damage every ${N.roofEvery} s (${num(held.damage * N.roofShare * DEFENSE_POWER)} now)`, "On wave 8 the roof gun can't hurt Ironbacks"],
+        stats: [`House health ${N.houseHp[2]} → ${N.houseHp[3]}`, `Roof gun: ${pct(N.roofShare)} of your gun's damage every ${N.roofEvery} s (${num(held.damage * N.roofShare * DEFENSE_POWER)} now)`, "The roof gun can't hurt Ironbacks"],
       };
     case "brick":
       return houseInfo(5, "Upgrades to a brick house.", "Opens the third fence row. Needs the Old Pinch Trophy.");
@@ -560,6 +560,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
           `House health ${N.houseHp[4]} → ${N.houseHp[5]}`,
           `Watchtower: ${def(N.towerHit)} damage every ${N.towerEvery} s, shots pass through one bug`,
           `Roof gun: ${pct(N.roofShareHomestead)} of your gun's damage every ${N.roofEveryHomestead} s`,
+          "The roof gun can't hurt Ironbacks",
           `Mends every fence row by ${N.benchMend} health per second during a wave (it took over the Repair Bench's job)`,
           "Needs the Granny Longlegs Trophy",
         ],
@@ -590,7 +591,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
     case "stronghold":
       return {
         what: "Adds a second, twin-barrel roof mount.",
-        stats: [`House health ${N.houseHp[5]} → ${N.houseHp[6]}`, `Second roof gun: ${pct(N.roof2Share)} of your gun's damage every ${N.roof2Every} s`, "Needs the Rumblegut Trophy"],
+        stats: [`House health ${N.houseHp[5]} → ${N.houseHp[6]}`, `Second roof gun: ${pct(N.roof2Share)} of your gun's damage every ${N.roof2Every} s`, "The roof guns can't hurt Ironbacks", "Needs the Rumblegut Trophy"],
       };
     case "fortress":
       return {

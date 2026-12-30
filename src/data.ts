@@ -342,7 +342,7 @@ export const FINAL_SWARM = {
   spread: 3,
   base: 4,
   perWave: 1.2,
-  /** Late waves already carry a mid-wave swarm, so the closing rush stops growing here. */
+  /** Base closing-rush cap before the late intensity ramp. Late waves already carry a mid-wave swarm. */
   cap: 22,
   /** Spring Rematch rushes start here and grow per wave into it. */
   rematchBase: 26,
@@ -352,6 +352,14 @@ export const FINAL_SWARM = {
   light: 0.6,
   /** Seconds before the rush that the SWARM banner shows. */
   warn: 2,
+  /**
+   * Spring closing-rush intensity stays at 1× through wave 20, then climbs to 2× at wave 41.
+   * Count and health both follow this ramp. Later seasons already use the larger rematch-sized
+   * rush, and doubling those broke waves that sharp aim can hold today.
+   */
+  rampFrom: 20,
+  rampTo: 41,
+  peak: 2,
 };
 
 // Early teach (1-4) stays sparse. From wave 5 the yard ramps: wave 6 wood fences
@@ -828,13 +836,22 @@ export function lightWave(waveNumber: number): boolean {
   return chapter % 10 === 0 || (chapter > 10 && chapter % 5 === 1);
 }
 
+/** 1× through wave 20. From wave 21 the Spring rush climbs, reaching 2× at wave 41 and staying there through wave 50. Summer and later keep today's closing rush. */
+export function swarmIntensity(waveNumber: number): number {
+  if (waveNumber <= FINAL_SWARM.rampFrom || waveNumber > MAX_WAVE) return 1;
+  if (waveNumber >= FINAL_SWARM.rampTo) return FINAL_SWARM.peak;
+  const span = FINAL_SWARM.rampTo - FINAL_SWARM.rampFrom;
+  return 1 + ((waveNumber - FINAL_SWARM.rampFrom) / span) * (FINAL_SWARM.peak - 1);
+}
+
 /** How many bugs close this wave. */
 export function finalSwarmSize(waveNumber: number): number {
   const full =
     waveNumber > MAX_WAVE
       ? Math.min(FINAL_SWARM.rematchCap, FINAL_SWARM.rematchBase + (waveNumber - MAX_WAVE) * FINAL_SWARM.rematchPerWave)
       : Math.min(FINAL_SWARM.cap, FINAL_SWARM.base + waveNumber * FINAL_SWARM.perWave);
-  return Math.round(full * (lightWave(waveNumber) ? FINAL_SWARM.light : 1));
+  const sized = full * (lightWave(waveNumber) ? FINAL_SWARM.light : 1) * swarmIntensity(waveNumber);
+  return Math.round(sized);
 }
 
 /** The closing rush: the wave's own light bugs, plus quick fodder, all arriving within a few seconds. */
@@ -846,12 +863,17 @@ export function withFinalSwarm(plan: Spawn[], waveNumber: number, size: number):
   const kinds: BugKind[] = waveNumber <= 2 ? ["nibbler"] : [...own.filter((kind) => kind !== "egg"), quick, quick];
   const start = lastAt + FINAL_SWARM.gap;
   const xs = [80, 310, 140, 250, 195, 110, 280, 60, 330, 170, 220];
+  const intensity = swarmIntensity(waveNumber);
   const rush: Spawn[] = Array.from({ length: size }, (_, i) => ({
     at: Number((start + (i / size) * FINAL_SWARM.spread).toFixed(2)),
-    kind: kinds[(i * 5 + waveNumber) % kinds.length],
+    // Through wave 20, and after Spring, the old stride stays. From wave 21 to 50 that stride
+    // often landed on one kind (wave 41 was all slow nibblers), so the rush cycles instead.
+    kind: kinds[(waveNumber > FINAL_SWARM.rampFrom && waveNumber <= MAX_WAVE ? i : i * 5 + waveNumber) % kinds.length],
     x: xs[(i + waveNumber) % xs.length] + ((i * 13) % 17) - 8,
     bonus: true,
     swarm: true,
+    // Late rushes need thicker skins or the front line deletes them before they arrive.
+    ...(intensity > 1 ? { hpScale: intensity } : {}),
   }));
   return merge(plan, rush);
 }

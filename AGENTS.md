@@ -54,6 +54,7 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 - **Economy:** unlocks depend on waves, trophies, and blueprints; paid Credit packs must not skip them. When rebalancing, preserve players' existing Credits and refund removed items. Make sure a player who loses can still continue.
 - **Combat:** new damage sources must respect existing damage rules such as armor, shields, and Ironbacks (which only guns and Bug Bombs can hurt). See `hitBug` and `chainHit` in `src/game.ts`.
 - **Link preview:** the browser title and link preview title in `index.html` are **Swarm Season (Beta)**. When game art changes, update the preview art in `public/og.jpg` (1200×630).
+- **Browser icons:** the tab favicon and web-app icons come from the hornet sprite via `npm run web:icons`. Keep `public/favicon.ico` and the related `public/` icon files in the web build.
 
 ## Saves
 

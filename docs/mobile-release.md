@@ -39,6 +39,7 @@ in the system WebView. Gameplay code is the same as the web version.
 | `npm run ios:sync` | Web build + sync into `ios/` |
 | `npm run ios:open` | Opens the Xcode project (Mac only) |
 | `npm run cap:assets` | Regenerates launcher icons and splash screens from the game's sprites (`scripts/make-app-assets.mjs`) |
+| `npm run web:icons` | Regenerates the browser favicon and web-app icons from the same hornet sprite (`scripts/make-web-icons.mjs`) |
 
 Run `npm run cap:sync` (or the platform script) after every web change before building a store version.
 
@@ -163,6 +164,10 @@ app IDs into the Android and iOS projects.
 generates every Android and iOS size with `@capacitor/assets`, then palette-compresses them
 (`scripts/compress-app-assets.mjs`) to keep the repo small for the web publish. Replace the art in
 `scripts/make-app-assets.mjs` and rerun to change them.
+
+`npm run web:icons` writes the browser favicon and web-app icons in `public/` from the same hornet
+sprite: `favicon.ico`, `favicon-32x32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`,
+and `site.webmanifest`.
 
 Android 12 and later draw the launch splash from the theme, not from those splash images: the dark
 `#141a12` background (`windowSplashScreenBackground`, in `res/values/splash_colors.xml`) with the

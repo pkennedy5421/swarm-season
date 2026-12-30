@@ -353,12 +353,12 @@ export const FINAL_SWARM = {
   /** Seconds before the rush that the SWARM banner shows. */
   warn: 2,
   /**
-   * Spring closing-rush count stays at 1× through wave 20, then climbs to 2× at wave 41.
+   * Spring closing-rush count stays at 1× through wave 36, then climbs to 2× at wave 41.
    * From wave 41 the rush bugs also have 2× health, so they reach the front line.
    * Later seasons already use the larger rematch-sized rush, and doubling those broke waves
    * that sharp aim can hold today.
    */
-  rampFrom: 20,
+  rampFrom: 36,
   rampTo: 41,
   peak: 2,
 };
@@ -837,7 +837,7 @@ export function lightWave(waveNumber: number): boolean {
   return chapter % 10 === 0 || (chapter > 10 && chapter % 5 === 1);
 }
 
-/** Count stays 1× through wave 20, then climbs to 2× at wave 41 and holds through wave 50. Health doubles only from wave 41. Summer and later keep today's closing rush. */
+/** Count stays 1× through wave 36, then climbs to 2× at wave 41 and holds through wave 50. Health doubles only from wave 41. Summer and later keep today's closing rush. */
 export function swarmIntensity(waveNumber: number): number {
   if (waveNumber <= FINAL_SWARM.rampFrom || waveNumber > MAX_WAVE) return 1;
   if (waveNumber >= FINAL_SWARM.rampTo) return FINAL_SWARM.peak;
@@ -867,7 +867,7 @@ export function withFinalSwarm(plan: Spawn[], waveNumber: number, size: number):
   const intensity = swarmIntensity(waveNumber);
   const rush: Spawn[] = Array.from({ length: size }, (_, i) => ({
     at: Number((start + (i / size) * FINAL_SWARM.spread).toFixed(2)),
-    // Through wave 20, and after Spring, the old stride stays. From wave 21 to 50 that stride
+    // Through wave 36, and after Spring, the old stride stays. From wave 37 to 50 that stride
     // often landed on one kind (wave 41 was all slow nibblers), so the rush cycles instead.
     kind: kinds[(waveNumber > FINAL_SWARM.rampFrom && waveNumber <= MAX_WAVE ? i : i * 5 + waveNumber) % kinds.length],
     x: xs[(i + waveNumber) % xs.length] + ((i * 13) % 17) - 8,

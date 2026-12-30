@@ -10,8 +10,9 @@ export const SAVE_KEY = "swarm-season-save";
  * 25 player settings (profile, audio, accessibility, gameplay) in one versioned `settings` object;
  * 26 Swarm Season Pro in the store ledger (Remove ads tracked apart from Pro);
  * 27 what each purchase granted (`store.grants`), so cloud saves can be merged by transaction.
+ * 28 per-mode interstitial counts.
  */
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 

@@ -327,7 +327,7 @@ check(nightAttack({ mode: "campaign", wave: 7 }) && nightAttack({ mode: "rematch
 {
   const fixtures = JSON.parse(fs.readFileSync(new URL("./fixtures/saves-v23.json", import.meta.url), "utf8"));
   const rematch = migrateSave(clone(fixtures.rematch));
-  check(rematch.version === SAVE_VERSION && SAVE_VERSION === 27, "saves move to v27", rematch.version);
+  check(rematch.version === SAVE_VERSION && SAVE_VERSION === 28, "saves move to v28", rematch.version);
   check(rematch.mode === "rematch" && rematch.wave === 73 && modeLabel(rematch.mode, rematch.wave) === "Spring Rematch" && waveCapLabel(rematch) === "23/50", "a v23 Spring Rematch save stays on its wave", [rematch.mode, rematch.wave, waveCapLabel(rematch)]);
   check(JSON.stringify(rematch.rematchStars) === JSON.stringify(fixtures.rematch.rematchStars) && rematch.credits === fixtures.rematch.credits, "its stars and Credits are kept");
   check(rematch.weeklyWon === "" && rematch.weeklyBlueprints === 0 && rematch.weeklyLevel === 0, "the weekly fields start empty");

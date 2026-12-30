@@ -27,7 +27,7 @@ import {
   type FenceMaterial,
   type GunId,
 } from "./data";
-import { emptyLedger, migrateLedger, type StoreLedger } from "./monetization/ledger";
+import { emptyLedger, migrateLedger, seedAdLevelsFromLegacy, type StoreLedger } from "./monetization/ledger";
 import { emptyWear, fenceStages, segmentAt, segmentCenter, FENCE_SEGMENTS, type FenceRowId } from "./fenceWear";
 import {
   CAMPAIGN_LAST,
@@ -662,6 +662,8 @@ export function migrateSave(raw: GameState): GameState {
   }
   merged.season = seasonReached(merged);
   if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "rematch" : "campaign";
+  // v28: after the v27 grants migration and after Year Two mode names are normalized, seed the per-mode interstitial count once.
+  if ((raw.version ?? 0) < 28) seedAdLevelsFromLegacy(merged.store, merged);
   if (merged.liveYard == null) merged.liveYard = false;
   // The weekly boss keeps the player's Live Yard preference; liveYardActive forces it on during the fight.
   if (merged.mode !== "campaign" && merged.mode !== "weekly") merged.liveYard = true;

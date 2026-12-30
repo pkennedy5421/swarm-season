@@ -83,14 +83,19 @@ US price differs).
 - **Unlocks never depend on Credits:** a pack speeds up gear but can't open a yard, gun or house tier
   early, so even the $99.99 pack can't skip content.
 
-- **Interstitials** play only after a wave ends, when the player presses a button that starts the next
-  wave (Next wave, Retry, Retry wave / Next wave in the Shed): never during a wave, never on the resume
-  screen, and not before "Repair first" or "Done". The first can come after wave 6, then at most one every
-  4 waves and 4 minutes. While one loads or shows, every button is off and taps are ignored; the wave
-  starts once it closes (or after 10 s without a fill, or 135 s at most). Ads are capped at the
-  Parental Guidance content rating.
-- **Remove ads** stops every interstitial. Rewarded ads stay available because the player chooses each
-  one; an ad-free player isn't asked for ad consent until they tap Watch an ad.
+- **Interstitials** play only after a level ends, when the player presses a button that starts the next
+  wave (Next wave, Retry, Retry wave / Next wave in the Shed) or switches into another playable mode
+  (a season, a Rematch, The Long Night, or the weekly boss): never during a wave, never on the resume
+  screen, never while the age question or the consent form is still up, and not before "Repair first" or
+  "Done". Finished levels are counted in the mode being played. After every 5th finished level in that
+  mode, at most one interstitial, and at most one every 4 minutes. A count that is waiting on the cooldown
+  stays with that mode: starting or continuing another mode does not show it or clear it. While one loads or shows, every button
+  is off and taps are ignored; the wave starts once it closes (or after 10 s without a fill, or 135 s at
+  most). Players 13 and older get ads capped at the Parental Guidance rating. Under 13, the same cadence
+  uses child-directed, non-personalized, G-rated ads.
+- **Remove ads** and **Pro** stop every interstitial. Rewarded ads stay available because the player chooses
+  each one; an ad-free player isn't asked for ad consent until they tap Watch an ad. If Pro lapses, the
+  every-5 cadence comes back unless Remove ads is owned.
 - **Android Back** on the Store tab returns to Offense. While a purchase sheet or an ad is open, the game
   ignores Back (the native sheet or ad handles it) and waits for the result.
 - **Saves:** the purchase ledger is part of the save, so it is also kept in the app's native save mirror.

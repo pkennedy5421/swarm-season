@@ -58,16 +58,22 @@ function setup() {
   await shop.watchRewarded();
   check(state.credits === before && ads.calls.length === 0, "no rewarded ad before the age answer", ads.calls);
   check(!shop.interstitialDue(), "no interstitial before the age answer");
+  state.phase = "result";
+  state.store.adLevelsByMode = { "campaign:1": 5 };
+  check(!shop.interstitialDue(), "five finished levels still wait for the age answer");
 }
 
 // Answering after launch prepares ads for that group; under 13 gets no Privacy choices.
 {
-  const { ads, shop } = setup();
+  const { ads, shop, state } = setup();
   await shop.start();
   shop.setAudience("under13");
   await shop.prepareAds();
   check(ads.calls.join() === "under13", "ads prepared once for under 13", ads.calls);
   check(shop.consent?.privacyOptionsRequired === false, "no Privacy choices under 13", shop.consent);
+  state.phase = "result";
+  state.store.adLevelsByMode = { "campaign:1": 5 };
+  check(shop.interstitialDue(), "under 13 still gets the every-5 interstitial, child-directed");
 }
 
 // An answer known at launch is used by the launch prepare, once.

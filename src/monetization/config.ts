@@ -135,10 +135,8 @@ export const MONETIZATION = {
     perDay: 5,
   },
   interstitial: {
-    /** First wave whose end can show one, so new players get a clean start. */
-    fromWave: 6,
-    /** Waves finished between interstitials. */
-    everyWaves: 4,
+    /** Finished levels in the mode being played between interstitials. */
+    everyWaves: 5,
     minGapMs: 4 * 60 * 1000,
     /** Longest the next wave waits for one to load, show and close; then it starts anyway. */
     maxWaitMs: 135 * 1000,

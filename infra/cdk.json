@@ -6,6 +6,18 @@
       "appleServicesId": "",
       "appleTeamId": "",
       "appleKeyId": ""
+    },
+    "swarmSeason:qa:auth": {
+      "googleClientId": "",
+      "appleServicesId": "",
+      "appleTeamId": "",
+      "appleKeyId": ""
+    },
+    "swarmSeason:prod:auth": {
+      "googleClientId": "",
+      "appleServicesId": "",
+      "appleTeamId": "",
+      "appleKeyId": ""
     }
   }
 }

@@ -2,6 +2,19 @@
 
 Read [SKILL.md](SKILL.md) first. This file holds the longer command lists, smoke steps, and the report template.
 
+## Environments
+
+| Environment | Host | Stack | Build | Deploy |
+| --- | --- | --- | --- | --- |
+| grok.bot live | https://swarm-season.apps.grok.bot | none | `npm run build` | `publish-app` after Peter approves |
+| AWS dev | https://dev.swarmseasons.com | `SwarmSeasonDevStack` | `npm run build` | `npm run infra:deploy:dev` |
+| AWS QA | https://qa.swarmseasons.com | `SwarmSeasonQaStack` | `npm run build` | `npm run test:qa`, then `npm run infra:deploy:qa` |
+| AWS prod | https://prod.swarmseasons.com | `SwarmSeasonProdStack` | `npm run build` | QA first, then `npm run infra:deploy:prod` |
+
+Each AWS game stage has its own Cognito pool (`swarm-season-<stage>-players`), `PlayerSaves` table, S3 bucket, CloudFront distribution, ACM certificate, and Route 53 records. They share only the `swarmseasons.com` hosted zone (`Z0672804182O6NL9PF4L6`). Prod enables stack termination protection, Cognito and DynamoDB deletion protection, and RETAIN on the user pool, saves table, site bucket, and API logs.
+
+Promotion order: dev, then `npm run test:qa` must pass before QA, then prod only after QA. Each AWS deploy or grok.bot publish still needs Peter's explicit approval.
+
 ## Confirm the release commit
 
 ```bash
@@ -13,29 +26,18 @@ git log -1 --format='%H %s'
 git status -sb
 ```
 
-`HEAD` must be the approved `origin/main` commit, the working tree must be clean, and the branch must be `main`. If the user named a merge commit, confirm that commit is `HEAD` or an ancestor of `HEAD`. Do not deploy a feature branch.
+`HEAD` must be the approved `origin/main` commit, the working tree must be clean, and the branch must be `main`. If Peter named a merge commit, confirm that commit is `HEAD` or an ancestor of `HEAD`. Do not deploy a feature branch.
 
-## Install, typecheck, build, sims
+## QA promotion suite
 
 ```bash
 npm ci
-npx tsc --noEmit
-npm run build
-npx tsx scripts/sim-save.mjs
-npx tsx scripts/sim-integration.mjs
-npx tsx scripts/sim-account-sync.mjs
-npx tsx scripts/sim-account-service.mjs
+npm run test:qa
 ```
 
-For a full release of `main`:
+`npm run test:qa` runs `npx tsc --noEmit`, `npm run build`, and every `scripts/sim-*.mjs` with `npx --yes tsx`. It runs `sim-difficulty.mjs` with no flags (all bands, six trials, targets enforced). Any failure exits non-zero. `tsx` is not a project dependency, so the suite passes `--yes` to keep `npx` from prompting.
 
-```bash
-failed=0
-for f in scripts/sim-*.mjs; do npx tsx "$f" || { echo "FAILED: $f"; failed=1; }; done
-test "$failed" -eq 0
-```
-
-`sim-difficulty.mjs` can take many minutes. `tsx` is not a project dependency; run simulations with `npx tsx`.
+For grok.bot or AWS **dev** only, the shorter check in SKILL.md is enough unless Peter asked for the full suite.
 
 Current save version lives in `src/data.ts` (`SAVE_VERSION`). After a release that bumps it, a previous-version save loaded on the live site must come back as the new version, with progress kept.
 
@@ -50,9 +52,9 @@ Current save version lives in `src/data.ts` (`SAVE_VERSION`). After a release th
 
 `publish-app` packs the source folder and refuses more than 50 MB gzipped. `codereviews/**/*.png` is gitignored. Other screenshot PNGs stay off `main` and go on a never-merged screenshots branch.
 
-Do not deploy AWS as part of a grok.bot-only publish, and do not publish grok.bot as part of an AWS-only deploy, unless the user approved both.
+Do not deploy AWS as part of a grok.bot-only publish, and do not publish grok.bot as part of an AWS-only deploy, unless Peter approved both.
 
-## AWS dev deploy
+## AWS deploy
 
 Prerequisites: AWS CLI session, region `us-east-1`, CDK bootstrap already done. Check identity with `aws sts get-caller-identity` and do not print credentials.
 
@@ -60,26 +62,37 @@ Prerequisites: AWS CLI session, region `us-east-1`, CDK bootstrap already done. 
 npm ci
 npm run infra:install
 npm run --prefix infra build    # when infra/ changed
-npm run infra:synth             # when infra/ changed
-npm run infra:diff:dev          # builds the web game, then diffs SwarmSeasonDevStack
+npm run infra:synth             # when infra/ changed; synthesizes every stack
+```
+
+Then the stage Peter approved:
+
+```bash
+npm run infra:diff:dev     # SwarmSeasonDevStack
+npm run infra:diff:qa      # SwarmSeasonQaStack; requires a passing npm run test:qa
+npm run infra:diff:prod    # SwarmSeasonProdStack; only after QA
 ```
 
 Read the diff before deploying:
 
 - Safe: web asset upload, CloudFront invalidation, Lambda code updates, additive resources.
-- Stop: `[-]` removal or replacement of `AWS::Cognito::UserPool` / `PlayerPool` / `swarm-season-dev-players`.
+- Stop: `[-]` removal or replacement of `AWS::Cognito::UserPool` / `PlayerPool` / `swarm-season-<stage>-players`.
 - Stop: `[-]` removal or replacement of `AWS::DynamoDB::Table` / `PlayerSaves`.
-- Stop: stack deletion, or a deploy of a tree that no longer contains the accounts stack. That path deletes the pool and the saves table.
+- Stop: stack deletion, or a deploy of a tree that no longer contains the accounts stack.
 
-If the diff is safe and the user approved the deploy:
+If the diff is safe and Peter approved that stage:
 
 ```bash
 npm run infra:deploy:dev
+npm run infra:deploy:qa
+npm run infra:deploy:prod
 ```
 
-That runs `scripts/deploy-stage.mjs dev`, which runs `npm run build` (web mode) and `cdk deploy SwarmSeasonDevStack --require-approval never`. It uploads `dist/` and writes `account-config.json` from the stack outputs.
+Each of those runs `scripts/deploy-stage.mjs`, which runs `npm run build` (web mode) and `cdk deploy` for that one stack with `--require-approval never`. It uploads `dist/` and writes `account-config.json` from the stack outputs.
 
-Do not run `npm run infra:deploy:site` unless the user asked to publish https://swarmseasons.com.
+QA (`qa.swarmseasons.com`) and prod (`prod.swarmseasons.com`) follow the existing `dev.swarmseasons.com` pattern. First deploy creates the ACM certificate and waits for DNS validation in the existing hosted zone. Cognito hosted-domain prefixes `swarm-season-qa-players` and `swarm-season-prod-players` must be unused. Do not deploy these stacks until Peter approves.
+
+Do not run `npm run infra:deploy:site` unless Peter asked to publish https://swarmseasons.com.
 
 If the AWS CLI is missing or the session expired (`aws login` required), stop and report the blocker. Ask before starting an interactive login.
 
@@ -87,7 +100,7 @@ When the deploy has to run on another machine, use a separate git worktree of th
 
 ## Native builds
 
-Native sign-in needs the deployed dev config:
+Native sign-in needs a deployed account config. Today `npm run account:native-config` reads the **dev** site:
 
 ```bash
 npm run account:native-config    # writes gitignored .env.native.local
@@ -116,12 +129,12 @@ Use a real browser against the live URL, not only `curl`.
 - Sign in stays hidden.
 - The live entry script is no longer the previous publish's filename.
 
-### AWS dev
+### AWS (dev, QA, or prod)
 
 - `/account-config.json` is 200 and includes `userPoolId`, `clientId`, and `apiUrl`. Do not paste secret values into a report; those three fields are public client settings.
 - Sign in (or Account, if a session is already stored) shows on Tap to continue, the wave result, and Seed Shed, for a player who is not under 13.
 - Sign in with an existing account and confirm the cloud save still loads: same progress, no forced new game, no missing purchases. If no existing account is available, report that this check was not run.
-- Confirm the Cognito pool id in `account-config.json` is unchanged from before the deploy, unless the user approved a pool replacement.
+- Confirm the Cognito pool id in `account-config.json` is unchanged from before the deploy, unless Peter approved a pool replacement.
 
 ## Report back
 
@@ -130,9 +143,9 @@ Include:
 - The `main` commit SHA and subject that was released.
 - Which targets were published or deployed, and which were skipped.
 - grok.bot: live entry script name, whether the old script is gone, whether sign-in stayed hidden, save-migration result.
-- AWS dev: CDK diff result for the Cognito pool and `PlayerSaves` (no delete/replace, or the destructive lines), whether deploy ran, live script name, whether `account-config.json` is still served, whether Sign in showed, whether an existing account save loaded.
-- Check results: `tsc`, build, sims.
-- Blockers, especially a missing AWS session or a destructive diff.
+- AWS: stage, stack, hostname, CDK diff result for the Cognito pool and `PlayerSaves` (no delete/replace, or the destructive lines), whether deploy ran, live script name, whether `account-config.json` is still served, whether Sign in showed, whether an existing account save loaded.
+- Check results: `tsc`, build, sims, and `npm run test:qa` when QA or prod was in scope.
+- Blockers, especially a missing AWS session, a destructive diff, or QA not yet deployed before prod.
 - Confirmation that `main` was not pushed to and nothing else was merged.
 
 Do not include passwords, tokens, or AWS secret values.

@@ -1921,7 +1921,8 @@ function fireTurrets(state: GameState, dt: number): void {
     if (!box) return;
     state.beeBoxCds[copy] -= dt;
     if (state.beeBoxCds[copy] <= 0) {
-      const flyer = state.bugs.find((bug) => bug.alive && !ironbackShrugsYard(state, bug) && BUGS[bug.kind].flying && bugVisible(state, bug));
+      const flyers = state.bugs.filter((bug) => bug.alive && !ironbackShrugsYard(state, bug) && BUGS[bug.kind].flying && bugVisible(state, bug));
+      const flyer = flyers.find((bug) => !bug.ironback) ?? flyers[0];
       if (flyer) {
         state.beeBoxCds[copy] = 0.4;
         flyer.hp -= 5 * DEFENSE_POWER * tierPower(state, "beeBox");
@@ -3099,7 +3100,7 @@ function pay(state: GameState, cost: number, apply: () => void): string {
   return "Bought";
 }
 
-/** `auto` is a yard defense aiming, which skips gun-only Ironbacks. Unlimited aim uses screen distance. */
+/** `auto` is a yard defense aiming: other bugs first, then Ironbacks unless this round is still gun-only. Unlimited aim uses screen distance. */
 function nearestBug(state: GameState, x: number, y: number, skipCloud = false, auto = false): Bug | null {
   return nearestBugInRange(state, x, y, 9999, skipCloud, auto, false);
 }
@@ -3119,27 +3120,32 @@ function nearestUnhit(state: GameState, x: number, y: number, hits: number[]): B
   return best;
 }
 
-/** Limited defense ranges measure the wide lane. Unlimited aim keeps the bug that is closer on screen. */
+/** Limited defense ranges measure the wide lane. Unlimited aim keeps the bug that is closer on screen.
+ *  Yard aim clears other bugs first, then Ironbacks once the yard can hurt them. */
 function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false, auto = false, laneRange = true): Bug | null {
-  let best: Bug | null = null;
-  let bestD = range;
-  const see = sight(state);
-  for (const bug of state.bugs) {
-    if (!bug.alive || bug.kind === "egg") continue;
-    if (auto && ironbackShrugsYard(state, bug)) continue;
-    if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
-    if (bug.faded) continue;
-    if (see && !see(bug)) continue;
-    const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
-    if (reach > range) continue;
-    let d = reach;
-    if (defenseActive(state, "yardLamp") && (bug.kind === "moth" || bug.kind === "gnat" || bug.kind === "phase")) d *= 0.7 / tierPower(state, "yardLamp");
-    if (!best || d < bestD) {
-      best = bug;
-      bestD = d;
+  const pick = (ironbacks: boolean): Bug | null => {
+    let best: Bug | null = null;
+    let bestD = range;
+    const see = sight(state);
+    for (const bug of state.bugs) {
+      if (!bug.alive || bug.kind === "egg") continue;
+      if (auto && bug.ironback && (!ironbacks || ironbackShrugsYard(state, bug))) continue;
+      if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
+      if (bug.faded) continue;
+      if (see && !see(bug)) continue;
+      const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
+      if (reach > range) continue;
+      let d = reach;
+      if (defenseActive(state, "yardLamp") && (bug.kind === "moth" || bug.kind === "gnat" || bug.kind === "phase")) d *= 0.7 / tierPower(state, "yardLamp");
+      if (!best || d < bestD) {
+        best = bug;
+        bestD = d;
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  if (auto) return pick(false) ?? pick(true);
+  return pick(true);
 }
 
 function dist(ax: number, ay: number, bx: number, by: number): number {

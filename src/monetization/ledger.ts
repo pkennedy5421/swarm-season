@@ -1,5 +1,5 @@
 import { ECONOMY } from "../data";
-import { MONETIZATION, creditPack, packCredits, seasonMultiplier, seasonOf } from "./config";
+import { MONETIZATION, creditPack, packCredits, proDailyCredits, seasonMultiplier, seasonOf } from "./config";
 
 /** Purchase and ad bookkeeping kept in the save. It survives Start over so purchases are never granted twice. */
 export interface StoreLedger {
@@ -12,8 +12,21 @@ export interface StoreLedger {
   sinceFromServer: boolean;
   /** RevenueCat transaction IDs (from CustomerInfo) already turned into Credits. */
   grantedTx: string[];
-  /** Last known Remove ads entitlement, so an offline launch stays ad-free. */
+  /** No interstitials: the last known Remove ads or Pro entitlement, so an offline launch stays ad-free. */
   adsRemoved: boolean;
+  /** Last known Remove ads (`no_ads`) entitlement on its own. */
+  removeAdsOwned: boolean;
+  /** Last known Swarm Season Pro entitlement. */
+  pro: boolean;
+  /** Store product behind the active Pro entitlement ("" when none). */
+  proProduct: string;
+  /** When Pro lapses unless renewed (ms; 0 for lifetime or none). */
+  proExpiresAt: number;
+  proWillRenew: boolean;
+  /** UTC day, by RevenueCat's clock, whose Pro bonus was granted. Later days only; at most one grant per day. */
+  proBonusDay: string;
+  /** Credits added by Pro bonuses, ever. */
+  proCredits: number;
   /** UTC day of `adViews`. */
   adDay: string;
   /** Rewarded ads watched on `adDay`. */
@@ -54,11 +67,19 @@ export interface TxLike {
   purchaseDate?: string | null;
 }
 
+export interface EntitlementLike {
+  productIdentifier?: string;
+  expirationDate?: string | null;
+  willRenew?: boolean;
+}
+
 export interface CustomerInfoLike {
-  entitlements: { active: Record<string, unknown> };
+  entitlements: { active: Record<string, EntitlementLike | undefined> };
   nonSubscriptionTransactions: TxLike[];
   /** When RevenueCat first saw this (anonymous, per-install) user, by the server's clock. */
   firstSeen?: string | null;
+  /** When this information was fetched, by the server's clock. */
+  requestDate?: string | null;
 }
 
 export function emptyLedger(now = Date.now()): StoreLedger {
@@ -67,6 +88,13 @@ export function emptyLedger(now = Date.now()): StoreLedger {
     sinceFromServer: false,
     grantedTx: [],
     adsRemoved: false,
+    removeAdsOwned: false,
+    pro: false,
+    proProduct: "",
+    proExpiresAt: 0,
+    proWillRenew: false,
+    proBonusDay: "",
+    proCredits: 0,
     adDay: "",
     adViews: 0,
     wavesSinceInterstitial: 0,
@@ -91,6 +119,14 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     sinceFromServer: raw.sinceFromServer === true,
     quotes: raw.quotes && typeof raw.quotes === "object" ? { ...raw.quotes } : {},
     cosmetics: Array.isArray(raw.cosmetics) ? raw.cosmetics.filter((id) => typeof id === "string") : [],
+    // v26: before Pro, adsRemoved was the Remove ads entitlement alone.
+    removeAdsOwned: typeof raw.removeAdsOwned === "boolean" ? raw.removeAdsOwned : raw.adsRemoved === true,
+    pro: raw.pro === true,
+    proProduct: typeof raw.proProduct === "string" ? raw.proProduct : "",
+    proExpiresAt: typeof raw.proExpiresAt === "number" && raw.proExpiresAt > 0 ? raw.proExpiresAt : 0,
+    proWillRenew: raw.proWillRenew === true,
+    proBonusDay: typeof raw.proBonusDay === "string" ? raw.proBonusDay : "",
+    proCredits: typeof raw.proCredits === "number" && raw.proCredits >= 0 ? raw.proCredits : 0,
   };
   if (raw.queuedQuotes !== undefined) {
     delete ledger.queuedQuotes;
@@ -186,7 +222,53 @@ export interface ReconcileResult {
   granted: number;
   adsRemoved: boolean;
   adsChanged: boolean;
+  pro: boolean;
+  /** Pro turned on or off. */
+  proChanged: boolean;
+  /** Anything saved about Pro changed: on/off, product, expiry or renewal. */
+  proUpdated: boolean;
+  /** Credits from today's Pro bonus, granted by this call. */
+  proBonus: number;
 }
+
+/** Copies the Pro entitlement into the ledger; reports whether Pro turned on or off, and whether anything changed. */
+function applyPro(ledger: StoreLedger, entitlement: EntitlementLike | undefined): { changed: boolean; updated: boolean } {
+  const before = [ledger.pro, ledger.proProduct, ledger.proExpiresAt, ledger.proWillRenew].join("|");
+  const pro = Boolean(entitlement);
+  const changed = pro !== ledger.pro;
+  ledger.pro = pro;
+  if (!entitlement) {
+    ledger.proProduct = "";
+    ledger.proExpiresAt = 0;
+    ledger.proWillRenew = false;
+  } else {
+    const expires = entitlement.expirationDate ? Date.parse(entitlement.expirationDate) : NaN;
+    ledger.proProduct = entitlement.productIdentifier ?? "";
+    ledger.proExpiresAt = Number.isFinite(expires) ? expires : 0;
+    ledger.proWillRenew = entitlement.willRenew === true;
+  }
+  const after = [ledger.pro, ledger.proProduct, ledger.proExpiresAt, ledger.proWillRenew].join("|");
+  return { changed, updated: before !== after };
+}
+
+/**
+ * Today's Pro bonus, at most once per UTC day. The day comes from RevenueCat's `requestDate`, so a device
+ * clock moved forward can't claim future days, and days already granted (or earlier ones) add nothing.
+ * Missed days aren't paid later.
+ */
+export function grantProBonus(holder: LedgerHolder, info: CustomerInfoLike): number {
+  if (!holder.store.pro) return 0;
+  const at = info.requestDate ? Date.parse(info.requestDate) : NaN;
+  if (!Number.isFinite(at)) return 0;
+  const day = dayKey(at);
+  if (day <= holder.store.proBonusDay) return 0;
+  holder.store.proBonusDay = day;
+  const credits = proDailyCredits(seasonOf(holder));
+  holder.credits += credits;
+  holder.store.proCredits += credits;
+  return credits;
+}
+
 
 /**
  * Applies what RevenueCat knows: the Remove ads entitlement, and every credit pack bought on this install
@@ -200,13 +282,16 @@ export interface CompletedCheckout {
 }
 
 export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | undefined, completed?: CompletedCheckout): ReconcileResult {
-  if (!info) return { granted: 0, adsRemoved: holder.store.adsRemoved, adsChanged: false };
+  if (!info) return { granted: 0, adsRemoved: holder.store.adsRemoved, adsChanged: false, pro: holder.store.pro, proChanged: false, proUpdated: false, proBonus: 0 };
   const firstSeen = info.firstSeen ? Date.parse(info.firstSeen) : NaN;
   if (Number.isFinite(firstSeen) && !holder.store.sinceFromServer) {
     holder.store.since = firstSeen;
     holder.store.sinceFromServer = true;
   }
-  const owned = Boolean(info.entitlements?.active?.[MONETIZATION.revenueCat.noAdsEntitlement]);
+  const active = info.entitlements?.active ?? {};
+  holder.store.removeAdsOwned = Boolean(active[MONETIZATION.revenueCat.noAdsEntitlement]);
+  const { changed: proChanged, updated: proUpdated } = applyPro(holder.store, active[MONETIZATION.revenueCat.proEntitlement]);
+  const owned = holder.store.removeAdsOwned || holder.store.pro;
   const adsChanged = owned !== holder.store.adsRemoved;
   holder.store.adsRemoved = owned;
   const cutoff = holder.store.since - MONETIZATION.reconcileSlackMs;
@@ -236,7 +321,8 @@ export function reconcile(holder: LedgerHolder, info: CustomerInfoLike | null | 
     granted += grantTransaction(holder, tx, tx === current);
     if (tx === current) completed?.onGranted();
   }
-  return { granted, adsRemoved: owned, adsChanged };
+  const proBonus = grantProBonus(holder, info);
+  return { granted, adsRemoved: owned, adsChanged, pro: holder.store.pro, proChanged, proUpdated, proBonus };
 }
 
 export function dayKey(now: number): string {
@@ -316,7 +402,7 @@ export function noteWaveFinished(ledger: StoreLedger, now = Date.now()): void {
 }
 
 /**
- * Whether an interstitial may show now, before the next wave starts. Never with Remove ads, never
+ * Whether an interstitial may show now, before the next wave starts. Never with Remove ads or Pro, never
  * while a wave is running, and only every few waves after the opening ones.
  */
 export function interstitialDue(

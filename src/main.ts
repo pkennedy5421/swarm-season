@@ -142,8 +142,8 @@ import {
   type LineId,
 } from "./tiers";
 import { Monetization, createMonetization } from "./monetization";
-import { MONETIZATION, packBonus, packCredits, seasonMultiplier, seasonOf } from "./monetization/config";
-import { migrateLedger, rewardedCredits } from "./monetization/ledger";
+import { MONETIZATION, packBonus, packCredits, proDailyCredits, proPlan, seasonMultiplier, seasonOf } from "./monetization/config";
+import { dayKey, migrateLedger, rewardedCredits } from "./monetization/ledger";
 import { unavailableSaveNote } from "./monetization/controller";
 import { ageGateApplies, ageGateHtml, legalLinksHtml, readAgeGate, restoreAgeGroup, storeAgeGroup, storedAgeGroup, wireAgeGate, type AgeGroup } from "./age";
 import { TEXT_SIZES, resolveChoice } from "./settings";
@@ -270,6 +270,10 @@ const shopHost = {
   saveStatus: (): WriteResult => (savesBlocked() ? "blocked" : lastWrite),
   redraw: () => {
     if (state.phase === "shed" && !notice && !settingsOpen && !shop.adBeforeWave) renderUi();
+  },
+  notify: (text: string) => {
+    toast = text;
+    toastLife = 3;
   },
 };
 // Disabled until the platform check finishes; stays disabled on the web.
@@ -2329,13 +2333,14 @@ function storeItems(): string {
   const ready = shop.storeState === "ready";
   const saveStatus: WriteResult = savesBlocked() ? "blocked" : lastWrite;
   const unsaved = saveStatus !== "saved";
-  const owned = state.store.adsRemoved;
+  const owned = state.store.removeAdsOwned;
   const price = (id: string) => shop.prices[id] ?? (shop.storeState === "loading" ? "…" : "Unavailable");
   const label = (act: string, idle: string) => (shop.busy && act.endsWith(shop.busy) ? "…" : idle);
   const rows: string[] = [];
   if (shop.saveRecovery) rows.push(`<p class="store-note save-warn" role="status">${escapeHtml(shop.saveRecovery)}</p>`);
   if (unsaved && !shop.saveRecovery) rows.push(`<p class="store-note save-warn" role="status">${escapeHtml(unavailableSaveNote(saveStatus))}</p>`);
   if (shop.note && !(unsaved && shop.note === unavailableSaveNote(saveStatus))) rows.push(`<p class="store-note">${escapeHtml(shop.note)}</p>`);
+  rows.push(...proRows(unsaved));
   if (shop.starterOffered()) {
     const act = `iap:${starterBundle.productId}`;
     rows.push(
@@ -2369,14 +2374,15 @@ function storeItems(): string {
     `<p class="store-season muted">Credit packs scale with your season: ${MONETIZATION.seasonNames[season - 1]} ×${seasonMultiplier(season)}. Each card shows exactly what you get.</p>`,
   );
   const adsAct = `iap:${removeAds.productId}`;
+  const withPro = !owned && state.store.pro;
   rows.push(
     storeRow(
       adsAct,
-      owned ? "Ad-free yard" : removeAds.title,
-      owned ? "No ads between waves. Thanks for the support!" : "No ads between waves, ever. Ad rewards stay optional.",
-      owned ? "Owned" : label(adsAct, price(removeAds.productId)),
-      owned || !ready || !shop.prices[removeAds.productId] || busy || unsaved,
-      owned ? "owned" : "",
+      owned || withPro ? "Ad-free yard" : removeAds.title,
+      owned ? "No ads between waves. Thanks for the support!" : withPro ? "Included with Swarm Season Pro." : "No ads between waves, ever. Ad rewards stay optional.",
+      owned ? "Owned" : withPro ? "With Pro" : label(adsAct, price(removeAds.productId)),
+      owned || withPro || !ready || !shop.prices[removeAds.productId] || busy || unsaved,
+      owned || withPro ? "owned" : "",
     ),
   );
   if (shop.hasAds) {
@@ -2392,7 +2398,7 @@ function storeItems(): string {
       ),
     );
   }
-  rows.push(storeRow("iap-restore", "Restore purchases", "Reinstalled or on a new device? Get Remove ads and the Starter Bundle gnome back.", shop.busy === "restore" ? "…" : "Restore", busy, "", "secondary"));
+  rows.push(storeRow("iap-restore", "Restore purchases", "Reinstalled or on a new device? Get Pro, Remove ads and the Starter Bundle gnome back.", shop.busy === "restore" ? "…" : "Restore", busy, "", "secondary"));
   if (shop.consent?.privacyOptionsRequired) {
     rows.push(storeRow("ad-privacy", "Privacy choices", "Change how ads may use your data", "Open", busy, "", "secondary"));
   }
@@ -2412,6 +2418,64 @@ function answerAge(group: AgeGroup, save = true): void {
   renderUi();
 }
 
+/** Swarm Season Pro: the Paywall and plans while inactive; status and Customer Center while active. */
+function proRows(unsaved: boolean): string[] {
+  const ledger = state.store;
+  const busy = Boolean(shop.busy);
+  const ready = shop.storeState === "ready";
+  const daily = proDailyCredits(seasonOf(state)).toLocaleString("en-US");
+  if (ledger.pro) {
+    const plan = proPlan(ledger.proProduct);
+    const day = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const status = ledger.proExpiresAt ? `${ledger.proWillRenew ? "Renews" : "Ends"} ${day(ledger.proExpiresAt)}` : plan?.plan === "lifetime" ? "Yours for good" : "Active";
+    const bonus = ledger.proBonusDay === dayKey(Date.now()) ? `today's +${daily} Credits added` : `+${daily} Credits a day`;
+    return [
+      storeRow(
+        "pro-manage",
+        plan ? `Swarm Season Pro · ${PRO_PLAN_NAMES[plan.plan]}` : "Swarm Season Pro",
+        `${status} · no ads · ${bonus}`,
+        shop.busy === "center" ? "…" : "Manage",
+        busy || !shop.hasCustomerCenter,
+        "pro owned",
+        "secondary",
+      ),
+    ];
+  }
+  const pitch = `No ads, plus +${daily} Credits every day you play. The bonus scales with your season.`;
+  const monthly = shop.proOffers.find((offer) => offer.plan === "monthly");
+  const plans = shop.proOffers
+    .map((offer) => {
+      const act = `pro:${offer.packageId}`;
+      let detail = offer.plan === "monthly" ? "Renews monthly. Cancel anytime." : offer.plan === "yearly" ? "Renews yearly. Cancel anytime." : "One payment. Pro for good.";
+      if (offer.plan === "yearly" && monthly?.price && offer.price && monthly.currencyCode === offer.currencyCode) {
+        const saving = Math.round((1 - offer.price / (monthly.price * 12)) * 100);
+        if (saving > 0) detail = `Renews yearly: ${saving}% less than monthly.`;
+      }
+      return storeRow(act, `Pro ${PRO_PLAN_NAMES[offer.plan]}`, detail, shop.busy === act ? "…" : offer.priceString, !ready || busy || unsaved, "pro-plan");
+    })
+    .filter(Boolean);
+  const rows: string[] = [];
+  if (shop.hasPaywall) {
+    rows.push(storeRow("pro-paywall", "Swarm Season Pro", pitch, shop.busy === "paywall" ? "…" : "See Pro", !ready || busy || unsaved, "pro"));
+  } else if (plans.length || !shedPurchasableOnly) {
+    // No published paywall: the plan rows below are how Pro is bought, and they always come with this pitch.
+    const detail = shop.proOffers.length ? `${pitch} Pick a plan:` : ready ? `${pitch} Not on sale right now.` : pitch;
+    rows.push(`<div class="item store-item pro pro-header"><div><strong>Swarm Season Pro</strong><small>${detail}</small></div></div>`);
+  }
+  rows.push(...plans);
+  // The stores require the renewal terms and links wherever a plan can be bought, filter or not.
+  if (plans.length) {
+    const { termsUrl, privacyUrl } = MONETIZATION.legal;
+    const links = [termsUrl && `<a href="${escapeHtml(termsUrl)}" target="_blank" rel="noopener">Terms of Use</a>`, privacyUrl && `<a href="${escapeHtml(privacyUrl)}" target="_blank" rel="noopener">Privacy Policy</a>`].filter(Boolean);
+    rows.push(
+      `<p class="store-season muted pro-terms">Monthly and Yearly renew automatically at the price shown until you cancel in your App Store or Google Play account, at least 24 hours before the period ends.${links.length ? ` ${links.join(" · ")}` : ""}</p>`,
+    );
+  }
+  return rows;
+}
+
+const PRO_PLAN_NAMES = { monthly: "Monthly", yearly: "Yearly", lifetime: "Lifetime" } as const;
+
 /** Time left on the Starter Bundle offer, or the waves left when those run out first. */
 function starterLeft(): string {
   const rule = MONETIZATION.products.starterBundle;
@@ -2422,7 +2486,7 @@ function starterLeft(): string {
 }
 
 function storeRow(act: string, title: string, detail: string, label: string, disabled: boolean, extra = "", buttonClass = ""): string {
-  if (shedPurchasableOnly && (!act.startsWith("iap:") || disabled || shop.adBeforeWave)) return "";
+  if (shedPurchasableOnly && (!/^(iap:|pro:|pro-paywall$)/.test(act) || disabled || shop.adBeforeWave)) return "";
   return `<div class="item store-item ${extra}"><div><strong>${title}</strong><small>${detail}</small></div>
     <button ${buttonClass ? `class="${buttonClass}" ` : ""}data-act="${act}" ${disabled ? "disabled" : ""}>${label}</button></div>`;
 }
@@ -2544,6 +2608,18 @@ function onAction(act: string): void {
   }
   if (act === "iap-restore") {
     void shop.restore();
+    return;
+  }
+  if (act === "pro-paywall") {
+    void shop.showPaywall();
+    return;
+  }
+  if (act === "pro-manage") {
+    void shop.manageSubscription();
+    return;
+  }
+  if (act.startsWith("pro:")) {
+    void shop.buyPro(act.slice(4));
     return;
   }
   if (act === "ad-reward") {

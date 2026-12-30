@@ -11,7 +11,11 @@ import {
   catalogProblems,
   packBonus,
   packCredits,
+  proDailyCredits,
+  releaseProblems,
+  revenueCatKey,
   seasonOf,
+  testStoreProblems,
 } from "../src/monetization/config.ts";
 import { Monetization, StoreError } from "../src/monetization/controller.ts";
 import { usdOf } from "../src/monetization/config.ts";
@@ -32,6 +36,7 @@ const SMALL = MONETIZATION.products.creditPacks[0];
 const LARGE = MONETIZATION.products.creditPacks[2];
 const NO_ADS = MONETIZATION.products.removeAds.productId;
 const ENT = MONETIZATION.revenueCat.noAdsEntitlement;
+const PRO_ENT = MONETIZATION.revenueCat.proEntitlement;
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
@@ -49,17 +54,72 @@ class FakeStore {
     this.listeners = 0;
     this.txs = [];
     this.noAds = false;
+    this.pro = null;
     this.next = null;
     this.listener = null;
     this.seq = 0;
     this.calls = 0;
   }
   info() {
+    const active = this.noAds ? { [ENT]: { identifier: ENT } } : {};
+    if (this.pro) active[PRO_ENT] = { identifier: PRO_ENT, ...this.pro };
     return {
-      entitlements: { active: this.noAds ? { [ENT]: { identifier: ENT } } : {} },
+      entitlements: { active },
       nonSubscriptionTransactions: this.txs.map((tx) => ({ ...tx })),
       firstSeen: new Date(this.firstSeen).toISOString(),
+      requestDate: new Date(this.serverNow).toISOString(),
     };
+  }
+  async refresh() {
+    this.refreshes = (this.refreshes ?? 0) + 1;
+    return this.info();
+  }
+  async proOffering() {
+    if (this.noOffering) throw new Error("offering not configured");
+    const packages = MONETIZATION.pro.plans.map((plan) => ({
+      packageId: `$rc_${plan.packageType.toLowerCase()}`,
+      productId: plan.plan === "lifetime" ? plan.productId : `${plan.productId}:base`,
+      plan: plan.plan,
+      priceString: `$${plan.usd}`,
+      price: plan.usd,
+      currencyCode: "USD",
+    }));
+    return { packages, paywall: this.paywallPublished ?? true };
+  }
+  /** Starts Pro the way RevenueCat reports it: subscriptions expire, lifetime is a non-subscription transaction. */
+  subscribe(plan, at = this.serverNow) {
+    if (plan.plan === "lifetime") {
+      this.seq += 1;
+      this.txs.push({ transactionIdentifier: `rc_${this.seq}`, productIdentifier: plan.productId, purchaseDate: new Date(at).toISOString() });
+      this.pro = { productIdentifier: plan.productId, expirationDate: null, willRenew: false };
+    } else {
+      const days = plan.plan === "monthly" ? 30 : 365;
+      this.pro = { productIdentifier: `${plan.productId}:base`, expirationDate: new Date(at + days * DAY).toISOString(), willRenew: true };
+    }
+  }
+  async purchasePackage(packageId) {
+    this.calls += 1;
+    const next = this.next;
+    this.next = null;
+    if (next) throw new StoreError(next);
+    const plan = MONETIZATION.pro.plans.find((p) => `$rc_${p.packageType.toLowerCase()}` === packageId);
+    this.subscribe(plan);
+    return { customerInfo: this.info() };
+  }
+  async presentPaywall() {
+    this.paywalls = (this.paywalls ?? 0) + 1;
+    if (this.pro) return "notPresented";
+    const outcome = this.paywallOutcome ?? "cancelled";
+    if (outcome === "purchased") {
+      this.subscribe(MONETIZATION.pro.plans[1]);
+      this.listener?.(this.info());
+    }
+    if (outcome === "restored" && this.restorablePro) this.subscribe(MONETIZATION.pro.plans[2]);
+    return outcome;
+  }
+  async customerCenter() {
+    this.centers = (this.centers ?? 0) + 1;
+    if (this.cancelInCenter && this.pro) this.pro = { ...this.pro, willRenew: false };
   }
   /** Records a purchase in RevenueCat's history; returns the store-side transaction. */
   record(productId, at = this.serverNow) {
@@ -98,16 +158,20 @@ class FakeAds {
     this.interstitialHangs = false;
     this.consent = { canRequestAds: true, privacyOptionsRequired: false };
     this.prepared = 0;
+    this.audiences = [];
     this.rewarded = [];
     this.interstitials = 0;
     this.closeEarly = false;
     this.noFill = false;
   }
-  async prepare() {
+  async prepare(audience) {
+    if (!audience) throw new Error("prepare needs the audience");
     this.prepared += 1;
+    this.audiences.push(audience);
     return this.consent;
   }
-  async showPrivacyOptions() {
+  async showPrivacyOptions(audience) {
+    if (!audience) throw new Error("showPrivacyOptions needs the audience");
     return this.consent;
   }
   async showRewarded() {
@@ -132,13 +196,14 @@ function setup(options = {}) {
   const state = options.state ?? newGame();
   state.store.since = options.since ?? clock.now;
   let saves = 0;
-  const host = { state: () => state, changed: () => (saves += 1), now: () => clock.now };
+  const notices = [];
+  const host = { state: () => state, changed: () => (saves += 1), now: () => clock.now, notify: (text) => notices.push(text), saveStatus: options.saveStatus };
   const store = options.noStore ? null : new FakeStore(clock);
   const ads = options.noAds ? null : new FakeAds();
   const shop = new Monetization(host, store, ads, { beforeWaveTimeoutMs: options.timeoutMs ?? 200 });
   shop.setAudience("13plus");
   if (store) stores.set(shop, store);
-  return { clock, state, store, ads, shop, saves: () => saves };
+  return { clock, state, store, ads, shop, notices, saves: () => saves };
 }
 
 // Buying a pack adds its Credits once, persists the transaction ID, and saves.
@@ -756,22 +821,36 @@ try {
   check(false, "native AdMob IDs match config", String(error.stderr ?? error));
 }
 
-// The release check refuses placeholder keys, test ad IDs and testing mode (the config ships with all three).
+// The release check refuses the RevenueCat Test Store key (the config ships with it), even with
+// ALLOW_TEST_MONETIZATION=1, and placeholder keys, test ad IDs and testing mode unless that is set.
 {
   const env = { ...process.env };
   delete env.ALLOW_TEST_MONETIZATION;
-  let refused = "";
-  try {
-    execFileSync(process.execPath, [applyScript, "--check", "--release"], { stdio: "pipe", env });
-  } catch (error) {
-    refused = String(error.stderr);
-  }
-  check(/iosApiKey is a placeholder/.test(refused) && /test ID/.test(refused) && /testing is true/.test(refused), "release check refuses placeholders", refused);
-  try {
-    execFileSync(process.execPath, [applyScript, "--check", "--release"], { stdio: "pipe", env: { ...env, ALLOW_TEST_MONETIZATION: "1" } });
-  } catch (error) {
-    check(false, "ALLOW_TEST_MONETIZATION lets a test build through", String(error.stderr));
-  }
+  const run = (extra) => {
+    try {
+      execFileSync(process.execPath, [applyScript, "--check", "--release"], { stdio: "pipe", env: { ...env, ...extra } });
+      return "";
+    } catch (error) {
+      return String(error.stderr);
+    }
+  };
+  check(MONETIZATION.revenueCat.useTestStore && MONETIZATION.revenueCat.testStoreApiKey.startsWith("test_"), "config ships with the Test Store for development");
+  check(/useTestStore is true/.test(run({})), "release check refuses the Test Store", run({}));
+  check(/useTestStore is true/.test(run({ ALLOW_TEST_MONETIZATION: "1" })), "ALLOW_TEST_MONETIZATION doesn't let the Test Store through");
+
+  const config = (revenueCat, admob = {}) => ({ ...MONETIZATION, revenueCat: { ...MONETIZATION.revenueCat, ...revenueCat }, admob: { ...MONETIZATION.admob, ...admob } });
+  const real = { useTestStore: false, iosApiKey: "appl_abc", androidApiKey: "goog_abc" };
+  check(testStoreProblems(config(real)).length === 0, "real keys pass the Test Store check");
+  check(/iosApiKey is a RevenueCat Test Store key/.test(testStoreProblems(config({ ...real, iosApiKey: "test_abc" })).join()), "a test_ key in iosApiKey is refused");
+  check(/androidApiKey is a RevenueCat Test Store key/.test(testStoreProblems(config({ ...real, androidApiKey: "test_abc" })).join()), "a test_ key in androidApiKey is refused");
+  check(MONETIZATION.legal.termsUrl === "https://swarmseasons.com/terms" && MONETIZATION.legal.privacyUrl === "https://swarmseasons.com/privacy", "Terms and Privacy point at swarmseasons.com");
+  const placeholders = [...releaseProblems(config({ useTestStore: false })), ...releaseProblems({ ...config({ useTestStore: false }), legal: { termsUrl: "", privacyUrl: "" } })].join();
+  check(/iosApiKey is a placeholder/.test(placeholders) && /test ID/.test(placeholders) && /testing is true/.test(placeholders), "release check refuses placeholders", placeholders);
+  check(/privacyUrl is empty/.test(placeholders), "release check wants a privacy policy link", placeholders);
+  const ready = { ...config(real, { testing: false, appId: { android: "ca-app-pub-1~1", ios: "ca-app-pub-1~2" }, rewardedUnit: { android: "ca-app-pub-1/1", ios: "ca-app-pub-1/2" }, interstitialUnit: { android: "ca-app-pub-1/3", ios: "ca-app-pub-1/4" } }), legal: { termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" } };
+  check(releaseProblems(ready).length === 0 && testStoreProblems(ready).length === 0, "a fully configured release passes", releaseProblems(ready));
+  check(revenueCatKey("ios") === MONETIZATION.revenueCat.testStoreApiKey && revenueCatKey("android") === MONETIZATION.revenueCat.testStoreApiKey, "Test Store key used on both platforms in development");
+  check(revenueCatKey("ios", config(real)) === "appl_abc" && revenueCatKey("android", config(real)) === "goog_abc", "platform keys used once the Test Store is off");
 }
 
 function memoryStorage() {
@@ -1019,6 +1098,361 @@ for (const order of ["response", "listener", "both"]) {
   state.season = 2;
   await shop.buy(SMALL.productId);
   check(state.credits === 3000, "purchase after cancellation pays the current amount", state.credits);
+}
+
+/* ---------- Swarm Season Pro ---------- */
+
+const YEARLY = "$rc_annual";
+const MONTHLY = "$rc_monthly";
+const LIFETIME = "$rc_lifetime";
+const BONUS = MONETIZATION.pro.dailyBaseCredits;
+
+// The Pro catalog and bonus: three plans, the bonus scales with the season, and a month of it stays under the $19.99 pack.
+{
+  check(MONETIZATION.pro.plans.map((p) => `${p.productId}:${p.plan}`).join() === "monthly:monthly,yearly:yearly,lifetime:lifetime", "Pro products monthly, yearly, lifetime");
+  check(MONETIZATION.pro.plans.every((p) => STANDARD_USD_POINTS.includes(p.usd)), "Pro prices are standard points");
+  check(proDailyCredits(1) === 500 && proDailyCredits(2) === 1250 && proDailyCredits(4) === 4250, "Pro bonus scales with the season", [1, 2, 3, 4].map(proDailyCredits));
+  check(BONUS * 30 < MONETIZATION.products.creditPacks[3].baseCredits, "a month of Pro bonuses pays less than the Barrel");
+  const broken = { ...MONETIZATION, pro: { ...MONETIZATION.pro, dailyBaseCredits: 2000 } };
+  check(catalogProblems(broken).some((p) => /Pro daily bonus/.test(p)), "an oversized Pro bonus is a catalog problem");
+  check(usdOf("monthly") === 9.99 && usdOf("yearly:base") === 79.99 && usdOf("lifetime") === 99.99, "Pro prices match the Test Store, with Play base plans");
+}
+
+// Buying Pro: ads off, today's bonus once, and replays (listener, restore, refresh, reload) add nothing.
+{
+  const { state, store, shop, clock } = setup();
+  await shop.start();
+  check(shop.proOffers.map((o) => o.plan).join() === "monthly,yearly,lifetime", "Pro offers load from the offering in order", shop.proOffers);
+  const before = state.credits;
+  await shop.buyPro(YEARLY);
+  check(state.store.pro && state.store.adsRemoved && !state.store.removeAdsOwned, "Pro turns ads off without owning Remove ads", state.store);
+  check(state.store.proWillRenew && state.store.proExpiresAt > clock.now && state.store.proProduct === "yearly:base", "Pro renewal details cached", state.store);
+  check(state.credits === before + BONUS && state.store.proCredits === BONUS, "first day's bonus granted on purchase", state.credits - before);
+  check(/Welcome to Swarm Season Pro/.test(shop.note) && shop.busy === "", "Pro welcome note", shop.note);
+  state.wave = 20;
+  state.store.wavesSinceInterstitial = 10;
+  check(!shop.interstitialDue(), "no interstitials with Pro");
+  store.listener(store.info());
+  await shop.restore();
+  check(/Swarm Season Pro is active/.test(shop.note), "restore names Pro", shop.note);
+  reconcile(state, await store.refresh());
+  const reloaded = migrateSave(JSON.parse(JSON.stringify(state)));
+  check(reloaded.store.pro && reloaded.store.proBonusDay === state.store.proBonusDay, "Pro survives a reload", reloaded.store);
+  check(reconcile(reloaded, store.info()).proBonus === 0, "reloaded save doesn't claim today again");
+  check(state.credits === before + BONUS, "replays add no second bonus", state.credits - before);
+
+  // A new day: refreshPro asks RevenueCat, grants once, notifies, and is throttled.
+  clock.now += DAY;
+  store.serverNow += DAY;
+  const refreshes = store.refreshes ?? 0;
+  shop.refreshPro();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(state.credits === before + 2 * BONUS, "next day's bonus arrives", state.credits - before);
+  check(/today's Swarm Season Pro bonus/.test(shop.note), "bonus note", shop.note);
+  shop.refreshPro();
+  check(store.refreshes === refreshes + 1, "refreshes are throttled to one a minute", store.refreshes);
+
+  // Device clock wound ahead while RevenueCat's day hasn't changed: a refresh, but no grant.
+  clock.now += 3 * DAY;
+  shop.refreshPro();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(state.credits === before + 2 * BONUS, "device clock ahead claims nothing", state.credits - before);
+  shop.refreshPro();
+  check(store.refreshes === refreshes + 2, "Pro checks are throttled", store.refreshes);
+
+  // Missed days aren't paid later; the season multiplier applies on the day of the grant.
+  store.serverNow += 5 * DAY;
+  state.season = 3;
+  reconcile(state, store.info());
+  check(state.credits === before + 2 * BONUS + proDailyCredits(3), "missed days not back-paid; season scales", state.credits - before);
+  check(reconcile(state, { ...store.info(), requestDate: new Date(store.serverNow - 2 * DAY).toISOString() }).proBonus === 0, "an older server date claims nothing");
+  check(reconcile(state, { ...store.info(), requestDate: null }).proBonus === 0, "no server date, no grant");
+
+  // Pro lapses: ads come back, no more bonuses.
+  store.pro = null;
+  store.serverNow += DAY;
+  const lapsed = reconcile(state, store.info());
+  check(lapsed.proChanged && !state.store.pro && !state.store.adsRemoved && lapsed.proBonus === 0, "lapsed Pro turns ads back on", lapsed);
+}
+
+// Review finding 3: a same-day lapse is found on the next Store open, after today's bonus was claimed.
+{
+  const { state, store, shop, clock } = setup();
+  await shop.start();
+  await shop.buyPro(MONTHLY);
+  const credits = state.credits;
+  store.pro = null;
+  clock.now += 2 * 60 * 1000;
+  const refreshes = store.refreshes ?? 0;
+  shop.retryStore();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(store.refreshes === refreshes + 1 && !state.store.pro && !state.store.adsRemoved, "same-day lapse found on Store open", state.store.pro);
+  check(state.credits === credits, "the refresh pays no second bonus");
+  shop.retryStore();
+  check(store.refreshes === refreshes + 1, "no refreshes without Pro");
+}
+
+// Review finding 1: when Pro lapses after a launch with Pro, the ad consent flow and interstitials come back.
+{
+  const { state, store, shop, ads, clock } = setup();
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  state.store.pro = true;
+  state.store.adsRemoved = true;
+  await shop.start();
+  check(ads.prepared === 0, "launch with Pro skips ad consent");
+  store.pro = null;
+  store.listener(store.info());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(ads.prepared === 1 && shop.consent?.canRequestAds, "Pro lapse prepares ads", ads.prepared);
+  check(ads.audiences.at(-1) === "13plus", "ads prepared for the player's age group", ads.audiences);
+  state.wave = 20;
+  state.phase = "result";
+  state.store.wavesSinceInterstitial = 10;
+  state.store.lastInterstitialAt = clock.now - DAY;
+  check(shop.interstitialDue(), "interstitials due again after Pro lapses");
+
+  const owner = setup();
+  owner.store.noAds = true;
+  owner.store.subscribe(MONETIZATION.pro.plans[0]);
+  Object.assign(owner.state.store, { pro: true, adsRemoved: true, removeAdsOwned: true });
+  await owner.shop.start();
+  owner.store.pro = null;
+  owner.store.listener(owner.store.info());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(owner.ads.prepared === 0 && owner.state.store.adsRemoved, "Remove ads owners still skip ad consent after Pro lapses", owner.ads.prepared);
+}
+
+// No age answer yet: a Pro lapse asks for nothing until the age group is known.
+{
+  const { state, store, shop, ads } = setup();
+  shop.audience = null;
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  Object.assign(state.store, { pro: true, adsRemoved: true });
+  await shop.start();
+  store.pro = null;
+  store.listener(store.info());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(ads.prepared === 0, "no ad consent before the age answer", ads.prepared);
+  shop.setAudience("under13");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(ads.prepared === 1 && ads.audiences[0] === "under13", "age answer then prepares child-directed ads", ads.audiences);
+}
+
+// Review finding 4: a failed offering is retried on Store reopen; packs stay available meanwhile.
+{
+  const { shop, store } = setup();
+  let calls = 0;
+  const offering = store.proOffering.bind(store);
+  store.proOffering = async () => {
+    calls += 1;
+    if (calls === 1) throw new Error("timeout");
+    return offering();
+  };
+  await shop.start();
+  check(shop.storeState === "ready" && shop.proOffers.length === 0 && shop.prices[SMALL.productId], "packs ready while the offering failed");
+  shop.retryStore();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(calls === 2 && shop.proOffers.length === 3, "offering retried on Store reopen", calls);
+  shop.retryStore();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(calls === 2, "a loaded offering isn't fetched again", calls);
+}
+
+// Review finding 5: a cancellation while Pro stays active is saved and survives reload.
+{
+  const { state, store, shop, saves } = setup();
+  await shop.start();
+  await shop.buyPro(YEARLY);
+  const before = saves();
+  const ends = state.store.proExpiresAt;
+  store.pro = { ...store.pro, willRenew: false };
+  store.listener(store.info());
+  check(saves() > before && state.store.pro && !state.store.proWillRenew, "listener cancellation saves", saves() - before);
+  const reloaded = migrateSave(JSON.parse(JSON.stringify(state)));
+  check(reloaded.store.pro && !reloaded.store.proWillRenew && reloaded.store.proExpiresAt === ends, "end date and renewal survive reload", reloaded.store);
+  const replay = reconcile(state, store.info());
+  check(!replay.proUpdated, "an unchanged entitlement reports no update");
+}
+
+// Remove ads stays when Pro lapses.
+{
+  const { state, store, shop } = setup();
+  store.noAds = true;
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  await shop.start();
+  check(state.store.pro && state.store.removeAdsOwned, "Pro and Remove ads together");
+  store.pro = null;
+  reconcile(state, store.info());
+  check(state.store.adsRemoved && !state.store.pro, "Remove ads keeps ads off after Pro lapses");
+}
+
+// Lifetime: no expiry, its transaction isn't a Credit grant.
+{
+  const { state, store, shop } = setup();
+  await shop.start();
+  const before = state.credits;
+  await shop.buyPro(LIFETIME);
+  check(state.store.pro && state.store.proExpiresAt === 0 && state.store.proProduct === "lifetime", "lifetime Pro has no expiry", state.store);
+  check(state.credits === before + BONUS && state.store.grantedTx.length === 0 && state.store.boughtCredits === 0, "lifetime grants only the daily bonus", state.store);
+  await shop.buyPro(MONTHLY);
+  check(store.calls === 1, "no second Pro purchase while Pro is active", store.calls);
+}
+
+// Cancel, network and generic errors; pending clears later through the listener; already owned restores.
+for (const [kind, pattern] of [
+  ["cancelled", /cancelled/],
+  ["network", /No connection/],
+  ["error", /Something went wrong/],
+  ["notAllowed", /turned off/],
+]) {
+  const { state, shop, store } = setup();
+  await shop.start();
+  store.next = kind;
+  const before = state.credits;
+  await shop.buyPro(MONTHLY);
+  check(!state.store.pro && state.credits === before && pattern.test(shop.note) && shop.busy === "", `Pro ${kind}: no change`, shop.note);
+}
+{
+  const { state, shop, store, notices } = setup();
+  await shop.start();
+  store.next = "pending";
+  await shop.buyPro(MONTHLY);
+  check(!state.store.pro && /Pro turns on as soon as it clears/.test(shop.note), "Pro pending note", shop.note);
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  store.listener(store.info());
+  check(state.store.pro && state.store.proCredits === BONUS && notices.some((n) => /Pro bonus/.test(n)), "pending Pro clears via the listener", notices);
+}
+{
+  const { state, shop, store } = setup();
+  await shop.start();
+  store.subscribe(MONETIZATION.pro.plans[1]);
+  store.next = "owned";
+  await shop.buyPro(YEARLY);
+  check(state.store.pro && /Swarm Season Pro is active/.test(shop.note), "already-subscribed purchase restores", shop.note);
+}
+
+// Purchases need a working save, Pro included.
+{
+  const { state, shop, store } = setup({ saveStatus: () => "failed" });
+  await shop.start();
+  await shop.buyPro(YEARLY);
+  await shop.showPaywall();
+  check(!state.store.pro && store.calls === 0 && !store.paywalls && /couldn't save/.test(shop.note), "no Pro checkout without a save", shop.note);
+}
+
+// The Paywall: cancelled changes nothing; purchased grants once even though the listener saw it first;
+// restored; shown only while Pro is inactive (presentPaywallIfNeeded); errors get a neutral note.
+{
+  const { state, shop, store } = setup();
+  await shop.start();
+  await shop.showPaywall();
+  check(!state.store.pro && shop.note === "" && shop.busy === "", "paywall closed: no change", shop.note);
+  store.paywallOutcome = "purchased";
+  const before = state.credits;
+  await shop.showPaywall();
+  check(state.store.pro && state.credits === before + BONUS && /Welcome.*\+500 Credits/.test(shop.note), "paywall purchase: Pro and one bonus, named in the note", shop.note);
+  await shop.showPaywall();
+  check(/already active/.test(shop.note) && state.credits === before + BONUS, "paywall not shown with Pro", shop.note);
+}
+{
+  const { state, shop, store } = setup();
+  await shop.start();
+  store.paywallOutcome = "restored";
+  store.restorablePro = true;
+  await shop.showPaywall();
+  check(state.store.pro && /Restored/.test(shop.note), "paywall restore", shop.note);
+  const failed = setup();
+  await failed.shop.start();
+  failed.store.paywallOutcome = "error";
+  await failed.shop.showPaywall();
+  check(/couldn't open/.test(failed.shop.note) && failed.shop.busy === "", "paywall error note", failed.shop.note);
+}
+
+// No published paywall (offering metadata unset): no Paywall, the plan rows still sell Pro.
+{
+  const { state, shop, store } = setup();
+  store.paywallPublished = false;
+  await shop.start();
+  check(!shop.hasPaywall && shop.proOffers.length === 3, "no published paywall: plans only", shop.proOffers.length);
+  await shop.showPaywall();
+  check(!store.paywalls && shop.busy === "", "no paywall is presented without a published one");
+  await shop.buyPro(MONTHLY);
+  check(state.store.pro && state.credits === newGame().credits + BONUS, "Pro bought from a plan row without a paywall");
+}
+{
+  const { shop, store } = setup();
+  await shop.start();
+  check(shop.hasPaywall, "published paywall is offered");
+  store.paywallOutcome = "error";
+  await shop.showPaywall();
+  check(/Pick a plan below/.test(shop.note), "paywall error points at the plans", shop.note);
+}
+
+// Customer Center that can't open (and no store page to fall back to) explains where to manage Pro.
+{
+  const { state, shop, store } = setup();
+  store.subscribe(MONETIZATION.pro.plans[2]);
+  await shop.start();
+  store.customerCenter = async () => {
+    throw new Error("Customer Center not available");
+  };
+  await shop.manageSubscription();
+  check(state.store.pro && /App Store or Google Play/.test(shop.note) && shop.busy === "", "Customer Center failure note", shop.note);
+}
+
+// Customer Center: cancelling keeps Pro until it expires, and the card learns it won't renew.
+{
+  const { state, shop, store } = setup();
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  await shop.start();
+  store.cancelInCenter = true;
+  await shop.manageSubscription();
+  check(store.centers === 1 && state.store.pro && !state.store.proWillRenew && shop.busy === "", "cancel in Customer Center keeps Pro to term", state.store);
+  // Pro ends while the Center is open and the listener reports it before the Center closes.
+  store.customerCenter = async () => {
+    store.pro = null;
+    store.listener(store.info());
+  };
+  await shop.manageSubscription();
+  check(!state.store.pro && !state.store.adsRemoved && /has ended/.test(shop.note), "Pro ended in Customer Center says so", shop.note);
+}
+
+// No default offering: the plan rows disappear, packs still sell.
+{
+  const { state, shop, store } = setup();
+  store.noOffering = true;
+  await shop.start();
+  check(shop.storeState === "ready" && shop.proOffers.length === 0, "missing offering leaves the store usable");
+  await shop.buy(SMALL.productId);
+  check(state.credits === newGame().credits + SMALL.baseCredits, "packs still sell without an offering");
+}
+
+// A v25 save with Remove ads keeps it as Remove ads (not Pro) after the v26 migration, and keeps its settings.
+{
+  const old = newGame();
+  old.version = 25;
+  old.settings.gameplay.hints = false;
+  old.store = { ...old.store, adsRemoved: true };
+  for (const key of ["removeAdsOwned", "pro", "proProduct", "proExpiresAt", "proWillRenew", "proBonusDay", "proCredits"]) delete old.store[key];
+  const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
+  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 26, "save moves to v26", migrated.version);
+  check(migrated.settings.gameplay.hints === false, "v25 settings survive the v26 migration", migrated.settings);
+  check(migrated.store.removeAdsOwned && migrated.store.adsRemoved && !migrated.store.pro && migrated.store.proBonusDay === "", "v25 Remove ads migrates", migrated.store);
+  const again = migrateSave(JSON.parse(JSON.stringify({ ...migrated, store: { ...migrated.store, removeAdsOwned: false, adsRemoved: true, pro: true } })));
+  check(!again.store.removeAdsOwned, "migration runs once: a v26 Pro-only ledger isn't turned into Remove ads");
+}
+
+// Undo after a Pro bonus keeps the bonus.
+{
+  const { state, store } = setup();
+  state.phase = "shed";
+  state.credits = 50_000;
+  check(buy(state, "bugBomb") === "Bought", "bought a helper");
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  const credits = state.credits;
+  reconcile(state, store.info());
+  undoPurchase(state);
+  check(state.credits === 50_000 + BONUS && credits + BONUS < state.credits, "Undo keeps the Pro bonus", state.credits);
 }
 
 if (failures) {

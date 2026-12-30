@@ -145,6 +145,12 @@
 
 button.danger-text { color: #9b2c1c; }
 
+@media (max-height: 720px) {
+  .panel.account, .account-form, .account-providers { gap: 6px; }
+  .account-form input { padding: 7px 10px; }
+  .panel.account button { padding-top: 8px; padding-bottom: 8px; }
+}
+
 @media (min-width: 900px) {
   .account-saves { grid-template-columns: 1fr 1fr; }
 }

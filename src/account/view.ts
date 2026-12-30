@@ -226,8 +226,7 @@ export class AccountView {
       .map((p) => `<button class="account-provider ${p === "SignInWithApple" ? "apple" : "google"}" data-acc="provider:${p}">Continue with ${PROVIDER_LABEL[p]}</button>`)
       .join("");
     return `<h1 id="account-title">Account</h1>
-      <p>Optional. Sign in to keep your yard, settings and purchases on all your devices.</p>
-      <p class="muted">You can keep playing without an account.</p>
+      <p>Optional. Sign in to keep your yard, settings and purchases on all your devices. <span class="muted">You can keep playing without an account.</span></p>
       ${providerButtons ? `<div class="account-providers">${providerButtons}</div><p class="account-or">or use email</p>` : ""}
       <form class="account-form" data-submit="signin">
         <label>Email<input name="email" type="email" autocomplete="email" data-autofocus required></label>

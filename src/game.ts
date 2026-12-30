@@ -1372,6 +1372,8 @@ function moveBugs(state: GameState, dt: number): void {
     if (!def.flying && !canHopFence && !onBridge) {
       const hit = firstFenceHit(state, bug, radiusOf(bug));
       if (hit) {
+        // Diggers that get pulled back onto a fence chew on the surface, where the player can see them.
+        if (bug.dug) bug.dug = false;
         bug.y = hit.y - radiusOf(bug) - 8;
         // Ironbacks are siege bugs: they have to out-chew the Repair Bench or a wave could never end.
         let dps = (bug.ironback ? Math.max(8, def.fenceDps) * 2 : def.fenceDps) * chewScale(state);
@@ -1499,6 +1501,17 @@ function damageFence(state: GameState, row: FenceRowId, amount: number, x?: numb
 function damageNearestFence(state: GameState, amount: number): void {
   const row = FENCE_ROWS.find((id) => fenceStanding(state, id));
   if (row) damageFence(state, row, amount);
+}
+
+/** How close a dying Pop Beetle or Firefly must be to the front fence before the burst can crack it. */
+const POP_FENCE_REACH = 72;
+
+/** A pop only breaks wood it dies beside, so a kill up the yard cannot chip the fence unseen. */
+function burstFenceIfNear(state: GameState, bug: Bug): void {
+  const row = FENCE_ROWS.find((id) => fenceStanding(state, id));
+  if (!row) return;
+  if (Math.abs(bug.y - FENCE_ROW_Y[row]) > POP_FENCE_REACH) return;
+  damageFence(state, row, 18, bug.x);
 }
 
 /** A fully mended row forgets where it was chewed. */
@@ -2333,7 +2346,7 @@ function killBug(state: GameState, bug: Bug): void {
         if (other.hp <= 0) killBug(state, other);
       }
     }
-    damageNearestFence(state, 18);
+    burstFenceIfNear(state, bug);
   }
   if (def.pack) {
     for (let i = 0; i < 4; i++) spawnOffspring(state, bug, "spiderling", bug.x + (i - 1.5) * 14, bug.y + 8);

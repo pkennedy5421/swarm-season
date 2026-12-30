@@ -119,7 +119,7 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     sinceFromServer: raw.sinceFromServer === true,
     quotes: raw.quotes && typeof raw.quotes === "object" ? { ...raw.quotes } : {},
     cosmetics: Array.isArray(raw.cosmetics) ? raw.cosmetics.filter((id) => typeof id === "string") : [],
-    // v25: before Pro, adsRemoved was the Remove ads entitlement alone.
+    // v26: before Pro, adsRemoved was the Remove ads entitlement alone.
     removeAdsOwned: typeof raw.removeAdsOwned === "boolean" ? raw.removeAdsOwned : raw.adsRemoved === true,
     pro: raw.pro === true,
     proProduct: typeof raw.proProduct === "string" ? raw.proProduct : "",

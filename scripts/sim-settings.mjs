@@ -30,7 +30,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Defaults
 {
   const fresh = newGame();
-  check(SAVE_VERSION === 25, "save version is 25", SAVE_VERSION);
+  check(SAVE_VERSION === 26, "save version is 26", SAVE_VERSION);
   check(same(fresh.settings, defaultSettings()), "a new game starts on default settings", fresh.settings);
   check(fresh.settings.version === SETTINGS_VERSION && SETTINGS_VERSION === 1, "settings carry their own version");
   check(fresh.settings.accessibility.reducedMotion === "system", "reduced motion follows the device by default");
@@ -46,7 +46,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     if (!raw || typeof raw !== "object" || typeof raw.version !== "number") continue;
     const before = clone(raw);
     const migrated = migrateSave(clone(raw));
-    check(migrated.version === 25, `${name}: moves to v25`, migrated.version);
+    check(migrated.version === SAVE_VERSION, `${name}: moves to v${SAVE_VERSION}`, migrated.version);
     check(same(migrated.settings, defaultSettings()), `${name}: gets default settings`, migrated.settings);
     check(migrated.credits === before.credits && migrated.wave === before.wave, `${name}: keeps Credits and wave`);
     check(same(migrated.yardLayout, migrateSave(clone(before)).yardLayout), `${name}: yard layout is stable`);
@@ -54,7 +54,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const v24 = { ...migrateSave(clone(Object.values(fixtures).find((raw) => raw?.version))), version: 24 };
   delete v24.settings;
   const up = migrateSave(clone(v24));
-  check(up.version === 25 && same(up.settings, defaultSettings()), "a v24 save gains default settings");
+  check(up.version === SAVE_VERSION && same(up.settings, defaultSettings()), "a v24 save gains default settings");
 }
 
 // v25 saves keep their settings through save and load, every time

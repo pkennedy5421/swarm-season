@@ -158,16 +158,20 @@ class FakeAds {
     this.interstitialHangs = false;
     this.consent = { canRequestAds: true, privacyOptionsRequired: false };
     this.prepared = 0;
+    this.audiences = [];
     this.rewarded = [];
     this.interstitials = 0;
     this.closeEarly = false;
     this.noFill = false;
   }
-  async prepare() {
+  async prepare(audience) {
+    if (!audience) throw new Error("prepare needs the audience");
     this.prepared += 1;
+    this.audiences.push(audience);
     return this.consent;
   }
-  async showPrivacyOptions() {
+  async showPrivacyOptions(audience) {
+    if (!audience) throw new Error("showPrivacyOptions needs the audience");
     return this.consent;
   }
   async showRewarded() {
@@ -1200,6 +1204,7 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   store.listener(store.info());
   await new Promise((resolve) => setTimeout(resolve, 0));
   check(ads.prepared === 1 && shop.consent?.canRequestAds, "Pro lapse prepares ads", ads.prepared);
+  check(ads.audiences.at(-1) === "13plus", "ads prepared for the player's age group", ads.audiences);
   state.wave = 20;
   state.phase = "result";
   state.store.wavesSinceInterstitial = 10;
@@ -1215,6 +1220,22 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   owner.store.listener(owner.store.info());
   await new Promise((resolve) => setTimeout(resolve, 0));
   check(owner.ads.prepared === 0 && owner.state.store.adsRemoved, "Remove ads owners still skip ad consent after Pro lapses", owner.ads.prepared);
+}
+
+// No age answer yet: a Pro lapse asks for nothing until the age group is known.
+{
+  const { state, store, shop, ads } = setup();
+  shop.audience = null;
+  store.subscribe(MONETIZATION.pro.plans[0]);
+  Object.assign(state.store, { pro: true, adsRemoved: true });
+  await shop.start();
+  store.pro = null;
+  store.listener(store.info());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(ads.prepared === 0, "no ad consent before the age answer", ads.prepared);
+  shop.setAudience("under13");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(ads.prepared === 1 && ads.audiences[0] === "under13", "age answer then prepares child-directed ads", ads.audiences);
 }
 
 // Review finding 4: a failed offering is retried on Store reopen; packs stay available meanwhile.
@@ -1406,17 +1427,19 @@ for (const [kind, pattern] of [
   check(state.credits === newGame().credits + SMALL.baseCredits, "packs still sell without an offering");
 }
 
-// A v24 save with Remove ads keeps it as Remove ads (not Pro) after the v25 migration.
+// A v25 save with Remove ads keeps it as Remove ads (not Pro) after the v26 migration, and keeps its settings.
 {
   const old = newGame();
-  old.version = 24;
+  old.version = 25;
+  old.settings.gameplay.hints = false;
   old.store = { ...old.store, adsRemoved: true };
   for (const key of ["removeAdsOwned", "pro", "proProduct", "proExpiresAt", "proWillRenew", "proBonusDay", "proCredits"]) delete old.store[key];
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
-  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 25, "save moves to v25", migrated.version);
-  check(migrated.store.removeAdsOwned && migrated.store.adsRemoved && !migrated.store.pro && migrated.store.proBonusDay === "", "v24 Remove ads migrates", migrated.store);
+  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 26, "save moves to v26", migrated.version);
+  check(migrated.settings.gameplay.hints === false, "v25 settings survive the v26 migration", migrated.settings);
+  check(migrated.store.removeAdsOwned && migrated.store.adsRemoved && !migrated.store.pro && migrated.store.proBonusDay === "", "v25 Remove ads migrates", migrated.store);
   const again = migrateSave(JSON.parse(JSON.stringify({ ...migrated, store: { ...migrated.store, removeAdsOwned: false, adsRemoved: true, pro: true } })));
-  check(!again.store.removeAdsOwned, "migration runs once: a v25 Pro-only ledger isn't turned into Remove ads");
+  check(!again.store.removeAdsOwned, "migration runs once: a v26 Pro-only ledger isn't turned into Remove ads");
 }
 
 // Undo after a Pro bonus keeps the bonus.

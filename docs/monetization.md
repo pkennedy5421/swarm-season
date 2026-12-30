@@ -131,7 +131,7 @@ US price differs).
   dialog says so. "Start a new save" after an unreadable save carries the ledger over from its backup.
 - Ads are off while either `no_ads` or `swarm_season_pro` is active (`store.adsRemoved`), cached in the save
   so an offline launch stays ad-free. `store.removeAdsOwned` and `store.pro` record each one (save version
-  25 split them; older saves' `adsRemoved` becomes `removeAdsOwned`). When a Pro subscription lapses, ads
+  26 split them; older saves' `adsRemoved` becomes `removeAdsOwned`). When a Pro subscription lapses, ads
   come back unless Remove ads is owned.
 - Pro is applied from every CustomerInfo the game sees: launch, the update listener (purchases made in
   the Paywall, renewals, Customer Center changes, pending purchases that clear), purchases and Restore.
@@ -189,7 +189,7 @@ to act as if one were published (See Pro appears).
   For Pro it checks the plans and bonus size, purchase by package, the bonus once per server day (replays,
   reloads, a device clock ahead, missed days, season scaling), lapse and Remove ads together, lifetime,
   cancel/pending/network/already-owned, the Paywall outcomes and the no-published-paywall case, Customer
-  Center and its failure, a missing offering, the v25
+  Center and its failure, a missing offering, the v26
   save migration, Undo, and the release check refusing the Test Store key.
 - `npm run monetization:apply` (and so every sync and build script) refuses an invalid product list: a
   price that isn't a standard .99 point, a ladder out of order, bonuses that don't rise, duplicate IDs.

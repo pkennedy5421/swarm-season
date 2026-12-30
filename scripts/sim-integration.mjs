@@ -15,7 +15,7 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 const sum = (values = []) => values.reduce((a, b) => a + b, 0);
 const ledgerTotal = (state) => Object.values(state.paid).reduce((total, values) => total + sum(values), 0);
 
-assert.equal(SAVE_VERSION, 25);
+assert.equal(SAVE_VERSION, 26);
 const fixtures = JSON.parse(fs.readFileSync(new URL("./fixtures/saves-v14-v16.json", import.meta.url), "utf8"));
 for (const version of [14, 15, 16]) {
   const old = clone(fixtures[version]);

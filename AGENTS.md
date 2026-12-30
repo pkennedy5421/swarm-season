@@ -18,12 +18,14 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 - Sync native projects after web changes with `npm run cap:sync`, or use `npm run android:build` or `npm run ios:sync`. For iOS, run `npm ci && npm run ios:sync && npm run ios:open` before opening Xcode.
 - Preview the Store in the browser with `npm run dev` at `http://127.0.0.1:4173/?store-demo` (development only).
 - See [docs/mobile-release.md](docs/mobile-release.md) and [docs/monetization.md](docs/monetization.md). Never commit keystores, certificates, passwords, or secrets.
+- Optional accounts (`src/account/`) sync the whole save and link RevenueCat purchases with `Purchases.logIn`/`logOut` through `Monetization.setUser`. Keep sign-in optional. Sync and conflict rules are in [docs/accounts.md](docs/accounts.md); a conflict must never drop purchased Credits. Accounts are 13+ only (the age question comes first). Run `npx tsx scripts/sim-account-sync.mjs` and `npx tsx scripts/sim-account-service.mjs` after changing them.
 
 ## AWS dev environment
 
-- `infra/` is an AWS CDK app with two stacks in `us-east-1`. `SwarmSeasonDevStack` hosts the web build at https://dev.swarmseasons.com. `SwarmSeasonSiteStack` hosts the static home site in `site/` at https://swarmseasons.com, including the Terms of Use (`/terms`) and Privacy Policy (`/privacy`) that the stores and RevenueCat link to. Both are S3 and CloudFront static sites with no backend. See [infra/README.md](infra/README.md).
+- `infra/` is an AWS CDK app with two stacks in `us-east-1`. `SwarmSeasonDevStack` hosts the web build at https://dev.swarmseasons.com; a Cognito user pool, a DynamoDB table, a Lambda and an HTTP API in it provide optional accounts and cloud saves. `SwarmSeasonSiteStack` hosts the static home site in `site/` at https://swarmseasons.com, including the Terms of Use (`/terms`) and Privacy Policy (`/privacy`) that the stores and RevenueCat link to. See [infra/README.md](infra/README.md).
 - Keep `site/terms.html` and `site/privacy.html` accurate when purchases, ads, saves, or data handling change, and update their effective dates. Deploy them with `npm run infra:deploy:site` only when the user asks or approves.
-- This dev site is separate from https://swarm-season.apps.grok.bot. Each site keeps its own saves, and publishing one does not update the other.
+- This dev site is separate from https://swarm-season.apps.grok.bot. Each site keeps its own saves, and publishing one does not update the other. Sign-in appears only where the host serves `account-config.json` (the dev site); elsewhere the game plays without it.
+- Deploying a `SwarmSeasonDevStack` without the accounts code removes the user pool and saves table (removal policy DESTROY), deleting every dev account and cloud save. Check `npm run infra:diff:dev` for `[-]` removals first.
 - `infra/` has its own dependencies (`npm run infra:install`). The root type check covers only `src/`, so after changing infrastructure run `npm run --prefix infra build` and `npm run infra:synth`. With an AWS session, `npm run infra:diff:dev` previews what a deploy would change.
 - Deploys are manual. Run `npm run infra:deploy:dev` only when the user explicitly asks or approves. `scripts/deploy-stage.mjs` then builds the current checkout, replaces the shared dev site with it, and applies changes without a confirmation prompt. Review the diff first.
 - Use the existing AWS CLI session. Keep AWS credentials out of the repo and out of `dist/`, and leave other stacks and the `swarmseasons.com` hosted zone alone.
@@ -58,7 +60,7 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 
 ## Saves
 
-- `SAVE_VERSION` in `src/data.ts` is currently **25**. Check the latest `main` before changing it.
+- `SAVE_VERSION` in `src/data.ts` is currently **27**. Check the latest `main` before changing it.
 - When the saved data changes, increment `SAVE_VERSION` by one and add a chained migration to `migrateSave` in `src/game.ts`. Retain earlier migrations so every older save upgrades in order to the current version. Each migration must run only once.
 - If another change lands a new save version first, rebase and renumber your migration to follow it. Update the version history comment and the simulations that pin the version.
 - Preserve existing progress, Credits, items, yard layout, and purchase records. Never reset a save to handle a schema change.
@@ -80,7 +82,7 @@ Run simulations in `scripts/sim-*.mjs` with `npx tsx`; `tsx` is not a project de
 - Layout and placement: `sim-layout.mjs`, `sim-arrange.mjs`, `sim-copies.mjs`, `sim-house-columns.mjs`, `sim-desktop-lane.mjs`.
 - Shop and economy: `sim-shed-info.mjs`, `sim-shed-filter.mjs`, `sim-sell.mjs`, `sim-suggestions.mjs`, `sim-economy.mjs` (also `npm run sim:economy`).
 - Combat and progression: `sim-difficulty.mjs`, `sim-late-defense.mjs`, `sim-night.mjs`, `sim-summer.mjs`, `sim-autumn.mjs`, `sim-winter.mjs`, `sim-endgame.mjs`.
-- Monetization: `npm run test:monetization`.
+- Monetization: `npm run test:monetization`. Accounts and cloud saves: `sim-account-sync.mjs`, `sim-account-service.mjs`.
 - Settings (profile, audio, accessibility, difficulty, speed, hints): `sim-settings.mjs`.
 
 Run the type check, build, and relevant simulations before opening or updating a PR. For broad gameplay changes, run every simulation:

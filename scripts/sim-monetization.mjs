@@ -1435,7 +1435,7 @@ for (const [kind, pattern] of [
   old.store = { ...old.store, adsRemoved: true };
   for (const key of ["removeAdsOwned", "pro", "proProduct", "proExpiresAt", "proWillRenew", "proBonusDay", "proCredits"]) delete old.store[key];
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
-  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 26, "save moves to v26", migrated.version);
+  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 27, "save moves to the current version (v27)", migrated.version);
   check(migrated.settings.gameplay.hints === false, "v25 settings survive the v26 migration", migrated.settings);
   check(migrated.store.removeAdsOwned && migrated.store.adsRemoved && !migrated.store.pro && migrated.store.proBonusDay === "", "v25 Remove ads migrates", migrated.store);
   const again = migrateSave(JSON.parse(JSON.stringify({ ...migrated, store: { ...migrated.store, removeAdsOwned: false, adsRemoved: true, pro: true } })));

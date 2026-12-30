@@ -1,0 +1,156 @@
+.account-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: #0b0f0a99;
+}
+.account-layer[hidden] { display: none; }
+
+.account-flash {
+  position: absolute;
+  z-index: 21;
+  top: max(14px, calc(env(safe-area-inset-top, 0px) + 8px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(92vw, 440px);
+  padding: 9px 16px;
+  border: 2px solid var(--wood-deep);
+  border-radius: 8px;
+  background: #f6f0e4f2;
+  color: var(--ink);
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 6px 18px #0006;
+  pointer-events: none;
+  animation: account-flash 6s ease forwards;
+}
+@keyframes account-flash {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.panel.account {
+  overflow-y: auto;
+  gap: 10px;
+}
+.panel.account h2 {
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.account-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--wood-deep);
+}
+.account-form input {
+  font: inherit;
+  font-weight: 500;
+  font-size: 16px; /* 16px stops iOS Safari zooming into the field. */
+  padding: 9px 10px;
+  border: 1px solid var(--wood);
+  border-radius: 6px;
+  background: #fffaf0;
+  color: var(--ink);
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+.account-form input:focus-visible {
+  outline: 2px solid var(--gold-deep);
+  outline-offset: 1px;
+}
+.account-row > button { flex: 1; }
+.account-form .small { font-size: 13px; }
+
+.account-link {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 2px 0;
+  color: var(--wood-deep);
+  text-decoration: underline;
+  font-weight: 600;
+}
+
+.account-note { min-height: 1.35em; font-weight: 600; color: var(--wood-deep); }
+.account-note.error { color: #9b2c1c; }
+
+.account-status { font-weight: 700; color: #3c5a24; }
+.account-status[data-status="offline"],
+.account-status[data-status="error"],
+.account-status[data-status="newer"],
+.account-status[data-status="conflict"],
+.account-status[data-status="paused"] { color: #9b5a1c; }
+
+.account-providers { display: flex; flex-direction: column; gap: 8px; }
+.account-provider {
+  background: #111;
+  color: #fff;
+  border-color: #000;
+  box-shadow: 0 1px 2px #0004;
+}
+.account-provider.google {
+  background: #fff;
+  color: #1f1f1f;
+  border-color: #747775;
+}
+.account-or {
+  text-align: center;
+  font-size: 13px;
+  color: #6a5840;
+}
+
+.account-saves {
+  display: grid;
+  gap: 10px;
+}
+.account-save {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--wood);
+  border-radius: 8px;
+  background: #fffaf099;
+}
+.account-save.recommended {
+  border: 2px solid var(--gold-deep);
+  background: #fff6dccc;
+}
+.account-save button { margin-top: 4px; }
+.account-tag {
+  font-family: "Source Sans 3", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+}
+
+button.danger-text { color: #9b2c1c; }
+
+@media (max-height: 720px) {
+  .panel.account, .account-form, .account-providers { gap: 6px; }
+  .account-form input { padding: 7px 10px; }
+  .panel.account button { padding-top: 8px; padding-bottom: 8px; }
+}
+
+@media (min-width: 900px) {
+  .account-saves { grid-template-columns: 1fr 1fr; }
+}

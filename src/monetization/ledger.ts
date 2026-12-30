@@ -12,6 +12,11 @@ export interface StoreLedger {
   sinceFromServer: boolean;
   /** RevenueCat transaction IDs (from CustomerInfo) already turned into Credits. */
   grantedTx: string[];
+  /**
+   * What each transaction in `grantedTx` granted (v27). Transactions granted before v27 have no entry; their
+   * Credits are the part of `boughtCredits` not covered here.
+   */
+  grants: Record<string, TxGrant>;
   /** No interstitials: the last known Remove ads or Pro entitlement, so an offline launch stays ad-free. */
   adsRemoved: boolean;
   /** Last known Remove ads (`no_ads`) entitlement on its own. */
@@ -48,6 +53,12 @@ export interface StoreLedger {
   starterBought: boolean;
   /** Cosmetics unlocked by purchases, such as the Starter Bundle's garden gnome. */
   cosmetics: string[];
+}
+
+export interface TxGrant {
+  credits: number;
+  bugBombs?: number;
+  patchKits?: number;
 }
 
 export interface LedgerHolder {
@@ -87,6 +98,7 @@ export function emptyLedger(now = Date.now()): StoreLedger {
     since: now,
     sinceFromServer: false,
     grantedTx: [],
+    grants: {},
     adsRemoved: false,
     removeAdsOwned: false,
     pro: false,
@@ -115,6 +127,8 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     ...base,
     ...raw,
     grantedTx: Array.isArray(raw.grantedTx) ? raw.grantedTx.filter((id) => typeof id === "string") : [],
+    // v27: older purchases have no recorded amount.
+    grants: cleanGrants(raw.grants),
     since: typeof raw.since === "number" && raw.since > 0 ? raw.since : now,
     sinceFromServer: raw.sinceFromServer === true,
     quotes: raw.quotes && typeof raw.quotes === "object" ? { ...raw.quotes } : {},
@@ -196,8 +210,16 @@ export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undef
   if (!pack) {
     holder.credits += starter.credits;
     holder.store.boughtCredits += starter.credits;
-    if (holder.bugBombs != null) holder.bugBombs += starter.bugBombs;
-    if (holder.patchKits != null) holder.patchKits += starter.patchKits;
+    const grant: TxGrant = { credits: starter.credits };
+    if (holder.bugBombs != null) {
+      holder.bugBombs += starter.bugBombs;
+      grant.bugBombs = starter.bugBombs;
+    }
+    if (holder.patchKits != null) {
+      holder.patchKits += starter.patchKits;
+      grant.patchKits = starter.patchKits;
+    }
+    holder.store.grants[tx.transactionIdentifier] = grant;
     // Undo puts fields back to their values before a Shed purchase, which would take these paid helpers with it.
     if (Array.isArray(holder.undo)) holder.undo = [];
     unlockStarter(holder.store);
@@ -209,7 +231,25 @@ export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undef
   setQuotes(holder.store, tx.productIdentifier, list);
   holder.credits += credits;
   holder.store.boughtCredits += credits;
+  holder.store.grants[tx.transactionIdentifier] = { credits };
   return credits;
+}
+
+function cleanGrants(raw: unknown): Record<string, TxGrant> {
+  const out: Record<string, TxGrant> = {};
+  if (!raw || typeof raw !== "object") return out;
+  const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : undefined);
+  for (const [id, value] of Object.entries(raw as Record<string, Partial<TxGrant>>)) {
+    const credits = count(value?.credits);
+    if (credits === undefined) continue;
+    const grant: TxGrant = { credits };
+    const bombs = count(value.bugBombs);
+    const kits = count(value.patchKits);
+    if (bombs !== undefined) grant.bugBombs = bombs;
+    if (kits !== undefined) grant.patchKits = kits;
+    out[id] = grant;
+  }
+  return out;
 }
 
 function unlockStarter(ledger: StoreLedger): void {

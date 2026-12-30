@@ -172,6 +172,18 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
         window.open(customerInfo.managementURL, "_blank");
       }
     },
+    async logIn(appUserID) {
+      const { Purchases } = await sdk();
+      const { customerInfo } = await Purchases.logIn({ appUserID });
+      return customerInfo as CustomerInfoLike;
+    },
+    async logOut() {
+      const { Purchases } = await sdk();
+      // logOut rejects for an anonymous user.
+      if ((await Purchases.isAnonymous()).isAnonymous) return null;
+      const { customerInfo } = await Purchases.logOut();
+      return customerInfo as CustomerInfoLike;
+    },
   };
 }
 

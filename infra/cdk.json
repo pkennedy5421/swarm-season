@@ -1,3 +1,11 @@
 {
-  "app": "npx --no-install tsx bin/swarm-season.ts"
+  "app": "npx --no-install tsx bin/swarm-season.ts",
+  "context": {
+    "swarmSeason:dev:auth": {
+      "googleClientId": "",
+      "appleServicesId": "",
+      "appleTeamId": "",
+      "appleKeyId": ""
+    }
+  }
 }

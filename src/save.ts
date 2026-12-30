@@ -122,6 +122,37 @@ export function allowSaves(): void {
   writesBlocked = false;
 }
 
+/** The stored save exactly as written, or null when there is none or storage is blocked. */
+export function readRawSave(): string | null {
+  try {
+    return localStorage.getItem(SAVE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Puts another save (from the cloud) in the save slot for the next page load. Backs up the current save, stops
+ * this page from saving over it, and waits for the app's native mirror. Returns false, changing nothing, when this
+ * page may not save (another tab owns the slot, or the save couldn't be read) or storage refused the write.
+ */
+export async function replaceSave(raw: string): Promise<boolean> {
+  if (writesBlocked) return false;
+  const current = readRawSave();
+  if (current && current !== raw) backupRaw(current);
+  try {
+    localStorage.setItem(SAVE_KEY, raw);
+  } catch {
+    return false;
+  }
+  writesBlocked = true;
+  mirrored = raw;
+  await writeMirror(SAVE_KEY, raw).catch(() => {
+    mirrored = undefined;
+  });
+  return true;
+}
+
 /** Backs up the current save, then removes it. Returns the backup key, if one was made. */
 export function clearSave(): string | null {
   let backupKey: string | null = null;

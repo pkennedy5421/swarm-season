@@ -69,6 +69,10 @@ export interface StoreBackend {
    * store's subscription page where Customer Center can't open; rejects when neither can.
    */
   customerCenter?(): Promise<void>;
+  /** Links purchases to a signed-in player's account (RevenueCat `logIn`), so they restore on other devices. */
+  logIn?(appUserId: string): Promise<CustomerInfoLike>;
+  /** Back to an anonymous user after sign-out (RevenueCat `logOut`). Null when already anonymous. */
+  logOut?(): Promise<CustomerInfoLike | null>;
 }
 
 export interface AdConsent {
@@ -151,6 +155,12 @@ export class Monetization {
   private consentTask: Promise<AdConsent> | null = null;
   private storeTask: Promise<void> | null = null;
   private checkout: { productId: string; consumed: boolean; deferred: CustomerInfoLike[] } | null = null;
+  /** The signed-in player's ID for the store (null when signed out); undefined until the game says. */
+  private user: string | null | undefined;
+  /** The user the store is linked to; undefined until linked after the store starts. */
+  private linkedUser: string | null | undefined;
+  private storeStarted = false;
+  private linking: Promise<void> | null = null;
 
   constructor(
     private readonly host: GameHost,
@@ -219,7 +229,9 @@ export class Monetization {
         this.storeState = "loading";
         try {
           const info = await store.start((update) => this.applyInfo(update));
+          this.storeStarted = true;
           this.applyInfo(info);
+          await this.linkUser();
           await this.loadPrices();
           if (this.note === STORE_DOWN) this.note = "";
         } catch (error) {
@@ -236,6 +248,65 @@ export class Monetization {
   }
 
   /**
+   * Links store purchases to the signed-in player (null after sign-out), so Remove ads, Pro and the purchase history
+   * follow the account to other devices. Applied once the store has started.
+   */
+  setUser(userId: string | null): Promise<void> {
+    this.user = userId;
+    return this.linkUser();
+  }
+
+  /** The store isn't linked to the player the game says is signed in (or out) yet. */
+  get linkPending(): boolean {
+    return Boolean(this.store?.logIn && this.store.logOut && this.user !== undefined && this.user !== this.linkedUser);
+  }
+
+  /**
+   * Waits for the store to use the intended account before a purchase or restore, retrying a failed link once.
+   * False (with a note) when it still can't, so nothing is bought under another or an anonymous identity.
+   */
+  private async identityReady(): Promise<boolean> {
+    if (!this.linkPending) return true;
+    this.busy = "link";
+    this.host.changed();
+    try {
+      await this.linkUser();
+    } finally {
+      this.busy = "";
+    }
+    if (!this.linkPending) return true;
+    this.note = "The store isn't connected to your account yet. Check your connection and try again.";
+    this.host.changed();
+    return false;
+  }
+
+  private linkUser(): Promise<void> {
+    if (!this.linking) {
+      this.linking = this.runLink().finally(() => {
+        this.linking = null;
+      });
+    }
+    return this.linking;
+  }
+
+  private async runLink(): Promise<void> {
+    // Loops when the player signs in or out again while a request runs.
+    for (;;) {
+      const store = this.store;
+      const target = this.user;
+      if (!store?.logIn || !store.logOut || !this.storeStarted || target === undefined || target === this.linkedUser) return;
+      try {
+        const info = target ? await store.logIn(target) : await store.logOut();
+        this.linkedUser = target;
+        this.applyInfo(info);
+      } catch (error) {
+        console.warn("Store account link failed:", describe(error));
+        return;
+      }
+    }
+  }
+
+  /**
    * Store tab opened or app resumed: after an offline launch tries the store again; otherwise retries a
    * failed Pro offering and refreshes Pro's status.
    */
@@ -244,6 +315,8 @@ export class Monetization {
       void this.startStore();
       return;
     }
+    // A failed account link (offline at sign-in) is retried here, before anything is bought.
+    if (this.linkPending) void this.linkUser().then(() => this.host.changed());
     if (this.storeState === "ready" && this.proOffersFailed && !this.proOffersTask) {
       this.proOffersTask = this.loadProOffers().finally(() => {
         this.proOffersTask = null;
@@ -327,6 +400,7 @@ export class Monetization {
 
   async buy(productId: string): Promise<void> {
     if (!this.store || this.busy) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     const holder = this.host.state();
     const pack = creditPack(productId);
     const starter = productId === MONETIZATION.products.starterBundle.productId;
@@ -463,6 +537,7 @@ export class Monetization {
 
   async restore(): Promise<void> {
     if (!this.store || this.busy) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     this.confirming = "";
     this.busy = "restore";
     this.note = "";
@@ -495,6 +570,7 @@ export class Monetization {
     if (!this.store?.purchasePackage || this.busy || this.pro) return;
     if (!this.proOffers.some((offer) => offer.packageId === packageId)) return;
     if (!this.readyToSave()) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     this.confirming = "";
     const busy = `pro:${packageId}`;
     this.busy = busy;
@@ -527,6 +603,7 @@ export class Monetization {
   async showPaywall(): Promise<void> {
     if (!this.hasPaywall || this.busy) return;
     if (!this.readyToSave()) return;
+    if (this.linkPending && !(await this.identityReady())) return;
     this.confirming = "";
     this.busy = "paywall";
     this.note = "";

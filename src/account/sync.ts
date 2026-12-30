@@ -96,6 +96,8 @@ export function hasProgress(save: SaveLike | null): boolean {
  * Fields that opening the game or moving between screens rewrites without any progress: the activity clock, the
  * screen, an Overnight Catch not yet collected (collecting it changes Credits), and the Undo list the catch clears.
  * They still sync inside the save; they just don't make a save count as changed.
+ * Ad counters (`adLevelsByMode`, `wavesSinceInterstitial`, `lastInterstitialAt`) are not in this set: finishing a
+ * level or showing an ad is a real change, and opening the game leaves those fields alone.
  */
 const SESSION_FIELDS = new Set(["lastActiveAt", "phase", "uiReturn", "pendingCatch", "message", "undo", "shedTab", "guideFocus"]);
 

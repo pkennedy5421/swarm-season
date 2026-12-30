@@ -57,7 +57,7 @@ Whichever yard is kept:
 
 ## Save version
 
-**v27** adds `store.grants` (what each purchase granted). Older saves migrate with an empty map: their purchase IDs and totals stay, and no amounts are invented. The session (`swarm-season-account`), the sync match (`swarm-season-sync`), the device ID (`swarm-season-device`) and the age answer (`swarm-season-age`) are separate local storage keys. A device never loads or overwrites a cloud save from a newer version.
+**v27** adds `store.grants` (what each purchase granted). Older saves migrate with an empty map: their purchase IDs and totals stay, and no amounts are invented. **v28** then seeds `store.adLevelsByMode` from the older global interstitial tally. Those ad counters change when a level finishes or an ad shows, so they count as a real save change. Opening the game does not rewrite them. The session (`swarm-season-account`), the sync match (`swarm-season-sync`), the device ID (`swarm-season-device`) and the age answer (`swarm-season-age`) are separate local storage keys. A device never loads or overwrites a cloud save from a newer version.
 
 ## Code
 

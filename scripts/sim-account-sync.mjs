@@ -141,9 +141,38 @@ function reloadAndReplay(merged, ids) {
   v26.store = { ...emptyLedger(0), grantedTx: ["old-1"], boughtCredits: 1200 };
   delete v26.store.grants;
   const migrated = migrateSave(v26);
-  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 27, "saves move to v27", migrated.version);
+  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 28, "saves move to v28", migrated.version);
   check(JSON.stringify(migrated.store.grants) === "{}" && migrated.store.grantedTx[0] === "old-1" && migrated.store.boughtCredits === 1200, "v27 keeps older purchases, with no invented amounts", migrated.store);
   check(JSON.stringify(migrateSave(clone(migrated)).store) === JSON.stringify(migrated.store), "the v27 step runs once (a second load changes nothing)");
+}
+{
+  // v28 runs after v27: a current main save keeps its grants and seeds the per-mode ad count once.
+  const v27 = clone(played);
+  v27.version = 27;
+  v27.mode = "longNight";
+  v27.wave = 20;
+  v27.store = { ...emptyLedger(0), grantedTx: ["paid-1"], boughtCredits: 1200, grants: { "paid-1": { credits: 1200 } }, wavesSinceInterstitial: 3 };
+  delete v27.store.adLevelsByMode;
+  const migrated = migrateSave(v27);
+  check(migrated.version === 28 && migrated.store.grants["paid-1"].credits === 1200, "v27 grants survive the v28 migration", migrated.store.grants);
+  check(migrated.store.adLevelsByMode.longNight === 3, "v28 seeds the legacy ad count after grants", migrated.store.adLevelsByMode);
+  check(JSON.stringify(migrateSave(clone(migrated)).store) === JSON.stringify(migrated.store), "the v28 ad-count step runs once");
+}
+{
+  // Ad counters change because a level finished or an ad showed. Opening the game does not rewrite them.
+  const counted = clone(played);
+  counted.store.adLevelsByMode = { "campaign:1": 2 };
+  counted.store.wavesSinceInterstitial = 2;
+  counted.store.lastInterstitialAt = 50;
+  const reopened = { ...clone(counted), phase: "catch", uiReturn: "shed", pendingCatch: 24, undo: [], lastActiveAt: 77 };
+  check(fingerprint(counted) === fingerprint(reopened), "reopening the game leaves the ad counters unchanged");
+  const finished = clone(counted);
+  finished.store.adLevelsByMode = { "campaign:1": 3 };
+  finished.store.wavesSinceInterstitial = 3;
+  check(fingerprint(counted) !== fingerprint(finished), "a finished level's ad count is a real save change");
+  const shown = clone(counted);
+  shown.store.lastInterstitialAt = 90;
+  check(fingerprint(counted) !== fingerprint(shown), "showing an interstitial is a real save change");
 }
 {
   // The Starter Bundle's helpers come along with its Credits.

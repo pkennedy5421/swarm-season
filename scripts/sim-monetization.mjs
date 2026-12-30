@@ -599,9 +599,9 @@ function markDue(state, key = adModeKey(state)) {
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
   check(migrated.version === SAVE_VERSION, "v26 save migrates to the current version", migrated.version);
   check(migrated.store.adLevelsByMode.longNight === 3, "legacy count lands on The Long Night", migrated.store.adLevelsByMode);
-  check(migrated.store.pro === false && migrated.settings && migrated.settings.gameplay, "v26 Pro fields and settings survive the v27 migration", migrated.store);
+  check(migrated.store.pro === false && migrated.settings && migrated.settings.gameplay, "v26 Pro fields and settings survive the migration to v28", migrated.store);
   const again = migrateSave(JSON.parse(JSON.stringify(migrated)));
-  check(again.store.adLevelsByMode.longNight === 3, "v27 migration runs only once", again.store.adLevelsByMode);
+  check(again.store.adLevelsByMode.longNight === 3, "v28 ad-count migration runs only once", again.store.adLevelsByMode);
 }
 
 // Wave start from the Shed with a slow interstitial: taps during the ad are ignored, the wave starts once

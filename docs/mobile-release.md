@@ -152,7 +152,10 @@ app IDs into the Android and iOS projects.
 - All game art and both fonts (Fraunces and Source Sans 3, SIL OFL, in `public/fonts/`) are
   bundled and load from the app's own origin, so the game works fully offline and first paint never
   waits on the network.
-- The game has no audio today, so there's nothing platform-specific to unlock for sound.
+- Sound effects and music are synthesized with Web Audio after the first tap. On iOS the audio session
+  is set to "ambient", so it mixes with other apps and follows the ring/silent switch. Vibration uses
+  `@capacitor/haptics`, which follows iOS System Haptics and Android's vibration settings, and the
+  player can turn it off in Settings.
 
 ## Icons and splash
 

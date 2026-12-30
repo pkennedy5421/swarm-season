@@ -3,6 +3,7 @@
 import { SAVE_VERSION } from "../src/data.ts";
 import { buy, enterRematch, evolveLock, markLock, migrateSave, newGame, rematchUnlocked, startWave, tick, waveStar } from "../src/game.ts";
 import { chapterTitle, displayWave, getWavePlan, modeLabel, waveCapLabel } from "../src/modes.ts";
+import { interstitialDue, noteWaveFinished } from "../src/monetization/ledger.ts";
 import { SEASONS, seasonReached, seasonStatus } from "../src/seasons.ts";
 import { tierSeasonLock } from "../src/tiers.ts";
 
@@ -54,13 +55,20 @@ check(chapterTitle(12, "campaign") === "Spring · The Creek", "campaign chapters
   const old = { ...newGame(), version: 17, mode: "yearTwo", wave: 63, campaignWave: 63, liveYard: true, stars: Array(62).fill(2) };
   delete old.season;
   delete old.rematchStars;
+  old.store.wavesSinceInterstitial = 4;
+  delete old.store.adLevelsByMode;
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
   check(migrated.version === SAVE_VERSION && migrated.mode === "rematch" && migrated.wave === 63, "v17 Year Two save: now Spring Rematch at the same wave", { mode: migrated.mode, wave: migrated.wave });
   check(migrated.stars.length === 50 && migrated.rematchStars.length === 12 && migrated.rematchStars.every((stars) => stars === 2), "v17 Year Two save: stars split", { stars: migrated.stars.length, rematch: migrated.rematchStars.length });
   check(migrated.season === 2 && typeof migrated.season === "number", "v17 Year Two save: Summer reached (what Credit packs read)", migrated.season);
   check(waveCapLabel(migrated) === "13/50" && displayWave(migrated) === 13, "v17 Year Two save: shows Rematch wave 13", waveCapLabel(migrated));
+  check(migrated.store.adLevelsByMode["rematch:1"] === 4 && migrated.store.adLevelsByMode["campaign:2"] == null, "v17 Year Two tally lands on Spring Rematch", migrated.store.adLevelsByMode);
+  migrated.phase = "result";
+  noteWaveFinished(migrated.store, Date.now(), migrated);
+  check(interstitialDue(migrated.store, { phase: "result", wave: migrated.wave, mode: migrated.mode }, Date.now()), "the fifth Spring Rematch level is due", migrated.store.adLevelsByMode);
   const again = migrateSave(JSON.parse(JSON.stringify(migrated)));
   check(JSON.stringify(again.rematchStars) === JSON.stringify(migrated.rematchStars) && again.stars.length === 50, "a v18 save keeps its split");
+  check(again.store.adLevelsByMode["rematch:1"] === 5 && again.store.adLevelsByMode["campaign:2"] == null, "reloading does not seed the Year Two tally again", again.store.adLevelsByMode);
 }
 
 // A v17 save mid-Spring stays in Spring with Tier II locked.

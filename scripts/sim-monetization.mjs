@@ -537,6 +537,41 @@ function markDue(state, key = adModeKey(state)) {
   }
 }
 
+// A due Spring count must not fire, or be cleared, while another mode is being played.
+{
+  const { state, ads, shop, clock } = setup();
+  await shop.start();
+  await shop.prepareAds();
+  state.phase = "result";
+  state.mode = "campaign";
+  state.wave = 8;
+  state.store.adLevelsByMode = { "campaign:1": 5 };
+  state.store.lastInterstitialAt = clock.now - 60_000;
+  state.mode = "longNight";
+  state.wave = 20;
+  check(!shop.interstitialDue(), "Spring's five does not make The Long Night due during the cooldown", state.store.adLevelsByMode);
+  clock.now += MONETIZATION.interstitial.minGapMs;
+  state.store.adLevelsByMode = { "campaign:1": 5, longNight: 1 };
+  check(!shop.interstitialDue(), "one finished Long Night after the cooldown does not show Spring's ad", state.store.adLevelsByMode);
+  shop.waveFinished();
+  check(!shop.interstitialDue() && ads.interstitials === 0, "finishing that Long Night does not preload Spring's ad", {
+    counts: state.store.adLevelsByMode,
+    shown: ads.interstitials,
+  });
+
+  state.store.adLevelsByMode = { "campaign:1": 5, longNight: 5 };
+  state.store.lastInterstitialAt = 0;
+  state.mode = "longNight";
+  check(shop.interstitialDue(), "The Long Night is due on its own five");
+  await shop.beforeWave();
+  check(state.store.adLevelsByMode.longNight === 0 && state.store.adLevelsByMode["campaign:1"] === 5, "showing one ad leaves the other mode's five", state.store.adLevelsByMode);
+  state.mode = "campaign";
+  state.wave = 8;
+  check(!shop.interstitialDue(), "the global cooldown still holds after that ad", state.store.lastInterstitialAt);
+  clock.now += MONETIZATION.interstitial.minGapMs;
+  check(shop.interstitialDue() && state.store.adLevelsByMode["campaign:1"] === 5, "Spring stays due after the cooldown", state.store.adLevelsByMode);
+}
+
 // Consent still running: no interstitial, even after five finished levels.
 {
   const { state, ads, shop } = setup();

@@ -496,17 +496,15 @@ export function interstitialDue(
   if (ledger.adsRemoved) return false;
   if (ctx.phase === "play" || ctx.phase === "resume") return false;
   const rule = MONETIZATION.interstitial;
-  const due = Object.values(ledger.adLevelsByMode ?? {}).some((count) => count >= rule.everyWaves);
-  if (!due) return false;
+  // Only the mode being left can be due. Another mode's unfinished five stays on that mode.
+  if (modeCount(ledger, adModeKey(ctx)) < rule.everyWaves) return false;
   return now - ledger.lastInterstitialAt >= rule.minGapMs;
 }
 
-export function noteInterstitialShown(ledger: StoreLedger, now = Date.now()): void {
-  const rule = MONETIZATION.interstitial;
+export function noteInterstitialShown(ledger: StoreLedger, now = Date.now(), ctx: { mode?: string; wave?: number } = {}): void {
+  const key = adModeKey(ctx);
   ledger.adLevelsByMode ??= {};
-  for (const [key, count] of Object.entries(ledger.adLevelsByMode)) {
-    if (count >= rule.everyWaves) ledger.adLevelsByMode[key] = 0;
-  }
-  ledger.wavesSinceInterstitial = 0;
+  if (modeCount(ledger, key) >= MONETIZATION.interstitial.everyWaves) ledger.adLevelsByMode[key] = 0;
+  ledger.wavesSinceInterstitial = modeCount(ledger, key);
   ledger.lastInterstitialAt = now;
 }

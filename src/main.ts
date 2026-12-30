@@ -1637,7 +1637,7 @@ function renderUi(): void {
     overlay.innerHTML = `<div class="panel ad-wait">
       <h1>Ad</h1>
       <p>The next wave starts when this ad closes.</p>
-      <p class="muted">The browser demo waits in place of a real interstitial. Native apps show the AdMob ad.</p>
+      ${import.meta.env.DEV && new URLSearchParams(location.search).has("store-demo") ? `<p class="muted">The browser demo waits in place of a real interstitial. Native apps show the AdMob ad.</p>` : ""}
     </div>`;
   } else if (state.phase === "resume") {
     overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1>${profileHtml("Welcome back, ")}<p>Tap to continue</p><p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)}. The yard is paused.</p>

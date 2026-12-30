@@ -617,8 +617,6 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.shedTab) merged.shedTab = "offense";
   // Added in v15; v13 and v14 saves start with an empty ledger. v26 adds the Pro fields and keeps Remove ads apart.
   merged.store = migrateLedger(raw.store);
-  // v28: interstitial counts move from one global wave tally to a count per switchable mode.
-  if ((raw.version ?? 0) < 28) seedAdLevelsFromLegacy(merged.store, merged);
   if (!merged.fenceMaterial) merged.fenceMaterial = "picket";
   if (merged.houseTier < 1) merged.houseTier = 1;
   if (merged.bugBombs == null) merged.bugBombs = 0;
@@ -664,6 +662,8 @@ export function migrateSave(raw: GameState): GameState {
   }
   merged.season = seasonReached(merged);
   if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "rematch" : "campaign";
+  // v28: after the v27 grants migration and after Year Two mode names are normalized, seed the per-mode interstitial count once.
+  if ((raw.version ?? 0) < 28) seedAdLevelsFromLegacy(merged.store, merged);
   if (merged.liveYard == null) merged.liveYard = false;
   // The weekly boss keeps the player's Live Yard preference; liveYardActive forces it on during the fight.
   if (merged.mode !== "campaign" && merged.mode !== "weekly") merged.liveYard = true;

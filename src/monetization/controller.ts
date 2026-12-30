@@ -791,7 +791,7 @@ export class Monetization {
   /** Shows an interstitial between waves when one is due; resolves when the next wave may start. */
   async beforeWave(): Promise<void> {
     if (!this.ads || !this.interstitialDue()) return;
-    noteInterstitialShown(this.host.state().store, this.now());
+    noteInterstitialShown(this.host.state().store, this.now(), this.host.state());
     this.host.changed();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<void>((resolve) => {

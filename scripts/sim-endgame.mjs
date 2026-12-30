@@ -94,12 +94,8 @@ function lose(state) {
   for (let w = 1; w <= 200; w++) campaign.push(getWavePlan({ mode: "campaign", wave: w, longNightWave: 1, rng: 1 }));
   check(fnv(JSON.stringify(rematch)) === "3209164", "Spring Rematch plans unchanged");
   check(fnv(JSON.stringify(night)) === "816e85db", "Spring-only Long Night plans unchanged");
-<<<<<<< HEAD
-  // Summer waves 53, 59, 64 and 94 got a lighter late-ramp share after this pin was set.
-  check(fnv(JSON.stringify(campaign)) === "e2e86aac", "campaign plans unchanged");
-=======
-  check(fnv(JSON.stringify(campaign)) === "2fc1c88e", "campaign plans match the Spring closing-rush ramp");
->>>>>>> 98dccc1 (Double the Spring closing rush from wave 21 to wave 41)
+  // Summer waves 53, 59, 64 and 94 got a lighter late-ramp share, then Spring's closing rush grew on waves 21-50.
+  check(fnv(JSON.stringify(campaign)) === "d28bd2b6", "campaign plans match the Spring closing-rush ramp");
   const spring = getWavePlan({ mode: "longNight", wave: 1, longNightWave: 40, rng: 3, season: 1, stars: [] });
   check(JSON.stringify(spring) === JSON.stringify(getWavePlan({ mode: "longNight", wave: 1, longNightWave: 40, rng: 3 })), "a Spring save's Long Night is the same with or without its state");
 }

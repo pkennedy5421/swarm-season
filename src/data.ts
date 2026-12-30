@@ -353,9 +353,10 @@ export const FINAL_SWARM = {
   /** Seconds before the rush that the SWARM banner shows. */
   warn: 2,
   /**
-   * Spring closing-rush intensity stays at 1× through wave 20, then climbs to 2× at wave 41.
-   * Count and health both follow this ramp. Later seasons already use the larger rematch-sized
-   * rush, and doubling those broke waves that sharp aim can hold today.
+   * Spring closing-rush count stays at 1× through wave 20, then climbs to 2× at wave 41.
+   * From wave 41 the rush bugs also have 2× health, so they reach the front line.
+   * Later seasons already use the larger rematch-sized rush, and doubling those broke waves
+   * that sharp aim can hold today.
    */
   rampFrom: 20,
   rampTo: 41,
@@ -836,7 +837,7 @@ export function lightWave(waveNumber: number): boolean {
   return chapter % 10 === 0 || (chapter > 10 && chapter % 5 === 1);
 }
 
-/** 1× through wave 20. From wave 21 the Spring rush climbs, reaching 2× at wave 41 and staying there through wave 50. Summer and later keep today's closing rush. */
+/** Count stays 1× through wave 20, then climbs to 2× at wave 41 and holds through wave 50. Health doubles only from wave 41. Summer and later keep today's closing rush. */
 export function swarmIntensity(waveNumber: number): number {
   if (waveNumber <= FINAL_SWARM.rampFrom || waveNumber > MAX_WAVE) return 1;
   if (waveNumber >= FINAL_SWARM.rampTo) return FINAL_SWARM.peak;
@@ -872,8 +873,8 @@ export function withFinalSwarm(plan: Spawn[], waveNumber: number, size: number):
     x: xs[(i + waveNumber) % xs.length] + ((i * 13) % 17) - 8,
     bonus: true,
     swarm: true,
-    // Late rushes need thicker skins or the front line deletes them before they arrive.
-    ...(intensity > 1 ? { hpScale: intensity } : {}),
+    // From wave 41 the rush also has thicker skins, or the front line deletes it before it arrives.
+    ...(waveNumber >= FINAL_SWARM.rampTo && intensity > 1 ? { hpScale: intensity } : {}),
   }));
   return merge(plan, rush);
 }

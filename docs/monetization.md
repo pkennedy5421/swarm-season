@@ -23,7 +23,9 @@ Seed Shed gets a **Store** tab (native only):
 | Remove ads | Non-consumable, entitlement `no_ads` | `swarm_remove_ads` | $2.99 | No interstitials | — |
 | Watch an ad | Rewarded ad | — | — | 300 × season, or 10% of the wave's clear bonus if more (rounded to 50); 5 per day (UTC) | — |
 | Restore purchases | Button | — | — | Brings back Remove ads and the gnome | — |
-| Privacy choices | Button, only where Google's consent rules apply | — | — | Reopens the consent form | — |
+| Privacy choices | Button, only where Google's consent rules apply (never under 13) | — | — | Reopens the consent form | — |
+| Your age | Button | — | — | Asks the age question again | — |
+| Terms of Use · Privacy Policy | Links at the end of the Store tab | — | — | Open swarmseasons.com | — |
 
 Bonus is against the base rate of 1,200 Credits for $0.99. Prices shown in the game come from the store
 (localized); the US prices above must be set in both stores (the game warns in the console when a store's
@@ -56,9 +58,17 @@ US price differs).
 - **Android Back** on the Store tab returns to Offense. While a purchase sheet or an ad is open, the game
   ignores Back (the native sheet or ad handles it) and waits for the result.
 - **Saves:** the purchase ledger is part of the save, so it is also kept in the app's native save mirror.
-- **Consent:** on launch (unless Remove ads is owned) the game shows Google's UMP consent form where
-  required (EEA, UK, Switzerland), then, only if ads may be requested, Apple's App Tracking Transparency
-  prompt on iOS and the AdMob SDK.
+- **Age:** on first launch the apps ask for birth month and year (`src/age.ts`), with both fields empty and
+  nothing saying which answer changes what. Only the result (`under13` or `13plus`) is stored, in
+  `localStorage` key `swarm-season-age` and the native preferences mirror, outside the game save. Nothing
+  asks for consent or requests an ad until it is answered. **Your age** in the Store tab asks again.
+  `npx tsx scripts/sim-age.mjs` checks the boundary and the ad gating.
+- **Under 13:** AdMob starts with `tagForChildDirectedTreatment` and `tagForUnderAgeOfConsent`, a **G**
+  maximum content rating, and `npa` on every request; there is no UMP form, no ATT prompt, and no Privacy
+  choices button. Changing the answer re-initializes AdMob with the new settings before the next ad.
+- **Consent (13 and older):** on launch (unless Remove ads is owned) the game shows Google's UMP consent form where
+  required (EEA, UK, Switzerland, and US states once the US states message below is published), then, only if
+  ads may be requested, Apple's App Tracking Transparency prompt on iOS and the AdMob SDK.
 - **Offline launch:** the Store tab says "The store isn't available right now" (details go to the
   console, never to players) and tries again when the tab is opened or the app comes back to the
   foreground.
@@ -186,8 +196,9 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 4. Put the two **app IDs** (`ca-app-pub-…~…`) and four **unit IDs** (`ca-app-pub-…/…`) in
    `src/monetization/config.ts`, run `npm run monetization:apply`, and set `admob.testing` to `false`
    only for release builds.
-5. **Privacy & messaging:** create and publish a **European regulations (GDPR)** message, and an **IDFA
-   explainer** message for iOS. Without a published GDPR message the consent form can't show and ads in
+5. **Privacy & messaging:** create and publish a **European regulations (GDPR)** message, a **US state
+   regulations** message (the Privacy Policy tells US players they can opt out through Privacy choices), and an
+   **IDFA explainer** message for iOS. Without a published GDPR message the consent form can't show and ads in
    the EEA/UK won't serve.
 6. Publish an **app-ads.txt** file (AdMob shows its contents) at the root of the developer website listed
    on both store listings.
@@ -197,14 +208,17 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 
 ### 5. Privacy policy, labels and forms
 
-The privacy policy must say:
+The policy is published at https://swarmseasons.com/privacy (source `site/privacy.html`), with the Terms at
+https://swarmseasons.com/terms. The Store tab and the age question link to both. It must say:
 
 - AdMob shows ads and may collect device identifiers (IDFA/advertising ID), IP address and approximate
   location, and ad interaction data, for advertising, analytics and fraud prevention; personalized ads
   only with consent (UMP, ATT). Link Google's [partner sites policy](https://policies.google.com/technologies/partner-sites).
 - Purchases are processed by Apple or Google; RevenueCat receives an anonymous app user ID and purchase
   history to validate them. No account, name or email is collected by the game.
-- Progress is still saved only on the device.
+- Progress is saved on the device, and Android Auto Backup and iCloud or computer backups can include the save
+  and the age answer (backups stay on; the policy discloses them).
+- The age question, and the child-directed, non-personalized, G-rated ads for players under 13.
 
 **App Store Connect > App Privacy** (follow Google's [AdMob privacy label guide](https://developers.google.com/admob/ios/privacy/data-disclosure)):
 Identifiers > Device ID (Third-Party Advertising; tracking), Usage Data > Product Interaction and
@@ -219,8 +233,9 @@ tracking, since the ATT prompt can enable it.
 - **Data safety** (follow Google's [AdMob data disclosure](https://developers.google.com/admob/android/privacy/play-data-disclosure)):
   collected and shared: Device or other IDs, App interactions, Crash logs and Diagnostics, Approximate
   location; collected: Purchase history. Encrypted in transit: yes. Data deletion: none stored by you.
-- **Target audience:** keep it 13+ (not designed for children). Choosing under-13 brings the Families
-  policy, which needs certified ad SDK settings.
+- **Target audience:** the apps now ask every player's age and serve child-directed ads under 13, but
+  choosing under-13 age groups here still brings the Families policy (certified ad SDKs, its ad rules); decide
+  that separately and answer to match.
 - **Content rating:** answer yes to in-app purchases and ads.
 
 App Store age rating: mark "In-App Purchases" and keep the rest as before.

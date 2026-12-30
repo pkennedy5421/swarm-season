@@ -145,6 +145,7 @@ import { Monetization, createMonetization } from "./monetization";
 import { MONETIZATION, packBonus, packCredits, seasonMultiplier, seasonOf } from "./monetization/config";
 import { migrateLedger, rewardedCredits } from "./monetization/ledger";
 import { unavailableSaveNote } from "./monetization/controller";
+import { ageGateApplies, ageGateHtml, legalLinksHtml, readAgeGate, restoreAgeGroup, storeAgeGroup, storedAgeGroup, wireAgeGate, type AgeGroup } from "./age";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#yard")!;
 const hud = document.querySelector<HTMLDivElement>("#hud")!;
@@ -201,12 +202,25 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
 const OLD_HUD_PREF_KEY = "swarm-season-hud";
 const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle]";
 
-type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab" | "confirm-sell";
+type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab" | "confirm-sell" | "age";
 
 const load = loadSave();
 const saved = load.status === "ok" ? load.state : null;
 const loadProblem = load.status === "unreadable" ? load : null;
 let notice: Notice | null = loadProblem ? "unreadable" : null;
+/** The player's age group, where ads can run (the apps and the dev Store demo); asked once before play. */
+let ageGroup: AgeGroup | null = ageGateApplies() ? storedAgeGroup() : null;
+/** A load notice waiting behind the age question. */
+let noticeAfterAge: Notice | null = null;
+/** The age question was reopened from the Store to correct the answer. */
+let ageChanging = false;
+if (ageGateApplies() && !ageGroup) {
+  noticeAfterAge = notice;
+  notice = "age";
+  void restoreAgeGroup().then((group) => {
+    if (group && notice === "age" && !ageChanging) answerAge(group, false);
+  });
+}
 let lastWrite: WriteResult = "saved";
 let state = saved ?? newGame();
 ensureDaily(state);
@@ -259,6 +273,7 @@ let shop = new Monetization(shopHost, null, null);
 void createMonetization(shopHost).then((ready) => {
   shop = ready;
   if (!shop.enabled) return;
+  if (ageGroup) shop.setAudience(ageGroup);
   void shop.start();
   if (state.phase === "shed") renderUi();
 });
@@ -547,6 +562,7 @@ function onBack(): void {
   if (notice === "confirm-reset") return onAction("notice-close");
   if (notice === "confirm-sell") return onAction("sell-cancel");
   if (notice === "confirm-replace") return onAction("notice-unreadable");
+  if (notice === "age" && ageChanging) return onAction("age-cancel");
   if (notice) return leaveApp();
   // A purchase sheet or ad is open natively (it handles its own Back); the game waits for its result.
   if (shop.adBeforeWave || shop.busy) return;
@@ -1472,6 +1488,7 @@ function lossText(): string {
 function renderUi(): void {
   if (notice) {
     overlay.innerHTML = noticeHtml(notice);
+    if (notice === "age") wireAgeGate(overlay);
   } else if (inWaveView()) {
     overlay.innerHTML = "";
     return;
@@ -1574,6 +1591,7 @@ function renderUi(): void {
 }
 
 function noticeHtml(kind: Notice): string {
+  if (kind === "age") return ageGateHtml(new Date(), ageChanging);
   if (kind === "confirm-sell") return sellNoticeHtml();
   if (kind === "confirm-reset") {
     const keep = savesBlocked()
@@ -2189,7 +2207,20 @@ function storeItems(): string {
   if (shop.consent?.privacyOptionsRequired) {
     rows.push(storeRow("ad-privacy", "Privacy choices", "Change how ads may use your data", "Open", busy, "", "secondary"));
   }
+  if (ageGroup) rows.push(storeRow("age-change", "Your age", "Entered when you first played. Fix it here if it's wrong.", "Change", busy, "", "secondary"));
+  rows.push(`<div class="store-legal">${legalLinksHtml()}</div>`);
   return rows.join("");
+}
+
+/** Saves the age answer, applies it to ads, and shows any load notice that waited behind it. */
+function answerAge(group: AgeGroup, save = true): void {
+  ageGroup = group;
+  if (save) storeAgeGroup(group);
+  notice = noticeAfterAge;
+  noticeAfterAge = null;
+  ageChanging = false;
+  shop.setAudience(group);
+  renderUi();
 }
 
 /** Time left on the Starter Bundle offer, or the waves left when those run out first. */
@@ -2332,6 +2363,24 @@ function onAction(act: string): void {
   }
   if (act === "ad-privacy") {
     void shop.privacyChoices();
+    return;
+  }
+  if (act === "age-change") {
+    ageChanging = true;
+    noticeAfterAge = null;
+    notice = "age";
+    renderUi();
+    return;
+  }
+  if (act === "age-submit") {
+    const group = readAgeGate(overlay, new Date());
+    if (group) answerAge(group);
+    return;
+  }
+  if (act === "age-cancel") {
+    ageChanging = false;
+    notice = null;
+    renderUi();
     return;
   }
   if (act === "arrange" || act.startsWith("arrange-")) {

@@ -21,7 +21,8 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 
 ## AWS dev environment
 
-- `infra/` is an AWS CDK app whose only stack, `SwarmSeasonDevStack` (`us-east-1`), hosts the web build at https://dev.swarmseasons.com. S3 and CloudFront serve it as a public static site with no backend. See [infra/README.md](infra/README.md).
+- `infra/` is an AWS CDK app with two stacks in `us-east-1`. `SwarmSeasonDevStack` hosts the web build at https://dev.swarmseasons.com. `SwarmSeasonSiteStack` hosts the static home site in `site/` at https://swarmseasons.com, including the Terms of Use (`/terms`) and Privacy Policy (`/privacy`) that the stores and RevenueCat link to. Both are S3 and CloudFront static sites with no backend. See [infra/README.md](infra/README.md).
+- Keep `site/terms.html` and `site/privacy.html` accurate when purchases, ads, saves, or data handling change, and update their effective dates. Deploy them with `npm run infra:deploy:site` only when the user asks or approves.
 - This dev site is separate from https://swarm-season.apps.grok.bot. Each site keeps its own saves, and publishing one does not update the other.
 - `infra/` has its own dependencies (`npm run infra:install`). The root type check covers only `src/`, so after changing infrastructure run `npm run --prefix infra build` and `npm run infra:synth`. With an AWS session, `npm run infra:diff:dev` previews what a deploy would change.
 - Deploys are manual. Run `npm run infra:deploy:dev` only when the user explicitly asks or approves. `scripts/deploy-stage.mjs` then builds the current checkout, replaces the shared dev site with it, and applies changes without a confirmation prompt. Review the diff first.

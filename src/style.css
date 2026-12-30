@@ -750,6 +750,17 @@ button.danger {
 
 .helper-btn[hidden] { display: none; }
 
+.replay-skip {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  transform: translateX(-50%);
+  min-width: 132px;
+  min-height: 44px;
+  z-index: 4;
+}
+
 /* Arrange yard: a slim bar over the top of the yard, above the highest lawn spot, so every piece stays reachable. */
 .panel.arrange {
   height: auto;

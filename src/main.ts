@@ -142,6 +142,15 @@ import {
   lineTier,
   type LineId,
 } from "./tiers";
+import {
+  applyReplayFrame,
+  beginLevelReplay,
+  finishLevelReplay,
+  playbackState,
+  recordReplayFrame,
+  type LevelReplay,
+  type ReplayHelper,
+} from "./replay";
 import { Monetization, createMonetization } from "./monetization";
 import { MONETIZATION, packBonus, packCredits, proDailyCredits, proPlan, seasonMultiplier, seasonOf } from "./monetization/config";
 import { dayKey, migrateLedger, rewardedCredits } from "./monetization/ledger";
@@ -207,7 +216,7 @@ const SEASON_ENDS: Record<number, { name: string; boss: string; next: string; bu
 
 // Where the HUD choice lived before it moved into the save (v14).
 const OLD_HUD_PREF_KEY = "swarm-season-hud";
-const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle], [data-settings]";
+const HUD_BUTTONS = "[data-helper], [data-gun], [data-live], [data-pause], [data-hud-toggle], [data-settings], [data-replay-skip]";
 
 type Notice = "confirm-reset" | "unreadable" | "confirm-replace" | "other-tab" | "confirm-sell" | "age";
 
@@ -233,6 +242,14 @@ let state = saved ?? newGame();
 ensureDaily(state);
 if (saved) phaseAfterLoad(state);
 else touchActivity(state);
+/** In-memory recording of the wave in progress or the one just finished. Never saved. */
+let levelReplay: LevelReplay | null = null;
+let replayHelpers: ReplayHelper[] = [];
+let replaySlots: LiveSlotKey[] = [];
+/** Settled result held aside while a replay plays, so Skip restores progress unchanged. */
+let replayHold: GameState | null = null;
+let replaying = false;
+let replayIndex = 0;
 /** Session-only view filter; every new session starts with the whole Shed visible. */
 let shedPurchasableOnly = false;
 let renderedShed = "";
@@ -251,6 +268,61 @@ function showingBombClear(): boolean {
 function inWaveView(): boolean {
   return state.phase === "play" || showingBombClear();
 }
+
+function watchingReplay(): boolean {
+  return replaying && replayHold !== null;
+}
+
+function canWatchReplay(): boolean {
+  return Boolean(levelReplay?.complete && levelReplay.frames.length > 0 && !watchingReplay());
+}
+
+function noteWaveStarted(): void {
+  if (state.phase !== "play" || watchingReplay()) return;
+  levelReplay = beginLevelReplay(state);
+  replayHelpers = [];
+  replaySlots = [];
+}
+
+function startWatchingReplay(): void {
+  if (!canWatchReplay() || !levelReplay) return;
+  replayHold = state;
+  state = playbackState(levelReplay);
+  state.settings = replayHold.settings;
+  state.hudOpen = replayHold.hudOpen;
+  replaying = true;
+  replayIndex = 0;
+  paused = false;
+  countdown = 0;
+  dragging = false;
+  pointerId = null;
+  bombCleared = null;
+  bombEnding = null;
+  hudSig = "";
+  renderUi();
+}
+
+function stopWatchingReplay(): void {
+  if (!replayHold) return;
+  const held = replayHold;
+  const settings = state.settings;
+  const hudOpen = state.hudOpen;
+  replayHold = null;
+  replaying = false;
+  replayIndex = 0;
+  paused = false;
+  countdown = 0;
+  dragging = false;
+  pointerId = null;
+  bombCleared = null;
+  bombEnding = null;
+  state = held;
+  state.settings = settings;
+  state.hudOpen = hudOpen;
+  hudSig = "";
+  persist();
+  renderUi();
+}
 let countdown = 0;
 let acc = 0;
 let last = performance.now();
@@ -263,7 +335,7 @@ let toast = "";
 let toastLife = 0;
 let hudSig = "";
 const shopHost = {
-  state: () => state,
+  state: () => (watchingReplay() && replayHold ? replayHold : state),
   changed: () => {
     const result = persist();
     // While an interstitial is pending, the screen stays as runAction left it (buttons off).
@@ -349,6 +421,7 @@ moreContrastMedia.addEventListener("change", () => applySettings());
 window.addEventListener("pointerdown", () => unlockAudio(), true);
 window.addEventListener("keydown", () => unlockAudio(), true);
 resize();
+if (!saved && state.phase === "play") noteWaveStarted();
 window.addEventListener("resize", resize);
 new ResizeObserver(() => resize()).observe(canvas);
 canvas.addEventListener("pointerdown", onPointerDown);
@@ -367,6 +440,11 @@ window.addEventListener("keydown", (event) => {
       event.preventDefault();
       closeSettings();
     }
+    return;
+  }
+  if (event.key === "Escape" && watchingReplay()) {
+    event.preventDefault();
+    stopWatchingReplay();
     return;
   }
   if (event.code === "Space") {
@@ -451,13 +529,27 @@ function frame(now: number): void {
     acc += dt * state.settings.gameplay.gameSpeed;
     const before = { kills: state.kills, shots: state.shots.length, house: state.houseHp };
     while (acc >= STEP) {
-      tick(state, STEP, gunShouldFire());
+      if (watchingReplay() && levelReplay) {
+        const recorded = levelReplay.frames[replayIndex];
+        if (!recorded) break;
+        applyReplayFrame(state, recorded, levelReplay);
+        replayIndex += 1;
+      } else {
+        if (levelReplay && !levelReplay.complete) {
+          recordReplayFrame(levelReplay, state, gunShouldFire(), replayHelpers, replaySlots);
+          replayHelpers = [];
+          replaySlots = [];
+        }
+        tick(state, STEP, gunShouldFire());
+      }
       acc -= STEP;
       // A spore patch can bring new bugs into a yard the bomb had emptied.
       if (bombCleared && state.bugs.some((bug) => bug.alive)) bombCleared = null;
     }
     waveCues(before);
-    if (state.phase !== "play") {
+    if (watchingReplay() && (state.phase !== "play" || (levelReplay && replayIndex >= levelReplay.frames.length))) {
+      stopWatchingReplay();
+    } else if (state.phase !== "play") {
       const waveNum = state.mode === "longNight" ? state.longNightWave : state.wave;
       const lost = state.houseHp <= 0 && waveNum > 3;
       const held = !waveLost(state);
@@ -474,6 +566,7 @@ function frame(now: number): void {
         pointerId = null;
       }
       bombCleared = null;
+      if (levelReplay) finishLevelReplay(levelReplay);
       if (state.phase === "result" || state.phase === "won") shop.waveFinished();
       persist();
       renderUi();
@@ -528,11 +621,16 @@ function vibrationOn(): boolean {
 }
 
 function persist(): WriteResult {
-  // Keep the overnight window intact until Collect is pressed.
-  if (!(state.phase === "catch" && state.pendingCatch > 0)) {
-    touchActivity(state);
+  const savedState = watchingReplay() && replayHold ? replayHold : state;
+  if (watchingReplay() && replayHold) {
+    replayHold.settings = state.settings;
+    replayHold.hudOpen = state.hudOpen;
   }
-  const result = writeSave(saveInPhoneLane(state));
+  // Keep the overnight window intact until Collect is pressed.
+  if (!(savedState.phase === "catch" && savedState.pendingCatch > 0)) {
+    touchActivity(savedState);
+  }
+  const result = writeSave(saveInPhoneLane(savedState));
   if (result === "failed" && lastWrite !== "failed") {
     toast = "Save failed";
     toastLife = 2.5;
@@ -555,7 +653,7 @@ function onPointerDown(event: PointerEvent): void {
     beginResume();
     return;
   }
-  if (state.phase !== "play" || paused) return;
+  if (state.phase !== "play" || paused || watchingReplay()) return;
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
     setTouchPlay(false);
@@ -575,7 +673,7 @@ function onPointerMove(event: PointerEvent): void {
     arrangeMove(event);
     return;
   }
-  if (state.phase !== "play" || paused) return;
+  if (state.phase !== "play" || paused || watchingReplay()) return;
   const point = toWorld(event);
   if (event.pointerType === "mouse") {
     if (touchPlay && event.movementX === 0 && event.movementY === 0) return;
@@ -602,6 +700,7 @@ function onPointerUp(event: PointerEvent): void {
 }
 
 function gunShouldFire(): boolean {
+  if (watchingReplay()) return false;
   if (touchPlay) return dragging;
   return true;
 }
@@ -659,6 +758,10 @@ function onBack(): void {
   if (settingsOpen) return closeSettings();
   // A purchase sheet or ad is open natively (it handles its own Back); the game waits for its result.
   if (shop.adBeforeWave || shop.busy) return;
+  if (watchingReplay()) {
+    stopWatchingReplay();
+    return;
+  }
   if (inWaveView() && !paused) {
     pauseGame();
     toast = "Paused. Back again to leave";
@@ -677,6 +780,10 @@ function onHudPress(target: HTMLElement | null): boolean {
   const button = target?.closest<HTMLElement>(HUD_BUTTONS);
   if (!button) return false;
   if (notice) return true;
+  if (button.hasAttribute("data-replay-skip")) {
+    stopWatchingReplay();
+    return true;
+  }
   if (button.hasAttribute("data-pause")) {
     togglePause();
     return true;
@@ -721,20 +828,29 @@ function helperDetail(count: number, key: string, tapName: string): string {
 }
 
 function useHelper(kind: "bomb" | "kit" | "decoy"): void {
-  if (state.phase !== "play" || paused || countdown > 0) return;
+  if (state.phase !== "play" || paused || countdown > 0 || watchingReplay()) return;
+  let used = false;
   if (kind === "bomb") {
     const before = state.bugs.filter((bug) => bug.alive).map((bug) => ({ ...bug }));
     const spent = state.bugBombs;
     toast = useBugBomb(state);
-    if (state.bugBombs < spent) {
+    used = state.bugBombs < spent;
+    if (used) {
       playSfx("bomb");
       buzz("heavy", vibrationOn());
       bombBlast(before, state.bugs);
       if (bombClearedWave(state, before)) bombCleared = state;
     }
+  } else if (kind === "kit") {
+    const spent = state.patchKits;
+    toast = usePatchKit(state);
+    used = state.patchKits < spent;
   } else {
-    toast = kind === "kit" ? usePatchKit(state) : usePicnicDecoy(state);
+    const spent = state.picnicDecoys;
+    toast = usePicnicDecoy(state);
+    used = state.picnicDecoys < spent;
   }
+  if (used) replayHelpers.push(kind);
   toastLife = 1.4;
   persist();
   drawHud();
@@ -769,6 +885,7 @@ function syncYard(viewW: number, wide: boolean): void {
   const change = configureYard(viewW, wide);
   if (!change.changed) return;
   remapYard(state, change.fromLeft, change.fromW);
+  if (replayHold) remapYard(replayHold, change.fromLeft, change.fromW);
   remapBlasts((x) => remapLaneX(x, change.fromLeft, change.fromW));
 }
 
@@ -886,6 +1003,13 @@ function draw(): void {
     ctx.font = "700 42px Georgia, 'Times New Roman', serif";
     ctx.textAlign = "center";
     ctx.fillText(String(Math.ceil(countdown)), laneCenterX(), 390);
+    ctx.textAlign = "start";
+  }
+  if (watchingReplay() && !paused) {
+    ctx.fillStyle = "#f6f0e4";
+    ctx.font = `600 ${Math.round(16 * textScale)}px Georgia, 'Times New Roman', serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("Replay", laneCenterX(), 56);
     ctx.textAlign = "start";
   }
 }
@@ -1265,7 +1389,7 @@ function drawHud(): void {
   const slots = live ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key) && placedSpots(state, key).some(Boolean)) : [];
   // Only what can't change mid-wave goes in the signature; counts and on/off states update in place
   // so buttons under a finger are never replaced during a fight.
-  const sig = [state.ownedGuns.join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0, wideHud() ? 1 : 0].join("|");
+  const sig = [state.ownedGuns.join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0, wideHud() ? 1 : 0, watchingReplay() ? 1 : 0].join("|");
   if (sig !== hudSig) {
     hudSig = sig;
     buildHud(live, touch, slots);
@@ -1313,6 +1437,7 @@ function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
     ${gunStrip}
     ${helperHud}
     ${live ? `<div class="live-yard-hud"><div class="live-tag">Live Yard</div>${slotStrip}</div>` : ""}
+    ${watchingReplay() ? `<button type="button" class="replay-skip" data-replay-skip>Skip replay</button>` : ""}
   </div>`;
 }
 
@@ -1336,7 +1461,7 @@ function updateHud(): void {
   if (toggle && toggle.getAttribute("title") !== tip) toggle.setAttribute("title", tip);
   const boxes = hud.querySelector<HTMLElement>("#hud-boxes");
   if (boxes) boxes.hidden = !state.hudOpen;
-  setText(field("wave"), `${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}`);
+  setText(field("wave"), watchingReplay() ? `Replay · ${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}` : `${modeLabel(state.mode, state.wave)} ${waveCapLabel(state)}`);
   setText(field("credits"), `${state.credits} Credits`);
   setText(field("pending"), pending || "No drops yet");
   setText(field("gun"), gunName(state, state.gunId));
@@ -1393,7 +1518,7 @@ function slotLabel(key: LiveSlotKey): string {
 }
 
 function switchGun(gun: GunId): void {
-  if (state.phase !== "play") return;
+  if (state.phase !== "play" || watchingReplay()) return;
   if (!state.ownedGuns.includes(gun)) return;
   if (state.gunId === gun) return;
   state.gunId = gun;
@@ -1404,13 +1529,15 @@ function switchGun(gun: GunId): void {
 }
 
 function onLiveAction(act: string): void {
-  if (!liveYardActive(state) || state.phase !== "play") return;
+  if (!liveYardActive(state) || state.phase !== "play" || watchingReplay()) return;
   if (act.startsWith("gun:")) {
     switchGun(act.slice(4) as GunId);
     return;
   }
   if (act.startsWith("slot:")) {
-    toast = toggleLiveSlot(state, act.slice(5) as LiveSlotKey);
+    const key = act.slice(5) as LiveSlotKey;
+    toast = toggleLiveSlot(state, key);
+    replaySlots.push(key);
     toastLife = 1.2;
     persist();
     drawHud();
@@ -1679,6 +1806,7 @@ function renderUi(): void {
       <div class="panel-actions">
         <div class="row">
           ${primary}
+          ${canWatchReplay() ? `<button class="secondary" data-act="watch-replay">Watch replay</button>` : ""}
           <button class="secondary" data-act="shed">Seed Shed</button>
         </div>
         <div class="row meta-row">
@@ -2110,6 +2238,7 @@ function wonHtml(): string {
       ${rematchDone || !hintsOn() ? "" : suggestionHtml(state)}
       <div class="row panel-actions">
         ${main}
+        ${canWatchReplay() ? `<button class="secondary" data-act="watch-replay">Watch replay</button>` : ""}
         <button class="secondary" data-act="shed">Seed Shed</button>
         <button class="secondary" data-act="seasons">Seasons</button>
       </div>
@@ -2621,7 +2750,10 @@ function runAction(act: string): void {
     const phase = state.phase;
     const wave = state.wave;
     const gated = shop.gateWaveStart(
-      () => onAction(act),
+      () => {
+        onAction(act);
+        if (!watchingReplay() && state.phase === "play" && (!levelReplay || levelReplay.complete)) noteWaveStarted();
+      },
       () => state.phase === phase && state.wave === wave && !notice,
     );
     if (gated) {
@@ -2636,6 +2768,7 @@ function runAction(act: string): void {
     }
   }
   onAction(act);
+  if (!watchingReplay() && state.phase === "play" && (!levelReplay || levelReplay.complete)) noteWaveStarted();
 }
 
 /** Whether this button starts a wave now. "Repair first" opens Repairs and "Done" opens the win screen. */
@@ -2673,6 +2806,18 @@ function onAction(act: string): void {
   if (blockedByStore(act)) {
     toast = "Wait for the store or ad to finish";
     toastLife = 2.5;
+    return;
+  }
+  if (watchingReplay()) {
+    if (act === "settings") {
+      openSettings();
+      return;
+    }
+    stopWatchingReplay();
+    return;
+  }
+  if (act === "watch-replay") {
+    startWatchingReplay();
     return;
   }
   if (act.startsWith("iap:")) {

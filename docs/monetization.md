@@ -87,7 +87,7 @@ US price differs).
   wave (Next wave, Retry, Retry wave / Next wave in the Shed) or switches into another playable mode
   (a season, a Rematch, The Long Night, or the weekly boss): never during a wave, never on the resume
   screen, never while the age question or the consent form is still up, and not before "Repair first" or
-  "Done". Finished levels are counted in the mode being played. After every 5th finished level in that
+  "Done". Finished levels are counted in the mode being played. Watching a replay of the wave just finished does not count as finishing a level and does not trigger or advance an interstitial. After every 5th finished level in that
   mode, at most one interstitial, and at most one every 4 minutes. A count that is waiting on the cooldown
   stays with that mode: starting or continuing another mode does not show it or clear it. While one loads or shows, every button
   is off and taps are ignored; the wave starts once it closes (or after 10 s without a fill, or 135 s at

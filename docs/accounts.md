@@ -51,7 +51,7 @@ Whichever yard is kept:
 
 ## Save version
 
-Accounts don't change the save format: the session (`swarm-season-account`), the sync match (`swarm-season-sync`) and the device ID (`swarm-season-device`) are separate local storage keys. The save syncs at whatever `SAVE_VERSION` it has (25 with Settings), and a device never loads or overwrites a cloud save from a newer version.
+Accounts don't change the save format: the session (`swarm-season-account`), the sync match (`swarm-season-sync`) and the device ID (`swarm-season-device`) are separate local storage keys. The save syncs at whatever `SAVE_VERSION` it has (26 on `main` with Settings and Pro), and a device never loads or overwrites a cloud save from a newer version.
 
 ## Code
 

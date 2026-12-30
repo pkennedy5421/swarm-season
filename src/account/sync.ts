@@ -39,8 +39,6 @@ export interface SyncMeta {
   bought: number;
   tx: string[];
   syncedAt: number;
-  /** Set when a cloud save was just put on this device; the first local save after the reload becomes the match. */
-  adoptNext?: boolean;
 }
 
 export interface SaveSummary {

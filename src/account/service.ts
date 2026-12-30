@@ -397,7 +397,7 @@ export class Accounts {
       this.note = "This device couldn't store the cloud save.";
       return;
     }
-    this.setMeta({ ...meta, adoptNext: true });
+    this.setMeta(meta);
     reloadWith("Loaded your cloud save.");
   }
 
@@ -443,7 +443,7 @@ export class Accounts {
       this.emit();
       return;
     }
-    this.setMeta(rev || (choice === "cloud" && carried === 0) ? { ...meta, adoptNext: true } : meta);
+    this.setMeta(meta);
     const outcome = choice === "cloud" ? "Loaded your cloud save." : "Kept this device's save.";
     reloadWith(carried > 0 ? `${outcome} ${carried.toLocaleString("en-US")} purchased Credits from the other save were added.` : outcome);
   }
@@ -463,10 +463,6 @@ export class Accounts {
   /** Called after every local save. Uploads changes between waves, at most every few seconds. */
   noteSaved(): void {
     if (!this.session || !this.meta || this.meta.userId !== this.session.userId) return;
-    if (this.meta.adoptNext) {
-      this.setMeta({ ...this.meta, fingerprint: fingerprint(parseSave(readRawSave())), adoptNext: undefined });
-      return;
-    }
     if (this.syncing || this.conflict || this.status === "newer" || this.host.savesBlocked() || this.host.inWave()) return;
     if (Date.now() - this.lastPushAt < PUSH_GAP_MS || !this.dirty()) return;
     this.syncing = this.push(false)

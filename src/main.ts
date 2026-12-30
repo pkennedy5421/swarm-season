@@ -27,6 +27,7 @@ import {
   copiesOwned,
   evolveLock,
   gunLevelOf,
+  gunsByPower,
   lineCopies,
   linePrice,
   markLock,
@@ -1394,7 +1395,7 @@ function drawHud(): void {
   const slots = live ? LIVE_SLOT_KEYS.filter((key) => ownedDefense(state, key) && placedSpots(state, key).some(Boolean)) : [];
   // Only what can't change mid-wave goes in the signature; counts and on/off states update in place
   // so buttons under a finger are never replaced during a fight.
-  const sig = [state.ownedGuns.join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0, wideHud() ? 1 : 0, watchingReplay() ? 1 : 0].join("|");
+  const sig = [gunsByPower(state).join(","), live ? 1 : 0, slots.join(","), touch ? 1 : 0, wideHud() ? 1 : 0, watchingReplay() ? 1 : 0].join("|");
   if (sig !== hudSig) {
     hudSig = sig;
     buildHud(live, touch, slots);
@@ -1403,8 +1404,9 @@ function drawHud(): void {
 }
 
 function buildHud(live: boolean, touch: boolean, slots: LiveSlotKey[]): void {
-  const gunStrip = `<div class="gun-switcher" role="toolbar" aria-label="Owned guns" style="--guns:${state.ownedGuns.length}">${state.ownedGuns
-    .map((gun) => `<button type="button" class="gun-btn" data-gun="${gun}">${GUN_SHORT[gun as GunId]}</button>`)
+  const rankedGuns = gunsByPower(state);
+  const gunStrip = `<div class="gun-switcher" role="toolbar" aria-label="Owned guns, weakest at the bottom" style="--guns:${rankedGuns.length}">${rankedGuns
+    .map((gun) => `<button type="button" class="gun-btn" data-gun="${gun}">${GUN_SHORT[gun]}</button>`)
     .join("")}</div>`;
   const slotStrip = live
     ? `<div class="live-strip slots">${slots

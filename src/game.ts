@@ -11,6 +11,7 @@ import {
   H,
   W,
   LATE,
+  EARLY_IRONBACKS,
   BURNER_COPY_STEP,
   COPY_PAST_CAP_JUMP,
   COPY_PRICE_GROWTH,
@@ -140,6 +141,16 @@ export interface Bug {
   escortCd?: number;
   bonus?: boolean;
   ironback?: boolean;
+}
+
+/** Campaign wave 8 is the first round Ironbacks appear. Only then are they gun-only. */
+export function ironbacksGunOnly(state: { mode: string; wave: number }): boolean {
+  return state.mode === "campaign" && state.wave === EARLY_IRONBACKS.from;
+}
+
+/** Yard defenses skip this bug while the current round still treats Ironbacks as gun-only. */
+export function ironbackShrugsYard(state: { mode: string; wave: number }, bug: { ironback?: boolean }): boolean {
+  return Boolean(bug.ironback) && ironbacksGunOnly(state);
 }
 
 /** Which projectile art a shot wears, fixed at firing so switching guns can't reskin it mid-air. */
@@ -1384,14 +1395,14 @@ function moveBugs(state: GameState, dt: number): void {
         if (def.wood && state.fenceMaterial === "stone") dps *= 0.55;
         if (def.wood && state.fenceMaterial === "steel") dps *= 0.25;
         if (def.wood && state.fenceMaterial === "glowglass") dps *= 0.15;
-        if (!bug.ironback && !def.shell && rings.some((salt) => laneDist(bug.x, bug.y, salt.x, salt.y) < 55)) {
+        if (!ironbackShrugsYard(state, bug) && !def.shell && rings.some((salt) => laneDist(bug.x, bug.y, salt.x, salt.y) < 55)) {
           bug.hp -= 5 * DEFENSE_POWER * dt;
           if (bug.hp <= 0) {
             killBug(state, bug);
             continue;
           }
         }
-        if (fenceSpikes(state) && !bug.ironback) {
+        if (fenceSpikes(state) && !ironbackShrugsYard(state, bug)) {
           bug.hp -= 6 * DEFENSE_POWER * dt;
           if (bug.hp <= 0) {
             killBug(state, bug);
@@ -1400,7 +1411,7 @@ function moveBugs(state: GameState, dt: number): void {
         }
         damageFence(state, hit.row, dps * dt, bug.x);
         // A Snap Trap springs on bugs chewing a fence in its column, from wherever it stands.
-        const trap = bug.ironback ? -1 : snaps.findIndex((at, i) => at && state.snapReadys[i] <= 0 && laneDx(bug.x, at.x) < 40);
+        const trap = ironbackShrugsYard(state, bug) ? -1 : snaps.findIndex((at, i) => at && state.snapReadys[i] <= 0 && laneDx(bug.x, at.x) < 40);
         if (trap >= 0) {
           bug.hp -= 45 * DEFENSE_POWER * tierPower(state, "snap");
           state.snapReadys[trap] = 4;
@@ -1807,7 +1818,7 @@ function fireTurrets(state: GameState, dt: number): void {
     if (state.thumperCd <= 0) {
       state.thumperCd = 3.2;
       for (const bug of state.bugs) {
-        if (!bug.alive || bug.ironback) continue;
+        if (!bug.alive || ironbackShrugsYard(state, bug)) continue;
         if (BUGS[bug.kind].dig && bug.dug) {
           // Shaken out in front of the nearest Thumper, and never behind the fence it dug under.
           const thumper = thumpers.reduce((best, each) => (laneDist(bug.x, bug.y, each.x, each.y) < laneDist(bug.x, bug.y, best.x, best.y) ? each : best));
@@ -1824,11 +1835,11 @@ function fireTurrets(state: GameState, dt: number): void {
   if (defenseActive(state, "popPots")) {
     placedSpots(state, "popPots").forEach((popPots, copy) => {
       if (!popPots || state.popPotsSpent[copy]) return;
-      const near = state.bugs.some((bug) => bug.alive && !bug.ironback && laneDist(bug.x, bug.y, popPots.x, popPots.y) < 60);
+      const near = state.bugs.some((bug) => bug.alive && !ironbackShrugsYard(state, bug) && laneDist(bug.x, bug.y, popPots.x, popPots.y) < 60);
       if (!near) return;
       state.popPotsSpent[copy] = true;
       for (const bug of state.bugs) {
-        if (!bug.alive || bug.ironback) continue;
+        if (!bug.alive || ironbackShrugsYard(state, bug)) continue;
         if (laneDist(bug.x, bug.y, popPots.x, popPots.y) < 80) {
           bug.hp -= 40 * DEFENSE_POWER;
           if (bug.hp <= 0) killBug(state, bug);
@@ -1842,7 +1853,7 @@ function fireTurrets(state: GameState, dt: number): void {
       state.sprinklerCd = 0.35;
       const heads = sprinklerSpots(state);
       for (const bug of state.bugs) {
-        if (!bug.alive || bug.ironback) continue;
+        if (!bug.alive || ironbackShrugsYard(state, bug)) continue;
         // Overlapping sprays don't stack.
         if (heads.some((head) => laneDist(bug.x, bug.y, head.x, head.y) < sprinklerRange())) bug.hp -= 2.2 * DEFENSE_POWER * tierPower(state, "sprinkler");
         if (bug.hp <= 0) killBug(state, bug);
@@ -1912,7 +1923,8 @@ function fireTurrets(state: GameState, dt: number): void {
     if (!box) return;
     state.beeBoxCds[copy] -= dt;
     if (state.beeBoxCds[copy] <= 0) {
-      const flyer = state.bugs.find((bug) => bug.alive && !bug.ironback && BUGS[bug.kind].flying && bugVisible(state, bug));
+      const flyers = state.bugs.filter((bug) => bug.alive && !ironbackShrugsYard(state, bug) && BUGS[bug.kind].flying && bugVisible(state, bug));
+      const flyer = flyers.find((bug) => !bug.ironback) ?? flyers[0];
       if (flyer) {
         state.beeBoxCds[copy] = 0.4;
         flyer.hp -= 5 * DEFENSE_POWER * tierPower(state, "beeBox");
@@ -1955,7 +1967,7 @@ function fireTurrets(state: GameState, dt: number): void {
       state.burnerCd = 0.25;
       const vents = burnerSpots(state);
       for (const bug of state.bugs) {
-        if (!bug.alive || bug.ironback) continue;
+        if (!bug.alive || ironbackShrugsYard(state, bug)) continue;
         // Reaches below the vent so bugs chewing the outermost fence are still in the flame. Overlapping flames don't stack.
         if (vents.some((vent) => laneDx(bug.x, vent.x) < 36 && bug.y > vent.y - 70 && bug.y < vent.y + 30)) {
           bug.hp -= 6 * DEFENSE_POWER * tierPower(state, "burnerVent");
@@ -2098,7 +2110,7 @@ function moveShots(state: GameState, dt: number): void {
     for (const bug of state.bugs) {
       if (!bug.alive) continue;
       if (bug.faded) continue;
-      if (bug.ironback && shot.from !== "gun") continue;
+      if (ironbackShrugsYard(state, bug) && shot.from !== "gun") continue;
       if (cloudAt(state, bug.x, bug.y) && shot.from === "turret") continue;
       if (shot.hits?.includes(bug.id)) continue;
       const def = BUGS[bug.kind];
@@ -2107,7 +2119,7 @@ function moveShots(state: GameState, dt: number): void {
       if (shot.splash > 0) {
         for (const other of state.bugs) {
           if (!other.alive || other.id === bug.id) continue;
-          if (other.ironback && shot.from !== "gun") continue;
+          if (ironbackShrugsYard(state, other) && shot.from !== "gun") continue;
           if (laneDist(bug.x, bug.y, other.x, other.y) < shot.splash) {
             other.hp -= shot.damage * 0.55 * (shot.from === "gun" ? 1 : DEFENSE_POWER);
             if (other.hp <= 0) killBug(state, other);
@@ -2216,7 +2228,7 @@ export function chainHit(
     let best = 90;
     for (const bug of state.bugs) {
       if (!bug.alive || hit.has(bug.id) || bug.kind === "egg" || bug.faded) continue;
-      if (bug.ironback && from !== "gun") continue;
+      if (ironbackShrugsYard(state, bug) && from !== "gun") continue;
       if (from === "turret" && cloudAt(state, bug.x, bug.y)) continue;
       const d = laneDist(current.x, current.y, bug.x, bug.y);
       if (d < best) {
@@ -2619,7 +2631,7 @@ function settle(state: GameState, lost: boolean): void {
     return;
   }
   state.phase = "result";
-  const ironTip = state.settings?.gameplay.hints !== false && state.bugs.some((bug) => bug.alive && bug.ironback)
+  const ironTip = state.settings?.gameplay.hints !== false && ironbacksGunOnly(state) && state.bugs.some((bug) => bug.alive && bug.ironback)
     ? " Ironbacks walk past your defenses: only your gun and Bug Bombs hurt them."
     : "";
   state.message = lost
@@ -3090,7 +3102,7 @@ function pay(state: GameState, cost: number, apply: () => void): string {
   return "Bought";
 }
 
-/** `auto` is a yard defense aiming, which can't touch Ironbacks. Unlimited aim uses screen distance. */
+/** `auto` is a yard defense aiming: other bugs first, then Ironbacks unless this round is still gun-only. Unlimited aim uses screen distance. */
 function nearestBug(state: GameState, x: number, y: number, skipCloud = false, auto = false): Bug | null {
   return nearestBugInRange(state, x, y, 9999, skipCloud, auto, false);
 }
@@ -3110,27 +3122,32 @@ function nearestUnhit(state: GameState, x: number, y: number, hits: number[]): B
   return best;
 }
 
-/** Limited defense ranges measure the wide lane. Unlimited aim keeps the bug that is closer on screen. */
+/** Limited defense ranges measure the wide lane. Unlimited aim keeps the bug that is closer on screen.
+ *  Yard aim clears other bugs first, then Ironbacks once the yard can hurt them. */
 function nearestBugInRange(state: GameState, x: number, y: number, range: number, skipCloud = false, auto = false, laneRange = true): Bug | null {
-  let best: Bug | null = null;
-  let bestD = range;
-  const see = sight(state);
-  for (const bug of state.bugs) {
-    if (!bug.alive || bug.kind === "egg") continue;
-    if (auto && bug.ironback) continue;
-    if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
-    if (bug.faded) continue;
-    if (see && !see(bug)) continue;
-    const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
-    if (reach > range) continue;
-    let d = reach;
-    if (defenseActive(state, "yardLamp") && (bug.kind === "moth" || bug.kind === "gnat" || bug.kind === "phase")) d *= 0.7 / tierPower(state, "yardLamp");
-    if (!best || d < bestD) {
-      best = bug;
-      bestD = d;
+  const pick = (ironbacks: boolean): Bug | null => {
+    let best: Bug | null = null;
+    let bestD = range;
+    const see = sight(state);
+    for (const bug of state.bugs) {
+      if (!bug.alive || bug.kind === "egg") continue;
+      if (auto && bug.ironback && (!ironbacks || ironbackShrugsYard(state, bug))) continue;
+      if (skipCloud && cloudAt(state, bug.x, bug.y)) continue;
+      if (bug.faded) continue;
+      if (see && !see(bug)) continue;
+      const reach = laneRange ? laneDist(x, y, bug.x, bug.y) : dist(x, y, bug.x, bug.y);
+      if (reach > range) continue;
+      let d = reach;
+      if (defenseActive(state, "yardLamp") && (bug.kind === "moth" || bug.kind === "gnat" || bug.kind === "phase")) d *= 0.7 / tierPower(state, "yardLamp");
+      if (!best || d < bestD) {
+        best = bug;
+        bestD = d;
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  if (auto) return pick(false) ?? pick(true);
+  return pick(true);
 }
 
 function dist(ax: number, ay: number, bx: number, by: number): number {

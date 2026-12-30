@@ -23,6 +23,7 @@ import {
   ZAP_FLASH_LIFE,
   buy,
   canPurchase,
+  ironbacksGunOnly,
   copiesOwned,
   evolveLock,
   gunLevelOf,
@@ -723,7 +724,8 @@ function helperDetail(count: number, key: string, tapName: string): string {
 function useHelper(kind: "bomb" | "kit" | "decoy"): void {
   if (state.phase !== "play" || paused || countdown > 0) return;
   if (kind === "bomb") {
-    const before = state.bugs.filter((bug) => bug.alive).map((bug) => ({ ...bug }));
+    const gunOnly = ironbacksGunOnly(state);
+    const before = state.bugs.filter((bug) => bug.alive).map((bug) => ({ ...bug, gunOnly: Boolean(bug.ironback) && gunOnly }));
     const spent = state.bugBombs;
     toast = useBugBomb(state);
     if (state.bugBombs < spent) {
@@ -1233,7 +1235,7 @@ function drawContrastRing(bug: GameState["bugs"][number]): void {
 }
 
 function drawBug(bug: GameState["bugs"][number]): void {
-  drawPaintedBug(ctx, bug, bar);
+  drawPaintedBug(ctx, bug.ironback ? { ...bug, gunOnly: ironbacksGunOnly(state) } : bug, bar);
 }
 
 function drawDrop(x: number, y: number, element: ElementId, age: number): void {
@@ -2032,7 +2034,7 @@ function shortName(kind: BugKind): string {
   return shared && words.length > 1 ? words[0] : last;
 }
 
-/** Kinds that appear as gun-only Ironbacks in the campaign and other modes. */
+/** Kinds that appear as silver armored Ironbacks in the campaign and other modes. */
 const IRONBACK_GUIDE_KINDS: readonly BugKind[] = ["nibbler", "hauler", "hornet"];
 
 function drawGuidePortraits(): void {
@@ -2058,7 +2060,7 @@ function guideHtml(): string {
       <p>${entry.discovered ? GUIDE_TIPS[focus] : "Fight this bug to open its page."}</p>
       ${entry.discovered && IRONBACK_GUIDE_KINDS.includes(focus) ? `<div class="guide-ironback">
         <canvas width="160" height="160" data-ironback="${focus}" role="img" aria-label="Silver armored ${def.name}"></canvas>
-        <div><strong>Ironback · Gun only</strong><p>The silver armored variant can only be hurt by your gun and Bug Bombs.</p></div>
+        <div><strong>Ironback · Armored</strong><p>The silver armored variant. On wave 8, the first round Ironbacks appear, only your gun and Bug Bombs can hurt them. After that round, yard defenses can hurt them too.</p></div>
       </div>` : ""}
       <p class="muted">${entry.discovered ? `${threatNote(focus)} · ${creditValue(focus)}` : "Silhouette only"}</p>
       <p class="muted">Kills ${entry.kills} · Stamp ${stampLabel(tier)} · +${tier * 2}% damage</p>

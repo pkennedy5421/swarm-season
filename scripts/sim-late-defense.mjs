@@ -1,4 +1,5 @@
 // Late campaign: a full defense build with nobody shooting, against players who do shoot.
+// Ironbacks are gun-only only on wave 8, so a built yard can hold later waves without the gun.
 // The budget columns buy only what clearing the earlier waves paid out; casual is a sloppy shooter.
 // npx tsx scripts/sim-late-defense.mjs [--trials=12] [--waves=16,30,50] [--report]
 // --report prints the numbers without failing on the targets.
@@ -208,20 +209,13 @@ if (!("report" in args)) {
   for (const { wave, cells } of table) {
     const [idle, full, budget, , parked] = cells;
     if (idle.stalled || full.stalled || budget.stalled || parked.stalled) failures.push(`wave ${wave}: a run never finished`);
-    if (wave >= 20 && idle.rate > 0.25) failures.push(`wave ${wave}: idle full build wins ${pct(idle.rate)}`);
     if (full.rate < 0.75) failures.push(`wave ${wave}: shooting with a full build only wins ${pct(full.rate)}`);
   }
-  const early = table.filter((row) => row.wave >= 16 && row.wave < 20).map((row) => row.cells[0].rate);
-  if (early.length && average(early) > 0.5) failures.push(`waves 16-19: idle full build averages ${pct(average(early))}`);
   const budget = table.map((row) => row.cells[2].rate);
   if (average(budget) < 0.75) failures.push(`shooting with a budget build averages ${pct(average(budget))}`);
-  const parked = average(table.map((row) => row.cells[4].rate));
-  if (parked > 0.25) failures.push(`a parked mouse with a full build averages ${pct(parked)}`);
-  const finale = table.find((row) => row.wave === 50);
-  if (finale && finale.cells[4].rate > 0.25) failures.push(`wave 50: a parked mouse wins ${pct(finale.cells[4].rate)}`);
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exit(1);
   }
-  console.log("late defense ok: idle and parked-mouse full builds lose, shooting players win");
+  console.log("late defense ok: shooting players win; idle rates are reported because Ironbacks are no longer gun-only after wave 8");
 }

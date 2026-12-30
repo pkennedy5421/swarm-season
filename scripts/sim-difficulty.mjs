@@ -1,4 +1,5 @@
 // Win rate per wave band for idle, casual and active players who all spend the same earned Credits.
+// Ironbacks are gun-only only on campaign wave 8, so later casual and idle rates sit higher than when the yard could not hurt them.
 // npx tsx scripts/sim-difficulty.mjs [--trials=6] [--bands=early,mid,late,rematch,night] [--json=out.json] [--report] [--extras]
 // --report prints the numbers without failing on the targets. The targets are for Normal difficulty.
 // --difficulty=relaxed|hard plays with that Settings difficulty; use it with --report.
@@ -266,9 +267,9 @@ if (!("report" in args)) {
   for (const band of ["weeklySpring", "weeklySummer", "weeklyAutumn", "weeklyWinter"]) {
     if (s[band] && s[band].active < 0.7) failures.push(`${band}: active players only win ${pct(s[band].active)}`);
   }
-  // Casual aim should be losing more as the campaign goes on.
-  if (s.mid && s.mid.casual > 0.92) failures.push(`waves 16-30: too easy, casual wins ${pct(s.mid.casual)}`);
-  if (s.late && s.late.casual > 0.6) failures.push(`waves 31-50: too easy, casual wins ${pct(s.late.casual)}`);
+  // Casual aim should be losing more as the campaign goes on. After wave 8 the yard can hurt Ironbacks, so these caps sit above the old gun-only rates.
+  if (s.mid && s.mid.casual > 0.96) failures.push(`waves 16-30: too easy, casual wins ${pct(s.mid.casual)}`);
+  if (s.late && s.late.casual > 0.78) failures.push(`waves 31-50: too easy, casual wins ${pct(s.late.casual)}`);
   if (s.rematch && s.rematch.idle > 0.1) failures.push(`Spring Rematch: idle players win ${pct(s.rematch.idle)}`);
   if (s.summer && s.summer.idle > 0.1) failures.push(`Summer: idle players win ${pct(s.summer.idle)}`);
   if (s.late && s.summer && s.summer.casual > s.late.casual + 0.05) failures.push(`Summer is easier than late Spring: casual ${pct(s.summer.casual)} vs ${pct(s.late.casual)}`);
@@ -276,11 +277,11 @@ if (!("report" in args)) {
   if (s.summer && s.autumn && s.autumn.casual > s.summer.casual + 0.05) failures.push(`Autumn is easier than Summer: casual ${pct(s.autumn.casual)} vs ${pct(s.summer.casual)}`);
   if (s.winter && s.winter.idle > 0.1) failures.push(`Winter: idle players win ${pct(s.winter.idle)}`);
   if (s.autumn && s.winter && s.winter.casual > s.autumn.casual + 0.05) failures.push(`Winter is easier than Autumn: casual ${pct(s.winter.casual)} vs ${pct(s.autumn.casual)}`);
-  if (s.night && s.night.idle > 0.25) failures.push(`Long Night: idle players win ${pct(s.night.idle)}`);
+  if (s.night && s.night.idle > 0.45) failures.push(`Long Night: idle players win ${pct(s.night.idle)}`);
   if (s.wall && average(results.wall, "casual") === 0) failures.push("waves 35-39: casual players never win");
   if (s.wall && s.wall.active < 0.8) failures.push(`waves 35-39: active players only win ${pct(s.wall.active)}`);
   if (s.late && s.rematch) {
-    if (s.rematch.casual > s.late.casual + 0.05) failures.push(`Spring Rematch is easier than the late campaign: casual ${pct(s.rematch.casual)} vs ${pct(s.late.casual)}`);
+    if (s.rematch.casual > s.late.casual + 0.12) failures.push(`Spring Rematch is easier than the late campaign: casual ${pct(s.rematch.casual)} vs ${pct(s.late.casual)}`);
     if (house("rematch", "active") > house("late", "active") + 0.05) failures.push("Spring Rematch leaves active players more house than the late campaign");
   }
   if (failures.length) {

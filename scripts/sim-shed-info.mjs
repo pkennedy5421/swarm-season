@@ -51,7 +51,7 @@ source("burn slow", /bug\.burnSlow \? ([\d.]+) : 1/, N.burnSlow);
 source("salt ring slow", /laneDist\(bug\.x, bug\.y, salt\.x, salt\.y\) < (\d+)\) \? ([\d.]+) : 1/, N.saltRingReach);
 source("salt ring slow share", /laneDist\(bug\.x, bug\.y, salt\.x, salt\.y\) < \d+\) \? ([\d.]+) : 1/, N.saltRingSlow);
 source("salt ring damage", /bug\.hp -= ([\d.]+) \* DEFENSE_POWER \* dt;\n\s+if \(bug\.hp <= 0\) \{\n\s+killBug\(state, bug\);\n\s+continue;\n\s+\}\n\s+\}\n\s+if \(fenceSpikes\(state\)/, N.saltRingDps);
-source("spikes damage", /if \(fenceSpikes\(state\) && !bug\.ironback\) \{\n\s+bug\.hp -= ([\d.]+) \* DEFENSE_POWER/, N.spikesDps);
+source("spikes damage", /if \(fenceSpikes\(state\) && !ironbackShrugsYard\(state, bug\)\) \{\n\s+bug\.hp -= ([\d.]+) \* DEFENSE_POWER/, N.spikesDps);
 source("snap hit", /bug\.hp -= ([\d.]+) \* DEFENSE_POWER[^;\n]*;\n\s+state\.snapReadys\[trap\] = \d+/, N.snapHit);
 source("snap reset", /state\.snapReadys\[trap\] = ((?:0\.|[1-9])[\d.]*);/, N.snapReset);
 source("pop pots trigger", /laneDist\(bug\.x, bug\.y, popPots\.x, popPots\.y\) < (\d+)\);/, N.popPotsTrigger);

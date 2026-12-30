@@ -318,7 +318,7 @@ export const BUGS: Record<BugKind, BugDef> = {
   locustKing: { name: "Locust King", element: "queenstone", queenCredits: 8000, hp: 2300, speed: 9, radius: 42, houseDps: 22, fenceDps: 0, flying: true, boss: true, escort: "locust", color: "#6a7a20", accent: "#e8d060" },
 };
 
-/** `bonus` bugs drop no loot. `ironback` bugs can only be hurt by the player. `swarm` bugs are the closing rush. */
+/** `bonus` bugs drop no loot. `ironback` bugs are the silver armored variant. `swarm` bugs are the closing rush. */
 /** `hpScale` shrinks or grows one spawn's health (the finale's returning bosses). */
 export type Spawn = { at: number; kind: BugKind; x: number; bonus?: boolean; ironback?: boolean; swarm?: boolean; hpScale?: number };
 

@@ -121,6 +121,7 @@ import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
 import { fenceStages, type FenceRowId } from "./fenceWear";
 import { decorateShed } from "./shedInfoView";
+import { shedPower, shedPowerText } from "./shedPower";
 import { suggestPurchase } from "./suggestions";
 import { revealSuggestion, suggestionHtml } from "./suggestionView";
 import { SEASONS, seasonName, seasonReached, seasonStatus } from "./seasons";
@@ -1985,6 +1986,7 @@ function shedHtml(): string {
         <button class="${tab === "helpers" ? "" : "secondary"}" data-act="tab:helpers">Helpers</button>
         ${shop.enabled ? `<button class="${tab === "store" ? "" : "secondary"}" data-act="tab:store">Store</button>` : ""}
       </div>
+      ${tab === "store" ? "" : `<p class="muted shed-power-note">Ranks compare similar items. Power is each item's main combat number.</p>`}
     </div>
     <div class="shed-advice">${weeklyDone() || !hintsOn() ? "" : suggestionHtml(state)}${undoBarHtml()}</div>
     <div class="shop">
@@ -2574,7 +2576,11 @@ function copyItem(id: PieceId, title: string, detail: string): string {
 
 function item(id: string, title: string, detail: string, label: string, disabled: boolean): string {
   if (shedPurchasableOnly && (disabled || !canPurchase(state, id))) return "";
-  return `<div class="item"><div><strong>${title}</strong><small>${detail}</small></div>
+  const power = shedPower(state, id);
+  const powerLine = power
+    ? `<small class="shed-power" title="${power.label}">${shedPowerText(power)}</small>`
+    : "";
+  return `<div class="item"><div><strong>${title}</strong><small>${detail}</small>${powerLine}</div>
     <div class="item-buttons">${refundButton(id)}<button data-act="buy:${id}" ${disabled ? "disabled" : ""}>${label}</button></div></div>`;
 }
 

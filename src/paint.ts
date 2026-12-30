@@ -352,7 +352,7 @@ function tagScale(ctx: CanvasRenderingContext2D): { x: number; y: number } {
   };
 }
 
-/** Tag and health bar that say the yard can't hurt this one. */
+/** Tag and health bar that say the yard can't hurt this one. Drawn only while Ironbacks are gun-only. */
 function drawIronTag(
   ctx: CanvasRenderingContext2D,
   bug: { kind: BugKind; x: number; y: number; hp: number; maxHp: number },
@@ -412,6 +412,8 @@ export function drawPaintedBug(
     lanternStage?: number;
     wingHp?: number;
     ironback?: boolean;
+    /** True on the first campaign round Ironbacks appear, when the yard still can't hurt them. */
+    gunOnly?: boolean;
   },
   barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
 ): void {
@@ -420,11 +422,24 @@ export function drawPaintedBug(
     return;
   }
   if (spritesReady() && drawSpriteBug(ctx, bug, () => {})) {
-    drawIronTag(ctx, bug, barFn);
+    drawIronMark(ctx, bug, barFn);
     return;
   }
   drawArmoredFallback(ctx, bug);
-  drawIronTag(ctx, bug, barFn);
+  drawIronMark(ctx, bug, barFn);
+}
+
+function drawIronMark(
+  ctx: CanvasRenderingContext2D,
+  bug: Parameters<typeof drawPaintedBug>[1],
+  barFn: (x: number, y: number, w: number, ratio: number, color: string) => void,
+): void {
+  if (bug.gunOnly) {
+    drawIronTag(ctx, bug, barFn);
+    return;
+  }
+  const r = BUGS[bug.kind].radius * pieceScale();
+  barFn(bug.x - r, bug.y - r - 8, r * 2, bug.hp / bug.maxHp, "#c8d4e0");
 }
 
 /** Resting Field Guide look: same extras the bug shows when it first walks into the yard. */
@@ -466,7 +481,7 @@ export function drawBugPortrait(canvas: HTMLCanvasElement, kind: BugKind): void 
   paintPortrait(canvas, kind, false);
 }
 
-/** Field Guide portrait of a bug's gun-only variant, using the same art as the yard. */
+/** Field Guide portrait of a bug's armored variant, using the same art as the yard. */
 export function drawIronbackPortrait(canvas: HTMLCanvasElement, kind: BugKind): void {
   paintPortrait(canvas, kind, true);
 }

@@ -9,6 +9,7 @@ import {
   gunLevelOf,
   gunUnlocked,
   houseUnlocked,
+  ironbacksGunOnly,
   markLock,
   newGunLevel,
   repairCost,
@@ -249,11 +250,14 @@ export function suggestPurchase(state: GameState): Suggestion | null {
 
   const level = gunLevelOf(state);
   const targetLevel = Math.min(MAX_GUN_LEVEL, 2 + Math.floor(progress / 4));
-  const gunThreat = ironbacks > 0
+  const gunOnlyAhead = ironbacks > 0 && ironbacksGunOnly({ mode: state.mode, wave: next.wave });
+  const gunThreat = gunOnlyAhead
     ? `${ironbacks} Ironback${ironbacks === 1 ? "" : "s"} ahead: only your gun and Bug Bombs hurt them`
-    : boss
-      ? `${boss.name} is coming. More gun damage helps.`
-      : "";
+    : ironbacks > 0
+      ? `${ironbacks} Ironback${ironbacks === 1 ? "" : "s"} ahead: they're tough, but your yard can hurt them`
+      : boss
+        ? `${boss.name} is coming. More gun damage helps.`
+        : "";
   if (level < MAX_GUN_LEVEL) {
     const behind = level < targetLevel;
     add(
@@ -339,7 +343,7 @@ export function suggestPurchase(state: GameState): Suggestion | null {
   }
 
   if (state.bugBombs === 0) {
-    add("bugBomb", "helpers", "Bug Bomb", ironbacks > 0 ? "Hits every bug, including the Ironbacks ahead" : "Hits every bug in the yard during a wave", PRICES.bugBomb, ironbacks >= 8 || boss ? 55 : 22);
+    add("bugBomb", "helpers", "Bug Bomb", gunOnlyAhead ? "Hits every bug, including the Ironbacks ahead" : "Hits every bug in the yard during a wave", PRICES.bugBomb, ironbacks >= 8 || boss ? 55 : 22);
   }
   if (state.patchKits === 0 && state.fenceOwned) {
     const needed = Boolean(fence && fence.ratio <= 0.5 && state.credits >= PRICES.patchKit && state.credits < repair);

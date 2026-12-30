@@ -120,7 +120,7 @@ export type ShedInfo = {
 };
 
 const N = SHED_NUMBERS;
-const NO_IRONBACK = "Can't hurt Ironbacks. Only your own gun can.";
+const NO_IRONBACK = "On wave 8, the first round Ironbacks appear, only your gun and Bug Bombs hurt them.";
 
 function num(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(value < 10 ? 1 : 0).replace(/\.0$/, "");
@@ -309,7 +309,7 @@ function gunInfo(state: GameState, gun: GunId): ShedInfo {
       ? `Level ${level}: +8% damage per level. Each gun levels on its own; the held gun powers the roof guns`
       : `Arrives at level ${level}, half your best gun's level. Each gun levels on its own`,
   );
-  stats.push("Hurts Ironbacks. Your gun is the only thing that can.");
+  stats.push("Hurts Ironbacks. On wave 8 they shrug off every yard defense.");
   const lock =
     gun === "pellet"
       ? "Starter gun"
@@ -536,7 +536,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
           `${def(N.saltRingDps)} damage/s to soft bugs chewing a fence inside it`,
           "Dries up Slime Slug trails",
           "Clear wave 30 first",
-          "Slows Ironbacks but can't hurt them",
+          "Slows Ironbacks. On wave 8 the salt can't hurt them.",
         ],
         good: "Slime Slugs, Shard Mantis.",
         weak: `Shelled bugs (${names((kind) => Boolean(BUGS[kind].shell))}) take no salt damage.`,
@@ -549,7 +549,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
     case "farmhouse":
       return {
         what: "Upgrades the house to a farmhouse with a roof gun that fires on its own.",
-        stats: [`House health ${N.houseHp[2]} → ${N.houseHp[3]}`, `Roof gun: ${pct(N.roofShare)} of your gun's damage every ${N.roofEvery} s (${num(held.damage * N.roofShare * DEFENSE_POWER)} now)`, "Roof gun can't hurt Ironbacks"],
+        stats: [`House health ${N.houseHp[2]} → ${N.houseHp[3]}`, `Roof gun: ${pct(N.roofShare)} of your gun's damage every ${N.roofEvery} s (${num(held.damage * N.roofShare * DEFENSE_POWER)} now)`, "On wave 8 the roof gun can't hurt Ironbacks"],
       };
     case "brick":
       return houseInfo(5, "Upgrades to a brick house.", "Opens the third fence row. Needs the Old Pinch Trophy.");

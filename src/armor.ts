@@ -1,4 +1,4 @@
-/** Silver, plated look for gun-only bugs. The armor follows the bug's own silhouette. */
+/** Silver, plated look for Ironbacks. The armor follows the bug's own silhouette. */
 
 /** Recolor a transparent canvas in place, keeping its alpha and the original painted detail. */
 export function armorize(canvas: HTMLCanvasElement): void {

@@ -115,6 +115,7 @@ import { placeCopy, placeKind, placedSpots, putBack, roomFor, slotOf, storeCopy,
 import { copyAt, copyName, drawArrange, targetAt, type ArrangeUi } from "./arrangeView";
 import { SELL_SHARE, itemOfCopy, lastPurchase, sellItem, sellQuote, undoPurchase } from "./sell";
 import { FENCE_ART, SIDE_CLEAR, type PieceId } from "./layout";
+import { drawBetaLawnMark } from "./betaMark";
 import { configureYard, isWideYard, laneCenterX, laneLeftX, laneRightX, mapLaneX, pieceScale, remapLaneX, yardViewW } from "./yard";
 import { loadSprites } from "./sprites";
 import { drawFenceChips, drawFenceHealth, drawFenceRow } from "./fence";
@@ -965,6 +966,7 @@ function drawYard(): void {
   for (let x = 0; x < viewW; x += W) ctx.drawImage(tex, x, 0, W, H);
   if (!isWideYard()) drawPaintedYardExtras(ctx, artWave());
   else drawWideYardExtras();
+  drawBetaLawnMark(ctx, laneCenterX(), pieceScale());
 
   drawBanner(viewW);
 

@@ -2767,6 +2767,44 @@ export function gunPower(state: GameState, gun: GunId = state.gunId): { damage: 
   return { damage: stats.damage * gunMarkPower(state, gun), interval: stats.interval };
 }
 
+/**
+ * Sustained damage per second used to order the wave gun buttons.
+ * Damage and interval come from the gun's current level and mark. A spread gun
+ * counts all three shots in its fan. Burn adds the 25% extra applied on a hit.
+ * Splash adds 55% for one nearby bug, pierce counts the two extra bugs a nail
+ * passes into, and chain adds the 70% follow-up on the first bug plus two hops
+ * that each keep 75% of the previous hop.
+ * Slow, seek, and the lance's hold bonus are left out: they change how a shot
+ * lands, not the damage numbers on the gun.
+ */
+export function gunRankPower(state: GameState, gun: GunId): number {
+  const stats = gunPower(state, gun);
+  const def = GUNS[gun];
+  const pellets = def.spread ? 3 : 1;
+  let volley = stats.damage * pellets;
+  if (def.burn) volley *= 1.25;
+  if (def.splash) volley += stats.damage * 0.55;
+  if (def.pierce) volley += stats.damage * 2;
+  if (def.chain) {
+    let hop = stats.damage * 0.7;
+    volley += hop;
+    hop *= 0.75;
+    volley += hop;
+    hop *= 0.75;
+    volley += hop;
+  }
+  return volley / stats.interval;
+}
+
+/** Owned guns from weakest to strongest. Ties keep the earlier unlock, then the gun id. */
+export function gunsByPower(state: GameState, guns: readonly GunId[] = state.ownedGuns): GunId[] {
+  return [...guns].sort((a, b) => {
+    const diff = gunRankPower(state, a) - gunRankPower(state, b);
+    if (diff !== 0) return diff;
+    return GUNS[a].unlockWave - GUNS[b].unlockWave || a.localeCompare(b);
+  });
+}
+
 /** The Scarecrow line's health when full. */
 export function scarecrowMax(state: GameState): number {
   return 90 * tierPower(state, "scarecrow");

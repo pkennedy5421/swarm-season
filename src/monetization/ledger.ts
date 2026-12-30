@@ -1,4 +1,6 @@
 import { ECONOMY } from "../data";
+import { rematchSeason } from "../modes";
+import { SEASONS } from "../seasons";
 import { MONETIZATION, creditPack, packCredits, proDailyCredits, seasonMultiplier, seasonOf } from "./config";
 
 /** Purchase and ad bookkeeping kept in the save. It survives Start over so purchases are never granted twice. */
@@ -38,6 +40,11 @@ export interface StoreLedger {
   adViews: number;
   wavesSinceInterstitial: number;
   lastInterstitialAt: number;
+  /**
+   * Finished levels since the last interstitial, counted separately for each switchable mode:
+   * campaign seasons, each season's Rematch, The Long Night, and the weekly boss.
+   */
+  adLevelsByMode: Record<string, number>;
   /** Credits added by packs, ever. */
   boughtCredits: number;
   /**
@@ -111,6 +118,7 @@ export function emptyLedger(now = Date.now()): StoreLedger {
     adViews: 0,
     wavesSinceInterstitial: 0,
     lastInterstitialAt: 0,
+    adLevelsByMode: {},
     boughtCredits: 0,
     quotes: {},
     starterOfferedAt: 0,
@@ -141,6 +149,7 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     proWillRenew: raw.proWillRenew === true,
     proBonusDay: typeof raw.proBonusDay === "string" ? raw.proBonusDay : "",
     proCredits: typeof raw.proCredits === "number" && raw.proCredits >= 0 ? raw.proCredits : 0,
+    adLevelsByMode: cleanAdLevels(raw.adLevelsByMode),
   };
   if (raw.queuedQuotes !== undefined) {
     delete ledger.queuedQuotes;
@@ -434,31 +443,70 @@ export function starterOffered(holder: LedgerHolder & StarterWindow, now = Date.
   return true;
 }
 
-/** Counts a finished wave toward the next interstitial. */
-export function noteWaveFinished(ledger: StoreLedger, now = Date.now()): void {
-  ledger.wavesSinceInterstitial += 1;
+/** The switchable play track whose finished levels count toward the next interstitial. */
+export function adModeKey(ctx: { mode?: string; wave?: number } = {}): string {
+  const mode = ctx.mode ?? "campaign";
+  const wave = Math.max(1, ctx.wave ?? 1);
+  if (mode === "longNight" || mode === "weekly") return mode;
+  if (mode === "rematch") return `rematch:${rematchSeason(wave)}`;
+  const season = SEASONS.find((item) => wave >= item.first && wave <= item.last) ?? SEASONS[0];
+  return `campaign:${season.id}`;
+}
+
+function cleanAdLevels(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const levels: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) levels[key] = Math.floor(value);
+  }
+  return levels;
+}
+
+function modeCount(ledger: StoreLedger, key: string): number {
+  return ledger.adLevelsByMode?.[key] ?? 0;
+}
+
+/** Seeds per-mode counts from the old global wave counter, once, for saves made before v27. */
+export function seedAdLevelsFromLegacy(ledger: StoreLedger, ctx: { mode?: string; wave?: number } = {}): void {
+  ledger.adLevelsByMode = cleanAdLevels(ledger.adLevelsByMode);
+  if (Object.keys(ledger.adLevelsByMode).length > 0) return;
+  const legacy = typeof ledger.wavesSinceInterstitial === "number" && ledger.wavesSinceInterstitial > 0 ? Math.floor(ledger.wavesSinceInterstitial) : 0;
+  if (legacy > 0) ledger.adLevelsByMode[adModeKey(ctx)] = legacy;
+}
+
+/** Counts a finished level toward the next interstitial, in the mode being played. */
+export function noteWaveFinished(ledger: StoreLedger, now = Date.now(), ctx: { mode?: string; wave?: number } = {}): void {
+  const key = adModeKey(ctx);
+  ledger.adLevelsByMode ??= {};
+  ledger.adLevelsByMode[key] = modeCount(ledger, key) + 1;
+  ledger.wavesSinceInterstitial = ledger.adLevelsByMode[key];
   // A clock wound back would otherwise hold off interstitials until real time caught up.
   if (ledger.lastInterstitialAt > now) ledger.lastInterstitialAt = now;
 }
 
 /**
  * Whether an interstitial may show now, before the next wave starts. Never with Remove ads or Pro, never
- * while a wave is running, and only every few waves after the opening ones.
+ * while a wave is running, and only after every fifth finished level in a switchable mode.
  */
 export function interstitialDue(
   ledger: StoreLedger,
-  ctx: { phase: string; wave: number },
+  ctx: { phase: string; wave: number; mode?: string },
   now = Date.now(),
 ): boolean {
   if (ledger.adsRemoved) return false;
   if (ctx.phase === "play" || ctx.phase === "resume") return false;
   const rule = MONETIZATION.interstitial;
-  if (ctx.wave < rule.fromWave) return false;
-  if (ledger.wavesSinceInterstitial < rule.everyWaves) return false;
+  const due = Object.values(ledger.adLevelsByMode ?? {}).some((count) => count >= rule.everyWaves);
+  if (!due) return false;
   return now - ledger.lastInterstitialAt >= rule.minGapMs;
 }
 
 export function noteInterstitialShown(ledger: StoreLedger, now = Date.now()): void {
+  const rule = MONETIZATION.interstitial;
+  ledger.adLevelsByMode ??= {};
+  for (const [key, count] of Object.entries(ledger.adLevelsByMode)) {
+    if (count >= rule.everyWaves) ledger.adLevelsByMode[key] = 0;
+  }
   ledger.wavesSinceInterstitial = 0;
   ledger.lastInterstitialAt = now;
 }

@@ -19,7 +19,7 @@ import {
 } from "../src/monetization/config.ts";
 import { Monetization, StoreError } from "../src/monetization/controller.ts";
 import { usdOf } from "../src/monetization/config.ts";
-import { emptyLedger, grantTransaction, interstitialDue, reconcile, rewardedCredits } from "../src/monetization/ledger.ts";
+import { adModeKey, emptyLedger, grantTransaction, interstitialDue, reconcile, rewardedCredits } from "../src/monetization/ledger.ts";
 
 const warnings = [];
 console.warn = (...args) => warnings.push(args.join(" "));
@@ -446,24 +446,32 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   check(state.credits === before && ads.rewarded.length === 0, "no rewarded ad without consent");
   state.wave = 30;
   state.phase = "result";
-  state.store.wavesSinceInterstitial = 99;
+  state.store.adLevelsByMode = { "campaign:1": 99 };
   check(!shop.interstitialDue(), "no interstitial without consent");
 }
 
-// Interstitials: never during a wave, not in early waves, every few waves, with a minimum gap.
+function markDue(state, key = adModeKey(state)) {
+  state.store.adLevelsByMode = { ...(state.store.adLevelsByMode ?? {}), [key]: 99 };
+  state.store.wavesSinceInterstitial = 99;
+}
+
+// Interstitials: never during a wave, every 5 finished levels in the mode being played, with a minimum gap.
 {
   const { clock, state, ads, shop } = setup();
   await shop.start();
+  await shop.prepareAds();
   const rule = MONETIZATION.interstitial;
-  state.wave = rule.fromWave - 1;
+  check(rule.everyWaves === 5, "interstitial every 5 levels", rule.everyWaves);
+  state.wave = 4;
   state.phase = "result";
-  for (let i = 0; i < rule.everyWaves; i++) shop.waveFinished();
-  check(!shop.interstitialDue(), "no interstitial before fromWave");
-  state.wave = rule.fromWave;
-  check(shop.interstitialDue(), "interstitial due after enough waves");
+  for (let i = 0; i < rule.everyWaves - 1; i++) shop.waveFinished();
+  check(!shop.interstitialDue(), "no interstitial before the 5th finished level");
+  shop.waveFinished();
+  check(shop.interstitialDue(), "interstitial due after every 5th finished level");
+  check(state.store.adLevelsByMode["campaign:1"] === 5, "Spring campaign counts its own levels", state.store.adLevelsByMode);
   state.phase = "play";
   check(!shop.interstitialDue(), "never during a wave");
-  check(!interstitialDue(state.store, { phase: "resume", wave: 40 }, clock.now), "never on the resume screen");
+  check(!interstitialDue(state.store, { phase: "resume", wave: 40, mode: "campaign" }, clock.now), "never on the resume screen");
   state.phase = "result";
   await shop.beforeWave();
   check(ads.interstitials === 1, "interstitial shown between waves", ads.interstitials);
@@ -478,14 +486,98 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   check(ads.interstitials === 1, "no interstitial shown with Remove ads");
 }
 
+// Pro has the same interstitial rule as Remove ads: no ad after five finished levels.
+{
+  const { state, ads, shop } = setup();
+  await shop.start();
+  await shop.prepareAds();
+  state.phase = "result";
+  state.store.pro = true;
+  state.store.adsRemoved = true;
+  markDue(state);
+  check(!shop.interstitialDue(), "Pro stops interstitials");
+  await shop.beforeWave();
+  check(ads.interstitials === 0, "no interstitial shown with Pro", ads.interstitials);
+}
+
+// Each switchable mode counts its own finished levels. Three Spring waves plus two Rematch waves is not five.
+{
+  const { state, shop } = setup();
+  await shop.start();
+  await shop.prepareAds();
+  state.phase = "result";
+  state.mode = "campaign";
+  state.wave = 8;
+  for (let i = 0; i < 3; i++) shop.waveFinished();
+  state.mode = "rematch";
+  state.wave = 53;
+  for (let i = 0; i < 2; i++) shop.waveFinished();
+  check(!shop.interstitialDue(), "counts stay inside the mode being played", state.store.adLevelsByMode);
+  check(state.store.adLevelsByMode["campaign:1"] === 3 && state.store.adLevelsByMode["rematch:1"] === 2, "Spring and Spring Rematch keep separate counts", state.store.adLevelsByMode);
+
+  state.mode = "campaign";
+  state.wave = 62;
+  for (let i = 0; i < 5; i++) shop.waveFinished();
+  check(shop.interstitialDue() && state.store.adLevelsByMode["campaign:2"] === 5, "Summer campaign counts separately", state.store.adLevelsByMode);
+  await shop.beforeWave();
+
+  const modes = [
+    { mode: "rematch", wave: 108, key: "rematch:2" },
+    { mode: "longNight", wave: 20, key: "longNight" },
+    { mode: "weekly", wave: 50, key: "weekly" },
+  ];
+  for (const item of modes) {
+    state.mode = item.mode;
+    state.wave = item.wave;
+    state.store.lastInterstitialAt = 0;
+    for (let i = 0; i < 5; i++) shop.waveFinished();
+    check(shop.interstitialDue() && state.store.adLevelsByMode[item.key] === 5, `${item.key} is due after 5 finished levels`, state.store.adLevelsByMode);
+    await shop.beforeWave();
+    check(!shop.interstitialDue(), `${item.key} resets after the ad`);
+  }
+}
+
+// Consent still running: no interstitial, even after five finished levels.
+{
+  const { state, ads, shop } = setup();
+  ads.prepare = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    return ads.consent;
+  };
+  const started = shop.start();
+  state.phase = "result";
+  markDue(state);
+  check(!shop.interstitialDue(), "no interstitial while consent is still up");
+  await started;
+  await shop.prepareAds();
+  check(shop.interstitialDue(), "interstitial after consent finishes");
+}
+
+// A v26 save keeps its old interstitial tally on the mode it was playing.
+{
+  const old = newGame();
+  old.version = 26;
+  old.mode = "longNight";
+  old.wave = 20;
+  old.store.wavesSinceInterstitial = 3;
+  delete old.store.adLevelsByMode;
+  const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
+  check(migrated.version === SAVE_VERSION, "v26 save migrates to the current version", migrated.version);
+  check(migrated.store.adLevelsByMode.longNight === 3, "legacy count lands on The Long Night", migrated.store.adLevelsByMode);
+  check(migrated.store.pro === false && migrated.settings && migrated.settings.gameplay, "v26 Pro fields and settings survive the v27 migration", migrated.store);
+  const again = migrateSave(JSON.parse(JSON.stringify(migrated)));
+  check(again.store.adLevelsByMode.longNight === 3, "v27 migration runs only once", again.store.adLevelsByMode);
+}
+
 // Wave start from the Shed with a slow interstitial: taps during the ad are ignored, the wave starts once
 // after the ad, and not at all if the screen changed meanwhile.
 {
   const { state, ads, shop } = setup();
   await shop.start();
+  await shop.prepareAds();
   state.wave = 30;
   state.phase = "shed";
-  state.store.wavesSinceInterstitial = 99;
+  markDue(state);
   ads.interstitialDelay = 50;
   let starts = 0;
   const start = () => (starts += 1);
@@ -496,7 +588,7 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   check(starts === 1 && !shop.adBeforeWave, "wave starts exactly once after the ad", starts);
   check(ads.interstitials === 1, "one interstitial", ads.interstitials);
 
-  state.store.wavesSinceInterstitial = 99;
+  markDue(state);
   state.store.lastInterstitialAt = 0;
   let late = 0;
   shop.gateWaveStart(() => (late += 1), () => state.phase === "shed");
@@ -511,9 +603,10 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
 {
   const { state, ads, shop } = setup({ timeoutMs: 60 });
   await shop.start();
+  await shop.prepareAds();
   state.wave = 30;
   state.phase = "result";
-  state.store.wavesSinceInterstitial = 99;
+  markDue(state);
   ads.interstitialHangs = true;
   let starts = 0;
   shop.gateWaveStart(() => (starts += 1), () => true);
@@ -569,6 +662,7 @@ for (const kind of ["cancelled", "network", "error", "notAllowed"]) {
   await shop.watchRewarded();
   check(state.credits === before, "clock wound back: no extra rewards");
 
+  await shop.prepareAds();
   state.store.lastInterstitialAt = clock.now + 10 * DAY;
   state.wave = 30;
   state.phase = "result";
@@ -1435,7 +1529,7 @@ for (const [kind, pattern] of [
   old.store = { ...old.store, adsRemoved: true };
   for (const key of ["removeAdsOwned", "pro", "proProduct", "proExpiresAt", "proWillRenew", "proBonusDay", "proCredits"]) delete old.store[key];
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
-  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 27, "save moves to the current version (v27)", migrated.version);
+  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 28, "save moves to the current version (v28)", migrated.version);
   check(migrated.settings.gameplay.hints === false, "v25 settings survive the v26 migration", migrated.settings);
   check(migrated.store.removeAdsOwned && migrated.store.adsRemoved && !migrated.store.pro && migrated.store.proBonusDay === "", "v25 Remove ads migrates", migrated.store);
   const again = migrateSave(JSON.parse(JSON.stringify({ ...migrated, store: { ...migrated.store, removeAdsOwned: false, adsRemoved: true, pro: true } })));

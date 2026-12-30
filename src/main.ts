@@ -309,6 +309,17 @@ const accountView = new AccountView(accounts, () => renderUi());
 void accounts.init();
 /** Buttons that can start the next wave; an interstitial may play before them. */
 const WAVE_STARTS = new Set(["next", "retry", "back"]);
+/** Mode switches that start a wave; an interstitial due from the mode just played may play first. */
+function startsModeWave(act: string): boolean {
+  return (
+    act === "campaign" ||
+    act.startsWith("campaign:") ||
+    act === "rematch" ||
+    act.startsWith("rematch:") ||
+    act === "weekly" ||
+    act === "long-night"
+  );
+}
 const arrangeUi: ArrangeUi = { selected: null, drag: null, hover: null };
 /** Settings is a view over the current screen, not a saved phase, so a reload never lands in it. */
 let settingsOpen = false;
@@ -1622,6 +1633,12 @@ function renderUi(): void {
       <p class="muted">Streak day ${Math.max(1, state.streak || 1)}</p>
       <button data-act="claim-catch">Collect</button>
     </div>`;
+  } else if (shop.adBeforeWave) {
+    overlay.innerHTML = `<div class="panel ad-wait">
+      <h1>Ad</h1>
+      <p>The next wave starts when this ad closes.</p>
+      <p class="muted">The browser demo waits in place of a real interstitial. Native apps show the AdMob ad.</p>
+    </div>`;
   } else if (state.phase === "resume") {
     overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1>${profileHtml("Welcome back, ")}<p>Tap to continue</p><p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)}. The yard is paused.</p>
       <div class="row meta-row">
@@ -2608,6 +2625,7 @@ function runAction(act: string): void {
       () => state.phase === phase && state.wave === wave && !notice,
     );
     if (gated) {
+      renderUi();
       overlay.querySelectorAll("button").forEach((button) => {
         button.disabled = true;
       });
@@ -2622,6 +2640,17 @@ function runAction(act: string): void {
 
 /** Whether this button starts a wave now. "Repair first" opens Repairs and "Done" opens the win screen. */
 function startsWave(act: string): boolean {
+  if (notice === "age") return false;
+  if (startsModeWave(act)) {
+    if (state.houseHp <= 0) return false;
+    if (act === "weekly") return !weeklyLock(state);
+    if (act === "long-night") return longNightUnlocked(state);
+    if (act === "rematch" || act.startsWith("rematch:")) {
+      const season = act === "rematch" ? 1 : Number(act.slice("rematch:".length));
+      return rematchUnlocked(state, season);
+    }
+    return true;
+  }
   if (!WAVE_STARTS.has(act)) return false;
   if (act === "next") return !waveLost(state) && state.houseHp > 0;
   if (state.houseHp <= 0) return false;

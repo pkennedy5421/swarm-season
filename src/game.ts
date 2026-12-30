@@ -27,7 +27,7 @@ import {
   type FenceMaterial,
   type GunId,
 } from "./data";
-import { emptyLedger, migrateLedger, type StoreLedger } from "./monetization/ledger";
+import { emptyLedger, migrateLedger, seedAdLevelsFromLegacy, type StoreLedger } from "./monetization/ledger";
 import { emptyWear, fenceStages, segmentAt, segmentCenter, FENCE_SEGMENTS, type FenceRowId } from "./fenceWear";
 import {
   CAMPAIGN_LAST,
@@ -617,6 +617,8 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.shedTab) merged.shedTab = "offense";
   // Added in v15; v13 and v14 saves start with an empty ledger. v26 adds the Pro fields and keeps Remove ads apart.
   merged.store = migrateLedger(raw.store);
+  // v28: interstitial counts move from one global wave tally to a count per switchable mode.
+  if ((raw.version ?? 0) < 28) seedAdLevelsFromLegacy(merged.store, merged);
   if (!merged.fenceMaterial) merged.fenceMaterial = "picket";
   if (merged.houseTier < 1) merged.houseTier = 1;
   if (merged.bugBombs == null) merged.bugBombs = 0;

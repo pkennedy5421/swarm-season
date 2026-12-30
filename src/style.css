@@ -364,6 +364,10 @@ button.danger {
 .undo-bar small { display: block; color: #6a5840; font-size: calc(12px * var(--text-scale, 1)); }
 .undo-bar button { min-height: 44px; padding: 8px 16px; flex-shrink: 0; }
 
+.panel.ad-wait h1 {
+  margin-bottom: 8px;
+}
+
 /* A short card at the bottom, so the yard and a piece picked in Arrange yard stay in view. */
 .panel.sell-notice {
   height: auto;

@@ -752,16 +752,23 @@ export class Monetization {
   /** Call when a wave ends (won or lost). Loads an interstitial early if one will be due. */
   waveFinished(): void {
     const state = this.host.state();
-    noteWaveFinished(state.store, this.now());
+    noteWaveFinished(state.store, this.now(), state);
     this.host.changed();
     this.refreshPro();
     if (!this.ads || state.store.adsRemoved || !this.consent?.canRequestAds) return;
-    if (interstitialDue(state.store, { phase: "result", wave: state.wave }, this.now())) void this.ads.preloadInterstitial().catch(() => {});
+    if (this.consentTask && !this.consent) return;
+    if (interstitialDue(state.store, { phase: "result", wave: state.wave, mode: state.mode }, this.now())) {
+      void this.ads.preloadInterstitial().catch(() => {});
+    }
   }
 
   interstitialDue(): boolean {
-    if (!this.ads || !this.consent?.canRequestAds) return false;
-    return interstitialDue(this.host.state().store, this.host.state(), this.now());
+    // No age answer yet: consent and ads have not started.
+    if (!this.ads || !this.audience || !this.consent?.canRequestAds) return false;
+    // Consent is still on screen: don't cover it with an ad.
+    if (!this.consent) return false;
+    const state = this.host.state();
+    return interstitialDue(state.store, { phase: state.phase, wave: state.wave, mode: state.mode }, this.now());
   }
 
   /**

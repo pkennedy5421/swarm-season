@@ -121,7 +121,7 @@ export function demoStore(offline = false, paywall = false): StoreBackend {
       await wait(100);
       const yearly = plans.find((plan) => plan.plan === "yearly")!;
       const yes = window.confirm(
-        `Demo Paywall (the app shows RevenueCat's Paywall here)\n\nSwarm Season Pro: no ads and a daily Credit bonus.\n\nBuy ${yearly.title} for ${formatUsd(yearly.usd)}?`,
+        `Demo Paywall (the app shows RevenueCat's Paywall here)\n\nSwarm Seasons Pro: no ads and a daily Credit bonus.\n\nBuy ${yearly.title} for ${formatUsd(yearly.usd)}?`,
       );
       if (!yes) return "cancelled";
       subscribe(yearly);
@@ -131,7 +131,7 @@ export function demoStore(offline = false, paywall = false): StoreBackend {
     async customerCenter() {
       await wait(100);
       if (!pro) return;
-      const cancel = window.confirm("Demo Customer Center (the app shows RevenueCat's Customer Center here)\n\nEnd Swarm Season Pro now?");
+      const cancel = window.confirm("Demo Customer Center (the app shows RevenueCat's Customer Center here)\n\nEnd Swarm Seasons Pro now?");
       if (!cancel) return;
       pro = null;
       listener?.(info());

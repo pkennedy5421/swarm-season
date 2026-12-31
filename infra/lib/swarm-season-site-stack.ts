@@ -130,7 +130,7 @@ export class SwarmSeasonSiteStack extends cdk.Stack {
     for (const pattern of GAME_PATHS) additionalBehaviors[pattern] = gameBehavior;
 
     const distribution = new cloudfront.Distribution(this, "SiteCdn", {
-      comment: "Swarm Season home site",
+      comment: "Swarm Seasons home site",
       domainNames: [SITE_DOMAIN, WWW_HOST],
       certificate,
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,

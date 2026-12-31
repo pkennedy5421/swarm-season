@@ -1,8 +1,8 @@
-# Swarm Season agent guide
+# Swarm Seasons agent guide
 
 ## Stack and code layout
 
-Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capacitor 8.7 wraps the same web build into Android and iOS apps. Use Node 22 (22.18 or newer, per `package.json`). See [README.md](README.md) for current gameplay.
+Swarm Seasons is a Vite, TypeScript, and Canvas game for phones and desktop. Capacitor 8.7 wraps the same web build into Android and iOS apps. Use Node 22 (22.18 or newer, per `package.json`). See [README.md](README.md) for current gameplay.
 
 - `src/boot.ts` restores the native save mirror, then loads `src/main.ts`, which handles the DOM UI, input, and rendering loop.
 - `src/game.ts` contains game state, combat, purchases, and save migration. `src/data.ts` holds constants, bugs, guns, and prices.
@@ -55,7 +55,7 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 - **Progression:** four seasons of 50 waves each: Spring (1–50), Summer (51–100), Autumn (101–150), and Winter (151–200). The endgame adds a Rematch for each cleared season, The Long Night (endless, after wave 20), and a weekly boss.
 - **Economy:** unlocks depend on waves, trophies, and blueprints; paid Credit packs must not skip them. When rebalancing, preserve players' existing Credits and refund removed items. Make sure a player who loses can still continue.
 - **Combat:** new damage sources must respect existing damage rules such as armor, shields, and Ironbacks. Ironbacks are gun-only only on campaign wave 8, the first round they appear; after that, yard defenses can hurt them. See `ironbacksGunOnly`, `hitBug` and `chainHit` in `src/game.ts`.
-- **Link preview:** the browser title and link preview title in `index.html` are **Swarm Season (Beta)**. When game art changes, update the preview art in `public/og.jpg` (1200×630).
+- **Link preview:** the browser title and link preview title in `index.html` are **Swarm Seasons (Beta)**. When game art changes, update the preview art in `public/og.jpg` (1200×630).
 - **Browser icons:** the tab favicon and web-app icons come from the hornet sprite via `npm run web:icons`. Keep `public/favicon.ico` and the related `public/` icon files in the web build.
 
 ## Saves

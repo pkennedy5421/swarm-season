@@ -69,8 +69,8 @@ writeFileSync(
   "public/site.webmanifest",
   `${JSON.stringify(
     {
-      name: "Swarm Season",
-      short_name: "Swarm Season",
+      name: "Swarm Seasons",
+      short_name: "Swarm Seasons",
       icons: [
         { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
         { src: "/icon-512.png", sizes: "512x512", type: "image/png" },

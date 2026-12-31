@@ -1229,7 +1229,7 @@ for (const order of ["response", "listener", "both"]) {
   check(state.credits === 3000, "purchase after cancellation pays the current amount", state.credits);
 }
 
-/* ---------- Swarm Season Pro ---------- */
+/* ---------- Swarm Seasons Pro ---------- */
 
 const YEARLY = "$rc_annual";
 const MONTHLY = "$rc_monthly";
@@ -1257,7 +1257,7 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   check(state.store.pro && state.store.adsRemoved && !state.store.removeAdsOwned, "Pro turns ads off without owning Remove ads", state.store);
   check(state.store.proWillRenew && state.store.proExpiresAt > clock.now && state.store.proProduct === "yearly:base", "Pro renewal details cached", state.store);
   check(state.credits === before + BONUS && state.store.proCredits === BONUS, "first day's bonus granted on purchase", state.credits - before);
-  check(/Welcome to Swarm Season Pro/.test(shop.note) && shop.busy === "", "Pro welcome note", shop.note);
+  check(/Welcome to Swarm Seasons Pro/.test(shop.note) && shop.busy === "", "Pro welcome note", shop.note);
   state.wave = 20;
   state.phase = "result";
   state.store.adLevelsByMode = { "campaign:1": 5 };
@@ -1265,7 +1265,7 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   check(!shop.interstitialDue(), "no interstitials with Pro");
   store.listener(store.info());
   await shop.restore();
-  check(/Swarm Season Pro is active/.test(shop.note), "restore names Pro", shop.note);
+  check(/Swarm Seasons Pro is active/.test(shop.note), "restore names Pro", shop.note);
   reconcile(state, await store.refresh());
   const reloaded = migrateSave(JSON.parse(JSON.stringify(state)));
   check(reloaded.store.pro && reloaded.store.proBonusDay === state.store.proBonusDay, "Pro survives a reload", reloaded.store);
@@ -1279,7 +1279,7 @@ const BONUS = MONETIZATION.pro.dailyBaseCredits;
   shop.refreshPro();
   await new Promise((resolve) => setTimeout(resolve, 0));
   check(state.credits === before + 2 * BONUS, "next day's bonus arrives", state.credits - before);
-  check(/today's Swarm Season Pro bonus/.test(shop.note), "bonus note", shop.note);
+  check(/today's Swarm Seasons Pro bonus/.test(shop.note), "bonus note", shop.note);
   shop.refreshPro();
   check(store.refreshes === refreshes + 1, "refreshes are throttled to one a minute", store.refreshes);
 
@@ -1460,7 +1460,7 @@ for (const [kind, pattern] of [
   store.subscribe(MONETIZATION.pro.plans[1]);
   store.next = "owned";
   await shop.buyPro(YEARLY);
-  check(state.store.pro && /Swarm Season Pro is active/.test(shop.note), "already-subscribed purchase restores", shop.note);
+  check(state.store.pro && /Swarm Seasons Pro is active/.test(shop.note), "already-subscribed purchase restores", shop.note);
 }
 
 // Purchases need a working save, Pro included.

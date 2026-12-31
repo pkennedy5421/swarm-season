@@ -1,4 +1,4 @@
-# Swarm Season prototype
+# Swarm Seasons prototype
 
 Spring (waves 1–50: Lawn, Creek, Orchard, Quarry Road, and The Crater), Summer (51–100: Beach Dunes, Cornfield, Pool Deck, Fairground, and Storm Front), Autumn (101–150: Pumpkin Patch, Leaf Pile, Cider Mill, Haunted Barn, and First Frost), and Winter (151–200: Snow Drift, Frozen Pond, Greenhouse, Attic, and Hive Core, ending with The Hive Mother), plus a Rematch of each cleared season, The Long Night (endless, unlocks after wave 20), and a weekly boss. Hand-painted PNG sprites for every bug family (including glow variants and bosses), house tiers, fences/forts, and Shed/HUD accents, with procedural paint as fallback if a sprite fails to load.
 

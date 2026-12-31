@@ -1774,7 +1774,7 @@ function renderUi(): void {
       ${import.meta.env.DEV && new URLSearchParams(location.search).has("store-demo") ? `<p class="muted">The browser demo waits in place of a real interstitial. Native apps show the AdMob ad.</p>` : ""}
     </div>`;
   } else if (state.phase === "resume") {
-    overlay.innerHTML = `<div class="panel"><h1>Swarm Season</h1>${profileHtml("Welcome back, ")}<p>Tap to continue</p><p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)}. The yard is paused.</p>
+    overlay.innerHTML = `<div class="panel"><h1>Swarm Seasons</h1>${profileHtml("Welcome back, ")}<p>Tap to continue</p><p class="muted">${modeLabel(state.mode, state.wave)} · ${waveCapLabel(state)}. The yard is paused.</p>
       <div class="row meta-row">
         <button class="secondary" data-act="guide">Field Guide</button>
         <button class="secondary" data-act="daily">Daily</button>
@@ -1982,7 +1982,7 @@ function noticeHtml(kind: Notice): string {
   if (kind === "other-tab") {
     return `<div class="panel notice">
       <h1>Open in another tab</h1>
-      <p>Swarm Season saved from another tab or window. This tab stopped saving so the two don't overwrite each other's progress.</p>
+      <p>Swarm Seasons saved from another tab or window. This tab stopped saving so the two don't overwrite each other's progress.</p>
       <p class="muted">Close this tab, or play here instead to load the newest save.</p>
       <div class="panel-actions">
         <button data-act="reload">Play here instead</button>
@@ -2003,7 +2003,7 @@ function noticeHtml(kind: Notice): string {
   }
   const why =
     problem.reason === "newer"
-      ? `Your save is from a newer version of Swarm Season (save v${problem.version}, this page reads up to v${SAVE_VERSION}). This page is probably an old cached copy.`
+      ? `Your save is from a newer version of Swarm Seasons (save v${problem.version}, this page reads up to v${SAVE_VERSION}). This page is probably an old cached copy.`
       : problem.reason === "migrate"
         ? `Your save (v${problem.version}) couldn't be upgraded to this version of the game.`
         : problem.reason === "storage"
@@ -2576,7 +2576,7 @@ function storeItems(): string {
     storeRow(
       adsAct,
       owned || withPro ? "Ad-free yard" : removeAds.title,
-      owned ? "No ads between waves. Thanks for the support!" : withPro ? "Included with Swarm Season Pro." : "No ads between waves, ever. Ad rewards stay optional.",
+      owned ? "No ads between waves. Thanks for the support!" : withPro ? "Included with Swarm Seasons Pro." : "No ads between waves, ever. Ad rewards stay optional.",
       owned ? "Owned" : withPro ? "With Pro" : label(adsAct, price(removeAds.productId)),
       owned || withPro || !ready || !shop.prices[removeAds.productId] || busy || unsaved,
       owned || withPro ? "owned" : "",
@@ -2616,7 +2616,7 @@ function answerAge(group: AgeGroup, save = true): void {
   renderUi();
 }
 
-/** Swarm Season Pro: the Paywall and plans while inactive; status and Customer Center while active. */
+/** Swarm Seasons Pro: the Paywall and plans while inactive; status and Customer Center while active. */
 function proRows(unsaved: boolean): string[] {
   const ledger = state.store;
   const busy = Boolean(shop.busy);
@@ -2630,7 +2630,7 @@ function proRows(unsaved: boolean): string[] {
     return [
       storeRow(
         "pro-manage",
-        plan ? `Swarm Season Pro · ${PRO_PLAN_NAMES[plan.plan]}` : "Swarm Season Pro",
+        plan ? `Swarm Seasons Pro · ${PRO_PLAN_NAMES[plan.plan]}` : "Swarm Seasons Pro",
         `${status} · no ads · ${bonus}`,
         shop.busy === "center" ? "…" : "Manage",
         busy || !shop.hasCustomerCenter,
@@ -2654,11 +2654,11 @@ function proRows(unsaved: boolean): string[] {
     .filter(Boolean);
   const rows: string[] = [];
   if (shop.hasPaywall) {
-    rows.push(storeRow("pro-paywall", "Swarm Season Pro", pitch, shop.busy === "paywall" ? "…" : "See Pro", !ready || busy || unsaved, "pro"));
+    rows.push(storeRow("pro-paywall", "Swarm Seasons Pro", pitch, shop.busy === "paywall" ? "…" : "See Pro", !ready || busy || unsaved, "pro"));
   } else if (plans.length || !shedPurchasableOnly) {
     // No published paywall: the plan rows below are how Pro is bought, and they always come with this pitch.
     const detail = shop.proOffers.length ? `${pitch} Pick a plan:` : ready ? `${pitch} Not on sale right now.` : pitch;
-    rows.push(`<div class="item store-item pro pro-header"><div><strong>Swarm Season Pro</strong><small>${detail}</small></div></div>`);
+    rows.push(`<div class="item store-item pro pro-header"><div><strong>Swarm Seasons Pro</strong><small>${detail}</small></div></div>`);
   }
   rows.push(...plans);
   // The stores require the renewal terms and links wherever a plan can be bought, filter or not.

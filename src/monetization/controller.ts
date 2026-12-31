@@ -465,7 +465,7 @@ export class Monetization {
             ? `Starter Bundle added: +${bundle.credits.toLocaleString("en-US")} Credits, ${bundle.bugBombs} Bug Bombs, ${bundle.patchKits} Patch Kits and Dot's garden gnome. Thank you!`
             : "That purchase was already credited.";
       } else {
-        this.note = current.store.adsRemoved ? "Ads removed. Thank you for supporting Swarm Season!" : "Purchase went through, but Remove ads isn't active yet. Try Restore purchases.";
+        this.note = current.store.adsRemoved ? "Ads removed. Thank you for supporting Swarm Seasons!" : "Purchase went through, but Remove ads isn't active yet. Try Restore purchases.";
       }
     } catch (error) {
       const kind = error instanceof StoreError ? error.kind : "error";
@@ -549,7 +549,7 @@ export class Monetization {
       delivered = changedByReconcile(result);
       const ledger = this.host.state().store;
       const parts: string[] = [];
-      if (result.pro) parts.push("Swarm Season Pro is active");
+      if (result.pro) parts.push("Swarm Seasons Pro is active");
       if (ledger.removeAdsOwned) parts.push("Remove ads is active");
       if (ledger.cosmetics.includes(MONETIZATION.products.starterBundle.cosmetic)) parts.push("Dot's garden gnome");
       if (result.granted > 0) parts.push(`+${result.granted.toLocaleString("en-US")} Credits from an unfinished purchase`);
@@ -621,10 +621,10 @@ export class Monetization {
           this.note = pro ? proWelcome(this.host.state().store.proCredits - bonusBefore) : "Purchase received. Pro turns on as soon as the store confirms it.";
           break;
         case "restored":
-          this.note = pro ? "Restored: Swarm Season Pro is active." : "No Pro purchase found for this store account.";
+          this.note = pro ? "Restored: Swarm Seasons Pro is active." : "No Pro purchase found for this store account.";
           break;
         case "notPresented":
-          this.note = "Swarm Season Pro is already active.";
+          this.note = "Swarm Seasons Pro is already active.";
           break;
         case "error":
           this.note = this.proOffers.length ? "The Pro offer couldn't open. Pick a plan below instead." : "The Pro offer couldn't open. Try again later.";
@@ -655,7 +655,7 @@ export class Monetization {
       // The listener may have applied the change already, so compare with Pro before the Center opened.
       const result = reconcile(this.host.state(), await this.freshInfo());
       delivered = changedByReconcile(result);
-      if (this.pro !== wasPro) this.note = this.pro ? "Swarm Season Pro is active." : "Swarm Season Pro has ended. Thanks for your support!";
+      if (this.pro !== wasPro) this.note = this.pro ? "Swarm Seasons Pro is active." : "Swarm Seasons Pro has ended. Thanks for your support!";
       else if (result.proBonus > 0) this.note = proBonusNote(result.proBonus);
     } catch (error) {
       this.note = "Subscription settings couldn't open. Manage Pro in your App Store or Google Play account, or use Restore purchases.";
@@ -872,13 +872,13 @@ function changedByReconcile(result: ReconcileResult): boolean {
 }
 
 function proBonusNote(credits: number): string {
-  return `+${credits.toLocaleString("en-US")} Credits: today's Swarm Season Pro bonus.`;
+  return `+${credits.toLocaleString("en-US")} Credits: today's Swarm Seasons Pro bonus.`;
 }
 
 function proWelcome(bonus: number): string {
   return bonus > 0
-    ? `Welcome to Swarm Season Pro! Ads are off, and today's bonus added +${bonus.toLocaleString("en-US")} Credits.`
-    : "Welcome to Swarm Season Pro! Ads are off, and a Credit bonus arrives every day.";
+    ? `Welcome to Swarm Seasons Pro! Ads are off, and today's bonus added +${bonus.toLocaleString("en-US")} Credits.`
+    : "Welcome to Swarm Seasons Pro! Ads are off, and a Credit bonus arrives every day.";
 }
 
 function failureNote(kind: StoreFailure, error: unknown, what: "credits" | "ads" | "pro"): string {

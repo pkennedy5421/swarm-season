@@ -393,7 +393,7 @@ export class Accounts {
         return;
       case "newer":
         this.status = "newer";
-        this.note = `Your cloud save is from a newer version of Swarm Season (save v${decision.version}). Update the game on this device to keep syncing.`;
+        this.note = `Your cloud save is from a newer version of Swarm Seasons (save v${decision.version}). Update the game on this device to keep syncing.`;
         return;
       case "ask":
         this.conflict = { cloud, recommend: decision.recommend };

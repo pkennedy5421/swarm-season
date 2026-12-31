@@ -260,9 +260,9 @@ const GUN_TEXT: Record<GunId, { what: string; good?: string; weak?: string; tip?
     tip: /Firework/,
   },
   lance: {
-    what: "A beam that locks onto one bug and grows stronger the longer you hold it there.",
+    what: "A beam that hits the bug you aim at and grows stronger the longer you hold it there.",
     good: "Bosses, crystals and Lantern Moth wings: the beam hits them directly, from any side, through shells.",
-    weak: "One target at a time. Moving off the bug resets the build-up.",
+    weak: "One target at a time. Aim off the bug and the build-up resets. It will not jump to a bug you are not aiming at.",
     tip: /Glow Lance/,
   },
   hail: {

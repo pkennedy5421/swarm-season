@@ -1039,7 +1039,7 @@ export const GUNS: Record<
   spud: { name: "Spud Lobber", unlockWave: 16, price: 8400, damage: 18, interval: 0.7, splash: true },
   zap: { name: "Zap Wand", unlockWave: 22, price: 12000, damage: 10, interval: 0.36, chain: true },
   torch: { name: "Weed Torch", unlockWave: 27, price: 16500, damage: 7, interval: 0.2, burn: true, spread: 0.22 },
-  firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 28, interval: 0.9, splash: true, seek: true },
+  firework: { name: "Firework Rack", unlockWave: 33, price: 22500, damage: 42, interval: 0.72, splash: true, seek: true },
   lance: { name: "Glow Lance", unlockWave: 41, price: 36000, damage: 6, interval: 0.08 },
   hail: { name: "Hail Cannon", unlockWave: 61, price: 48000, damage: 10, interval: 0.46, spread: 0.3, slow: true },
   drone: { name: "Drone Controller", unlockWave: 151, price: 500000, damage: 18, interval: 0.22, pierce: true, seek: true },

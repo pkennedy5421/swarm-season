@@ -24,7 +24,7 @@ check("Pellet Popper is the weakest catalog gun", ranked[0] === "pellet", { rank
 check("Drone Controller is the strongest catalog gun", ranked.at(-1) === "drone", { ranked });
 check(
   "level 1 Mk I order follows the combat score",
-  ranked.join() === "pellet,soaker,salt,spud,firework,lance,hail,zap,nailGun,torch,drone",
+  ranked.join() === "pellet,soaker,salt,spud,lance,hail,zap,nailGun,firework,torch,drone",
   { ranked },
 );
 

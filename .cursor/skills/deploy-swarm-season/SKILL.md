@@ -4,7 +4,7 @@ description: >-
   Deploys or publishes Swarm Season after Peter explicitly approves. Use when
   asked to deploy, publish, or release the game, including grok.bot
   (https://swarm-season.apps.grok.bot), AWS dev (https://dev.swarmseasons.com),
-  AWS QA (https://qa.swarmseasons.com), AWS prod (https://prod.swarmseasons.com),
+  AWS QA (https://qa.swarmseasons.com), AWS prod (https://swarmseasons.com/play),
   SwarmSeasonDevStack, SwarmSeasonQaStack, SwarmSeasonProdStack, native app
   builds, or account-config.json sign-in. Covers main-only releases, the
   promotion order, web vs native build modes, CDK diff safety, and the
@@ -30,16 +30,16 @@ Use this when Peter asks to deploy, publish, or release Swarm Season. Commands, 
 | grok.bot live | https://swarm-season.apps.grok.bot | none (publish-app) | `npm run build` |
 | AWS dev | https://dev.swarmseasons.com | `SwarmSeasonDevStack` | `npm run build` |
 | AWS QA | https://qa.swarmseasons.com | `SwarmSeasonQaStack` | `npm run build` |
-| AWS prod | https://prod.swarmseasons.com | `SwarmSeasonProdStack` | `npm run build` |
+| AWS prod | https://swarmseasons.com/play | `SwarmSeasonProdStack` plus `SwarmSeasonSiteStack` | `npm run build` |
 | Home site | https://swarmseasons.com | `SwarmSeasonSiteStack` | `site/` (separate approval) |
 
-AWS stacks are in `us-east-1`. Hostnames follow `<stage>.swarmseasons.com` in hosted zone `Z0672804182O6NL9PF4L6`. Native apps use `npm run build:native` (`vite build --mode native`), not the web deploys above.
+AWS stacks are in `us-east-1`. Dev and QA follow `<stage>.swarmseasons.com`. Prod's public game URL is https://swarmseasons.com/play; `SwarmSeasonSiteStack` keeps `/` as the marketing page and remains the apex and www owner. `prod.swarmseasons.com` stays the prod stack hostname. Native apps use `npm run build:native` (`vite build --mode native`), not the web deploys above.
 
 ## Promotion order
 
 1. AWS **dev**, only with Peter's explicit approval.
 2. `npm run test:qa` must pass (tsc, production build, every `scripts/sim-*.mjs` including full `sim-difficulty`). Then AWS **QA**, only with Peter's explicit approval.
-3. AWS **prod** only after QA is deployed and verified, and only with Peter's explicit approval.
+3. AWS **prod** only after QA is deployed and verified, and only with Peter's explicit approval. Deploy `SwarmSeasonProdStack` before any `SwarmSeasonSiteStack` update that serves `/play`.
 
 grok.bot publish is a separate approval. It is not a substitute for QA or prod.
 
@@ -49,7 +49,7 @@ Sign-in appears only when the game can load account settings:
 
 | Host or build | Sign-in |
 | --- | --- |
-| https://dev.swarmseasons.com, https://qa.swarmseasons.com, https://prod.swarmseasons.com | Shows once that stack is deployed. CDK writes `/account-config.json` next to the web build. |
+| https://dev.swarmseasons.com, https://qa.swarmseasons.com, https://prod.swarmseasons.com, https://swarmseasons.com/play | Shows once that game host is deployed. CDK writes `/account-config.json` next to the web build. On the apex, `/account-config.json` is read from the prod bucket. |
 | https://swarm-season.apps.grok.bot | Hidden. This host does not serve `account-config.json`. |
 | Local `npm run dev` | Hidden, unless a Store demo flag is in use. |
 | iOS / Android | Hidden unless `npm run account:native-config` ran and the app was built with `vite build --mode native`. |
@@ -91,6 +91,8 @@ Each deploy rebuilds with `npm run build` and deploys only that stack. Leave oth
 
 QA and prod stacks are prepared in CDK. Do not create them until Peter approves that first deploy. First deploy of a new hostname waits on ACM DNS validation in the existing hosted zone.
 
+`https://swarmseasons.com/` stays the marketing page. After prod exists, a separately approved `SwarmSeasonSiteStack` deploy can route `/play` and the game root paths to the prod bucket. Do not deploy the site stack for `/play` until `SwarmSeasonProdStack` exists. A prod deploy invalidates the apex CloudFront cache so `/play` picks up the new build.
+
 ## Smoke test
 
 After each live host is actually serving the new build:
@@ -99,5 +101,6 @@ After each live host is actually serving the new build:
 - A save from the previous `SAVE_VERSION` migrates and keeps progress.
 - grok.bot: Sign in stays hidden; `/account-config.json` is absent.
 - AWS: Sign in shows; `/account-config.json` is present; an existing signed-in account save still loads on that stage.
+- Apex: `https://swarmseasons.com/` is still the marketing page; `https://swarmseasons.com/play` loads the game after prod and the site stack are both deployed.
 
 Then report as in [reference.md](reference.md).

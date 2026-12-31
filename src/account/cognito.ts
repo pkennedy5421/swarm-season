@@ -174,6 +174,10 @@ export async function revoke(config: AccountConfig, session: Session): Promise<v
 }
 
 function redirectUri(): string {
+  // Apex play lives under /play/; stage hosts and local previews still return to /.
+  if (location.pathname === "/play" || location.pathname.startsWith("/play/")) {
+    return `${location.origin}/play/`;
+  }
   return `${location.origin}/`;
 }
 

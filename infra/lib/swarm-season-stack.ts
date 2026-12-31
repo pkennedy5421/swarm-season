@@ -49,6 +49,9 @@ export interface SwarmSeasonStackProps extends cdk.StackProps {
 }
 
 export class SwarmSeasonStack extends cdk.Stack {
+  /** Web-build bucket. The site stack reads the prod bucket for https://swarmseasons.com/play. */
+  public readonly siteBucket: s3.Bucket;
+
   constructor(scope: Construct, id: string, props: SwarmSeasonStackProps) {
     super(scope, id, props);
 
@@ -67,6 +70,18 @@ export class SwarmSeasonStack extends cdk.Stack {
       removalPolicy: retainOnDelete ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
       autoDeleteObjects: !retainOnDelete,
     });
+    this.siteBucket = siteBucket;
+    // Site CloudFront lives in another stack, so it cannot attach this policy itself without a cycle.
+    // SourceAccount avoids hard-coding the site distribution ID before that stack exists.
+    if (stage === "prod") {
+      siteBucket.addToResourcePolicy(new iam.PolicyStatement({
+        sid: "AllowApexCloudFrontRead",
+        principals: [new iam.ServicePrincipal("cloudfront.amazonaws.com")],
+        actions: ["s3:GetObject"],
+        resources: [siteBucket.arnForObjects("*")],
+        conditions: { StringEquals: { "AWS:SourceAccount": this.account } },
+      }));
+    }
 
     const hostedZone = route53.HostedZone.fromHostedZoneAttributes(this, "SiteZone", {
       hostedZoneId: HOSTED_ZONE_ID,
@@ -197,7 +212,9 @@ export class SwarmSeasonStack extends cdk.Stack {
       providers.push(cognito.UserPoolClientIdentityProvider.APPLE);
     }
 
-    const redirects = [`${siteOrigin}/`, ...localOrigins.map((origin) => `${origin}/`), APP_AUTH_REDIRECT];
+    // Prod is also played at https://swarmseasons.com/play/; keep the stage host callback for prod.swarmseasons.com.
+    const apexPlayRedirects = stage === "prod" ? [`https://${SITE_DOMAIN}/play/`, `https://${SITE_DOMAIN}/play`] : [];
+    const redirects = [`${siteOrigin}/`, ...apexPlayRedirects, ...localOrigins.map((origin) => `${origin}/`), APP_AUTH_REDIRECT];
     const client = userPool.addClient("GameClient", {
       userPoolClientName: `swarm-season-${stage}-game`,
       generateSecret: false,
@@ -236,7 +253,7 @@ export class SwarmSeasonStack extends cdk.Stack {
         TABLE_NAME: saves.tableName,
         USER_POOL_ID: userPool.userPoolId,
         // capacitor://localhost and https://localhost are the iOS and Android app origins.
-        ALLOWED_ORIGINS: [siteOrigin, ...localOrigins, "capacitor://localhost", "https://localhost"].join(","),
+        ALLOWED_ORIGINS: [siteOrigin, ...(stage === "prod" ? [`https://${SITE_DOMAIN}`] : []), ...localOrigins, "capacitor://localhost", "https://localhost"].join(","),
       },
       logGroup: new logs.LogGroup(this, "SaveApiLogs", {
         retention: logs.RetentionDays.ONE_MONTH,

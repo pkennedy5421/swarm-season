@@ -9,7 +9,7 @@ Read [SKILL.md](SKILL.md) first. This file holds the longer command lists, smoke
 | grok.bot live | https://swarm-season.apps.grok.bot | none | `npm run build` | `publish-app` after Peter approves |
 | AWS dev | https://dev.swarmseasons.com | `SwarmSeasonDevStack` | `npm run build` | `npm run infra:deploy:dev` |
 | AWS QA | https://qa.swarmseasons.com | `SwarmSeasonQaStack` | `npm run build` | `npm run test:qa`, then `npm run infra:deploy:qa` |
-| AWS prod | https://prod.swarmseasons.com | `SwarmSeasonProdStack` | `npm run build` | QA first, then `npm run infra:deploy:prod` |
+| AWS prod | https://swarmseasons.com/play | `SwarmSeasonProdStack` | `npm run build` | QA first, then `npm run infra:deploy:prod`. `/play` also needs a later approved site-stack deploy after prod exists. |
 
 Each AWS game stage has its own Cognito pool (`swarm-season-<stage>-players`), `PlayerSaves` table, S3 bucket, CloudFront distribution, ACM certificate, and Route 53 records. They share only the `swarmseasons.com` hosted zone (`Z0672804182O6NL9PF4L6`). Prod enables stack termination protection, Cognito and DynamoDB deletion protection, and RETAIN on the user pool, saves table, site bucket, and API logs.
 
@@ -90,9 +90,9 @@ npm run infra:deploy:prod
 
 Each of those runs `scripts/deploy-stage.mjs`, which runs `npm run build` (web mode) and `cdk deploy` for that one stack with `--require-approval never`. It uploads `dist/` and writes `account-config.json` from the stack outputs.
 
-QA (`qa.swarmseasons.com`) and prod (`prod.swarmseasons.com`) follow the existing `dev.swarmseasons.com` pattern. First deploy creates the ACM certificate and waits for DNS validation in the existing hosted zone. Cognito hosted-domain prefixes `swarm-season-qa-players` and `swarm-season-prod-players` must be unused. Do not deploy these stacks until Peter approves.
+QA (`qa.swarmseasons.com`) follows the existing `dev.swarmseasons.com` pattern. Prod still creates `prod.swarmseasons.com` on `SwarmSeasonProdStack`; the public game URL is https://swarmseasons.com/play after the site stack routes that path to the prod bucket. First deploy creates the ACM certificate and waits for DNS validation in the existing hosted zone. Cognito hosted-domain prefixes `swarm-season-qa-players` and `swarm-season-prod-players` must be unused. Do not deploy these stacks until Peter approves.
 
-Do not run `npm run infra:deploy:site` unless Peter asked to publish https://swarmseasons.com.
+Do not run `npm run infra:deploy:site` unless Peter asked to publish https://swarmseasons.com. Deploy `SwarmSeasonProdStack` before a site-stack update that adds `/play`. `https://swarmseasons.com/` remains the marketing page.
 
 If the AWS CLI is missing or the session expired (`aws login` required), stop and report the blocker. Ask before starting an interactive login.
 
@@ -131,7 +131,8 @@ Use a real browser against the live URL, not only `curl`.
 
 ### AWS (dev, QA, or prod)
 
-- `/account-config.json` is 200 and includes `userPoolId`, `clientId`, and `apiUrl`. Do not paste secret values into a report; those three fields are public client settings.
+- Prod public game URL is https://swarmseasons.com/play. `https://swarmseasons.com/` still returns the marketing page, and `/terms` plus `/privacy` still return the legal pages.
+- `/account-config.json` is 200 and includes `userPoolId`, `clientId`, and `apiUrl`. Do not paste secret values into a report; those three fields are public client settings. On the apex this file is served from the prod bucket.
 - Sign in (or Account, if a session is already stored) shows on Tap to continue, the wave result, and Seed Shed, for a player who is not under 13.
 - Sign in with an existing account and confirm the cloud save still loads: same progress, no forced new game, no missing purchases. If no existing account is available, report that this check was not run.
 - Confirm the Cognito pool id in `account-config.json` is unchanged from before the deploy, unless Peter approved a pool replacement.

@@ -590,7 +590,10 @@ function drawZapPole(ctx: G, state: GameState, x: number, y: number, scale: numb
   ctx.stroke();
 }
 
-/* ---------- Sprinkler ---------- */
+/* ---------- Sprinkler line: garden spray, then frost, fog, and a cryo tower ---------- */
+
+const frost = (g: G, x0: number, x1: number) => lit(g, x0, x1, "#e8f7ff", "#8eb8d4", "#3a5c78");
+const ice = (g: G, x0: number, x1: number) => lit(g, x0, x1, "#d8f4ff", "#5aa8d4", "#1c4a78");
 
 function paintSprinkler(g: G): void {
   g.strokeStyle = "#3e8a3a";
@@ -604,9 +607,56 @@ function paintSprinkler(g: G): void {
   oval(g, 0, -22, 5.5, 4.5, brass(g, -6, 6));
 }
 
-function drawSprinkler(ctx: G, state: GameState, x: number, y: number, scale: number): void {
-  put(ctx, bake("sprinkler", 20, 27, scale, paintSprinkler), x, y);
-  const spin = state.time * 3;
+/** Tier II: a squat frost tank with mist nozzles, instead of the garden hose and spinning arms. */
+function paintFrostMister(g: G): void {
+  oval(g, 0, -2, 11, 3.4, frost(g, -11, 11));
+  box(g, -8, -16, 16, 14, frost(g, -8, 8), 3);
+  box(g, -9.5, -18, 19, 3.4, ice(g, -9.5, 9.5), 1.2);
+  box(g, -3, -22, 6, 5, frost(g, -3, 3), 1);
+  for (const x of [-6, 0, 6]) {
+    box(g, x - 1.4, -24, 2.8, 4, "#c8e8f8", 0.8);
+    oval(g, x, -24.5, 1.6, 1.2, "#eefbff");
+  }
+  poly(g, "#d8f4ff", -3.5, -26, 0, -31, 3.5, -26);
+  oval(g, 0, -11, 3.2, 3.2, ice(g, -3, 3));
+  oval(g, -1, -12, 1.1, 1.1, "#ffffff");
+}
+
+/** Tier III: a taller fog canister with side vents that pour freezing fog. */
+function paintFrostFogger(g: G): void {
+  oval(g, 0, -2, 12, 3.6, frost(g, -12, 12));
+  box(g, -9, -22, 18, 20, ice(g, -9, 9), 3);
+  box(g, -10.5, -24, 21, 3.6, frost(g, -10.5, 10.5), 1.2);
+  for (const y of [-18, -13, -8]) box(g, -8, y, 16, 1.4, "rgba(220,244,255,0.55)", 0.4);
+  for (const side of [-1, 1]) {
+    box(g, side < 0 ? -13 : 9, -16, 4, 8, frost(g, side < 0 ? -13 : 9, side < 0 ? -9 : 13), 1);
+    oval(g, side * 13, -16, 2.2, 2.6, "#d8f4ff");
+    oval(g, side * 13, -10, 2.2, 2.6, "#d8f4ff");
+  }
+  box(g, -3.2, -28, 6.4, 5, ice(g, -3.2, 3.2), 1);
+  oval(g, 0, -29, 4.2, 2.4, "#e8f8ff");
+}
+
+/** Tier IV: a slim cryo tower with a crystal core, kept inside the Sprinkler art box. */
+function paintCryoTower(g: G): void {
+  oval(g, 0, -2, 11, 3.4, ice(g, -11, 11));
+  box(g, -6, -7, 12, 5, frost(g, -6, 6), 1.5);
+  box(g, -4.2, -22, 8.4, 16, ice(g, -4.2, 4.2), 1.2);
+  for (const y of [-18, -13, -8]) {
+    oval(g, 0, y, 6.2, 2.1, frost(g, -6, 6));
+    line(g, "#c8e8f8", 0.9, -3.4, y + 2.2, 3.4, y + 2.2);
+  }
+  poly(g, "#b8e8ff", -7, -22, 0, -27, 7, -22, 4.5, -20, -4.5, -20);
+  const core = g.createRadialGradient(-1.4, -29, 0.6, 0, -28, 5.5);
+  core.addColorStop(0, "#ffffff");
+  core.addColorStop(0.45, "#9ee4ff");
+  core.addColorStop(1, "#1c6ca8");
+  oval(g, 0, -28.5, 5.2, 5.2, core);
+  poly(g, "#e8fbff", -2.2, -33, 0, -36, 2.2, -33);
+}
+
+function drawSprinklerSpray(ctx: G, time: number, x: number, y: number): void {
+  const spin = time * 3;
   const reach = Math.cos(spin) * 9;
   const lean = Math.sin(spin) * 2.5;
   line(ctx, INK, 4.6, x - reach, y - 23 - lean, x + reach, y - 23 + lean);
@@ -614,7 +664,7 @@ function drawSprinkler(ctx: G, state: GameState, x: number, y: number, scale: nu
   ctx.fillStyle = "#d4f0ff";
   for (const side of [-1, 1]) {
     for (let i = 1; i <= 5; i++) {
-      const t = (i - 1 + ((state.time * 2.4) % 1)) / 5;
+      const t = (i - 1 + ((time * 2.4) % 1)) / 5;
       const px = x + side * (8 + t * 13);
       const py = y - 24 - Math.sin(t * Math.PI * 0.85) * 9 + t * t * 14;
       ctx.beginPath();
@@ -622,6 +672,74 @@ function drawSprinkler(ctx: G, state: GameState, x: number, y: number, scale: nu
       ctx.fill();
     }
   }
+}
+
+function drawFrostMist(ctx: G, time: number, x: number, y: number): void {
+  ctx.fillStyle = "rgba(214,242,255,0.85)";
+  for (let i = 0; i < 10; i++) {
+    const t = (i / 10 + time * 0.35) % 1;
+    const a = i * 0.63 + time * 0.4;
+    const px = x + Math.cos(a) * (5 + t * 12);
+    const py = y - 22 - Math.sin(t * Math.PI) * 7 + t * 10;
+    ctx.globalAlpha = 0.75 - t * 0.45;
+    ctx.beginPath();
+    ctx.arc(px, py, 1.5 + t * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFrostFog(ctx: G, time: number, x: number, y: number): void {
+  for (let i = 0; i < 7; i++) {
+    const t = (i / 7 + time * 0.22) % 1;
+    const side = i % 2 ? 1 : -1;
+    ctx.globalAlpha = 0.28 + (1 - t) * 0.28;
+    ctx.fillStyle = i % 2 ? "#d8f4ff" : "#b8dcec";
+    ctx.beginPath();
+    ctx.ellipse(x + side * (6 + t * 14), y - 10 - Math.sin(t * Math.PI) * 8, 7 + t * 5, 3.4 + t * 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawCryoPulse(ctx: G, time: number, x: number, y: number): void {
+  const pulse = 0.55 + Math.sin(time * 4) * 0.2;
+  ctx.globalAlpha = pulse;
+  ctx.strokeStyle = "#b8ecff";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(x, y - 6, 12 + pulse * 4, 5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#e8fbff";
+  for (let i = 0; i < 5; i++) {
+    const t = (i / 5 + time * 0.5) % 1;
+    ctx.globalAlpha = 0.8 - t * 0.6;
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(i * 1.7 + time) * 6, y - 26 - t * 6, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawSprinkler(ctx: G, state: GameState, x: number, y: number, scale: number): void {
+  const tier = lineTier(state, "sprinkler");
+  if (tier >= 4) {
+    put(ctx, bake("cryoTower", 14, 38, scale, paintCryoTower), x, y);
+    drawCryoPulse(ctx, state.time, x, y);
+    return;
+  }
+  if (tier === 3) {
+    put(ctx, bake("frostFogger", 16, 32, scale, paintFrostFogger), x, y);
+    drawFrostFog(ctx, state.time, x, y);
+    return;
+  }
+  if (tier === 2) {
+    put(ctx, bake("frostMister", 14, 32, scale, paintFrostMister), x, y);
+    drawFrostMist(ctx, state.time, x, y);
+    return;
+  }
+  put(ctx, bake("sprinkler", 20, 27, scale, paintSprinkler), x, y);
+  drawSprinklerSpray(ctx, state.time, x, y);
 }
 
 /* ---------- Thumper ---------- */
@@ -753,10 +871,9 @@ function paintPopPots(g: G, used: boolean): void {
   }
 }
 
-/* ---------- Glue Patch and Salt Ring: flat on the lawn, around the gameplay point ---------- */
+/* ---------- Glue Patch line and Salt Ring: flat on the lawn, around the gameplay point ---------- */
 
-function paintGlue(g: G): void {
-  const cy = -20;
+function paintGlueSplat(g: G, cy: number): void {
   const goo = g.createRadialGradient(-10, cy - 6, 6, 0, cy, 70);
   goo.addColorStop(0, "#fbe48a");
   goo.addColorStop(0.6, "#d9a62c");
@@ -783,6 +900,87 @@ function paintGlue(g: G): void {
   g.font = "700 6px Trebuchet MS, sans-serif";
   g.textAlign = "center";
   g.fillText("GLUE", -67.5, -20);
+}
+
+/** Tier II: a dark tar pit with a muddy rim and thick bubbles. */
+function paintTarPit(g: G, cy: number): void {
+  const tar = g.createRadialGradient(-8, cy - 4, 4, 0, cy, 62);
+  tar.addColorStop(0, "#4a3424");
+  tar.addColorStop(0.45, "#241810");
+  tar.addColorStop(1, "#120c08");
+  g.fillStyle = tar;
+  g.beginPath();
+  for (const [x, y, rx, ry] of [[0, 0, 42, 16], [-34, -2, 20, 9], [32, 3, 22, 10], [-14, 8, 18, 7], [16, -8, 16, 7], [54, -2, 8, 4.5], [-52, 8, 7, 4]]) {
+    g.moveTo(x + rx, cy + y);
+    g.ellipse(x, cy + y, rx, ry, 0, 0, Math.PI * 2);
+  }
+  g.fill();
+  g.strokeStyle = "#5a4030";
+  g.lineWidth = 3.2;
+  g.beginPath();
+  g.ellipse(0, cy, 48, 18, 0, 0, Math.PI * 2);
+  g.stroke();
+  for (const [x, y, r] of [[-10, cy + 2, 4.2], [12, cy - 4, 3.2], [26, cy + 5, 2.6], [-28, cy + 3, 2.4], [4, cy + 7, 2]]) {
+    oval(g, x, y, r, r * 0.75, "#3a2818");
+    oval(g, x - r * 0.3, y - r * 0.28, r * 0.35, r * 0.28, "#6a5040");
+  }
+  for (const [x, y, rx] of [[-18, cy - 6, 10], [20, cy - 2, 7]]) oval(g, x, y, rx, 1.8, "rgba(90,70,50,0.45)");
+}
+
+/** Tier III: a smooth amber pool with a set, glassy surface. */
+function paintAmberPool(g: G, cy: number): void {
+  const amber = g.createRadialGradient(-8, cy - 5, 5, 0, cy, 64);
+  amber.addColorStop(0, "#ffe08a");
+  amber.addColorStop(0.4, "#e8a020");
+  amber.addColorStop(0.75, "#c46a10");
+  amber.addColorStop(1, "#8a3c08");
+  oval(g, 0, cy, 50, 18, amber);
+  oval(g, -14, cy - 4, 18, 6, "rgba(255,244,190,0.55)");
+  oval(g, 16, cy + 3, 12, 4, "rgba(255,220,120,0.4)");
+  g.strokeStyle = "#a85810";
+  g.lineWidth = 2.2;
+  g.beginPath();
+  g.ellipse(0, cy, 50, 18, 0, 0, Math.PI * 2);
+  g.stroke();
+  // A couple of leaves and a tiny trapped fleck show the amber has set.
+  poly(g, "#6a8a28", -8, cy + 2, -2, cy - 4, 6, cy + 1, -1, cy + 5);
+  poly(g, "#4a6a18", 14, cy - 1, 20, cy - 5, 22, cy, 16, cy + 3);
+  oval(g, -22, cy + 4, 2.2, 1.6, "#5a3010");
+}
+
+/** Tier IV: a still stasis field of pale rings, not a puddle. */
+function paintStasisField(g: G, cy: number): void {
+  const field = g.createRadialGradient(0, cy, 4, 0, cy, 58);
+  field.addColorStop(0, "rgba(186,246,255,0.55)");
+  field.addColorStop(0.55, "rgba(90,170,230,0.38)");
+  field.addColorStop(1, "rgba(40,80,160,0.12)");
+  oval(g, 0, cy, 52, 19, field);
+  for (const [rx, ry, color, width] of [[50, 18, "#7ad8f0", 2.2], [36, 13, "#b8f0ff", 1.6], [22, 8, "#e8fbff", 1.4]] as const) {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    g.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.strokeStyle = "rgba(220,250,255,0.85)";
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(Math.cos(a) * 10, cy + Math.sin(a) * 4);
+    g.lineTo(Math.cos(a) * 46, cy + Math.sin(a) * 16);
+    g.stroke();
+  }
+  oval(g, 0, cy, 6, 3.2, "#e8fbff");
+  oval(g, -1.4, cy - 0.8, 2.2, 1.2, "#ffffff");
+}
+
+function paintGlue(g: G, tier: number): void {
+  const cy = -20;
+  if (tier >= 4) paintStasisField(g, cy);
+  else if (tier === 3) paintAmberPool(g, cy);
+  else if (tier === 2) paintTarPit(g, cy);
+  else paintGlueSplat(g, cy);
 }
 
 function paintSaltRing(g: G): void {
@@ -864,17 +1062,20 @@ export function drawYardDecals(ctx: G, state: GameState, arranging = false): voi
   if (shows(state, "sprinkler", arranging)) {
     for (const head of placedSpots(state, "sprinkler")) if (head) range(head.x, head.y, sprinklerRange(), "rgba(214,242,255,0.6)");
   }
-  const flat = (id: "glue" | "saltRing", paint: (g: G) => void) => {
+  const flat = (id: "glue" | "saltRing", key: string, paint: (g: G) => void) => {
     const art = PIECE_ART[id];
     for (const at of placedSpots(state, id)) {
       if (at) grown(ctx, at.x, at.ground, () => {
-        put(ctx, bake(id, art.hw + 24, art.h, scale, paint, false), at.x, at.ground);
+        put(ctx, bake(key, art.hw + 24, art.h, scale, paint, false), at.x, at.ground);
         drawTierMark(ctx, id, at.x, at.ground, tierOf(state, id));
       }, at.scale);
     }
   };
-  if (shows(state, "glue", arranging)) flat("glue", paintGlue);
-  if (shows(state, "saltRing", arranging)) flat("saltRing", paintSaltRing);
+  if (shows(state, "glue", arranging)) {
+    const tier = tierOf(state, "glue");
+    flat("glue", `glue:${tier}`, (g) => paintGlue(g, tier));
+  }
+  if (shows(state, "saltRing", arranging)) flat("saltRing", "saltRing", paintSaltRing);
 }
 
 /** Every standing defense that is bought and placed, sorted back to front. */

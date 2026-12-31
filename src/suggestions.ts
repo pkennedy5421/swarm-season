@@ -57,7 +57,7 @@ const HOUSES: { id: "cabin" | "cottage" | "farmhouse" | "brick" | "homestead" | 
   { id: "homestead", name: "Walled Homestead", hp: 340, benefit: "adds a Watchtower" },
   { id: "stronghold", name: "Stronghold", hp: 400, benefit: "adds a second roof mount" },
   { id: "fortress", name: "Fortress", hp: 480, benefit: "adds searchlights" },
-  { id: "villa", name: "Summer Villa", hp: 560, benefit: "a taller house for Summer" },
+  { id: "villa", name: "Summer Villa", hp: 560, benefit: "a grander house for Summer" },
   { id: "lodge", name: "Winter Lodge", hp: 660, benefit: "gives the house its highest health for Winter" },
 ];
 

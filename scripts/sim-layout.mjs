@@ -90,8 +90,8 @@ function checkCells(view, hud) {
     });
     for (let tier = 1; tier <= 8; tier++) {
       const house = houseRect(tier);
-      // Desktop roofs may tuck under the grown fence foot, but never past the fence line.
-      const limit = fenceGrow === 1 ? FENCE_Y + FENCE_ART.below : FENCE_Y + 4;
+      // House roofs stay below the main fence foot, with lawn in front of the building on the grown desktop yard.
+      const limit = FENCE_Y + FENCE_ART.below * fenceGrow + (fenceGrow === 1 ? 0 : 8);
       if (house[1] < limit) failures.push(`${where}: house tier ${tier} reaches into the main fence`);
       if (tier < 4) continue;
       for (const [id, at] of [["roofGun", roofGunAt(tier)], ["roofGun2", roofGun2At(tier)]]) {

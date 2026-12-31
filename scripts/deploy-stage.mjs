@@ -1,5 +1,8 @@
 // Builds the web game and deploys it to one AWS CDK stack in infra/.
-// Usage: node scripts/deploy-stage.mjs dev   (SwarmSeasonDevStack at https://dev.swarmseasons.com)
+// Usage: node scripts/deploy-stage.mjs <dev|qa|prod>
+//   dev  SwarmSeasonDevStack  at https://dev.swarmseasons.com
+//   qa   SwarmSeasonQaStack   at https://qa.swarmseasons.com
+//   prod SwarmSeasonProdStack at https://prod.swarmseasons.com
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +10,8 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stages = {
   dev: { stack: "SwarmSeasonDevStack", url: "https://dev.swarmseasons.com" },
+  qa: { stack: "SwarmSeasonQaStack", url: "https://qa.swarmseasons.com" },
+  prod: { stack: "SwarmSeasonProdStack", url: "https://prod.swarmseasons.com" },
 };
 
 const stage = (process.argv[2] ?? "").toLowerCase();

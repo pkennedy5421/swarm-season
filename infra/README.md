@@ -1,13 +1,21 @@
 # Swarm Season AWS hosting (CDK)
 
-Two stacks in `us-east-1`:
+Stacks in `us-east-1`. Game hostnames follow `<stage>.swarmseasons.com` in hosted zone `Z0672804182O6NL9PF4L6`:
 
-- `SwarmSeasonDevStack` serves the web build at https://dev.swarmseasons.com, with optional player accounts and cloud saves. See [Player accounts](#player-accounts).
-- `SwarmSeasonSiteStack` serves the home site in `site/` at https://swarmseasons.com: a landing page, the
-  [Terms of Use](https://swarmseasons.com/terms), and the [Privacy Policy](https://swarmseasons.com/privacy).
-  See [Home site](#home-site-swarmseasonscom).
+| Stack | Hostname | Notes |
+|-------|----------|-------|
+| `SwarmSeasonDevStack` | https://dev.swarmseasons.com | Live. Destroying the stack deletes the pool and saves table. |
+| `SwarmSeasonQaStack` | https://qa.swarmseasons.com | Defined in CDK. Not created until a first deploy is approved. |
+| `SwarmSeasonProdStack` | https://prod.swarmseasons.com | Defined in CDK. Termination protection, deletion protection, and RETAIN on the pool, saves table, site bucket, and API logs. |
+| `SwarmSeasonSiteStack` | https://swarmseasons.com | Home site in `site/`: landing page, [Terms of Use](https://swarmseasons.com/terms), and [Privacy Policy](https://swarmseasons.com/privacy). See [Home site](#home-site-swarmseasonscom). |
 
-## Dev site (dev.swarmseasons.com)
+Each game stack is a copy of the others: its own Cognito pool, `PlayerSaves` table, bucket, distribution, certificate, and DNS records. They share only the hosted zone. QA and prod are not deployed by merging this change.
+
+Promotion order: deploy **dev**, run `npm run test:qa` until it passes, deploy **QA**, then deploy **prod**. Each deploy still needs explicit approval.
+
+## Game site (`<stage>.swarmseasons.com`)
+
+Shown for **dev**. QA and prod use the same resources with `qa` or `prod` in the names.
 
 | Resource | Purpose |
 |----------|---------|
@@ -19,11 +27,19 @@ Two stacks in `us-east-1`:
 | Cognito user pool `swarm-season-dev-players` | Player accounts: email sign-up with a code now; Apple and Google once configured (below). Lite plan |
 | Cognito domain `swarm-season-dev-players` | Hosted sign-in pages that Apple and Google return to |
 | Cognito app client `swarm-season-dev-game` | Public client (no secret) used by the game |
-| DynamoDB table `PlayerSaves` | One item per player: the whole save (including Settings) and its revision. On-demand |
+| DynamoDB table `PlayerSaves` | One item per player: the whole save (including Settings) and its revision. On-demand. Physical table names are generated per stack. |
 | Lambda `SaveApiHandler` | Node.js 22 on Arm, no dependencies (`lambda/save-api/index.mjs`). Logs kept one month |
 | HTTP API `swarm-season-dev-saves` | `GET /save`, `PUT /save`, `DELETE /account`, all behind a Cognito JWT authorizer. Throttled to 20 requests/s |
 
-The site itself is public. The deploy Lambda and auto-delete handler are CDK helpers that run only during stack changes.
+The site itself is public. The deploy Lambda and auto-delete handler are CDK helpers that run only during stack changes. Prod does not create the auto-delete handler.
+
+## QA promotion suite
+
+```bash
+npm run test:qa
+```
+
+Runs `npx tsc --noEmit`, `npm run build`, and every `scripts/sim-*.mjs` with `npx tsx`, including the full `sim-difficulty.mjs`. Any failure exits non-zero. Required before deploying QA or prod.
 
 ## Prerequisites
 
@@ -41,9 +57,13 @@ npm run infra:diff:dev     # builds the game, then shows the planned changes
 npm run infra:deploy:dev   # builds the game and deploys only SwarmSeasonDevStack
 ```
 
-`npm run infra:synth` writes the CloudFormation template to `infra/cdk.out/` without deploying. `npm run --prefix infra build` type-checks this code.
+QA and prod use the same pattern: `infra:diff:qa` / `infra:deploy:qa` and `infra:diff:prod` / `infra:deploy:prod`. Do not run those deploys unless they were approved. First deploy of a new hostname creates an ACM certificate and waits for DNS validation in the existing hosted zone. Cognito domain prefixes `swarm-season-qa-players` and `swarm-season-prod-players` must still be free.
+
+`npm run infra:synth` writes CloudFormation templates for every stack to `infra/cdk.out/` without deploying. `npm run --prefix infra build` type-checks this code.
 
 ## Outputs
+
+Shown for **dev**. QA and prod emit the same names with their stage hostname, pool, and API.
 
 | Output | Value |
 |--------|-------|
@@ -56,15 +76,15 @@ npm run infra:deploy:dev   # builds the game and deploys only SwarmSeasonDevStac
 | `SaveApiUrl` | The save API's base URL |
 | `AuthProviders` | Apple and Google providers in use, or `email only` |
 
-Deleting the stack also deletes its bucket, the `dev` DNS records, the user pool and the saves table. The hosted zone stays.
+Deleting the **dev** or **QA** stack also deletes its bucket, DNS records, the user pool and the saves table. The hosted zone stays. Deleting **prod** is blocked by termination protection; after that is turned off, the pool, saves table, site bucket, and API logs are retained.
 
 ## Player accounts
 
-The game reads `/account-config.json`, which the deploy writes from the stack's resources, so there is nothing to bake into the build. Hosts without that file (local `npm run dev`, https://swarm-season.apps.grok.bot) hide sign-in, and the game plays as before. See [docs/accounts.md](../docs/accounts.md) for how syncing and conflicts work.
+The game reads `/account-config.json`, which the deploy writes from the stack's resources, so there is nothing to bake into the build. Hosts without that file (local `npm run dev`, https://swarm-season.apps.grok.bot) hide sign-in, and the game plays as before. See [docs/accounts.md](../docs/accounts.md) for how syncing and conflicts work. Apple and Google IDs for each stage live under `swarmSeason:<stage>:auth` in `cdk.json`.
 
 - **Email** works now. Cognito sends the verification and password-reset codes from its default sender, which is limited to 50 emails a day. Before a public launch, verify a domain in Amazon SES and set the pool's `email` to `UserPoolEmail.withSES(...)`.
 - **Account deletion** (`DELETE /account`) deletes the player's save item, then the Cognito user (`AdminDeleteUser`).
-- **The apps** can't fetch `account-config.json` from this site (another origin), so app builds bundle it: run `npm run account:native-config` once (writes the gitignored `.env.native.local` from the deployed file), then the usual `cap:sync`, `ios:sync` or Android scripts, which build with `vite build --mode native`. Not verified on a device yet. The save API allows the app origins `capacitor://localhost` (iOS) and `https://localhost` (Android); the Lambda answers CORS itself because API Gateway's CORS settings reject `capacitor://`. Apple and Google stay hidden in the apps until they handle the browser return (see the end of this file).
+- **The apps** can't fetch `account-config.json` from this site (another origin), so app builds bundle it: run `npm run account:native-config` once (writes the gitignored `.env.native.local` from the deployed **dev** file), then the usual `cap:sync`, `ios:sync` or Android scripts, which build with `vite build --mode native`. Not verified on a device yet. The save API allows the app origins `capacitor://localhost` (iOS) and `https://localhost` (Android); the Lambda answers CORS itself because API Gateway's CORS settings reject `capacitor://`. Apple and Google stay hidden in the apps until they handle the browser return (see the end of this file).
 - **Cost:** Cognito Lite has no per-user charge below 10,000 monthly active users. DynamoDB, Lambda and the HTTP API are billed per request, which is cents at dev traffic. Each Secrets Manager secret below adds $0.40 a month.
 
 ### Add Google sign-in

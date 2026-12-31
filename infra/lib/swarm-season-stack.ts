@@ -23,7 +23,12 @@ export const SITE_DOMAIN = "swarmseasons.com";
 /** Route 53 hosted zone that Amazon Registrar created for SITE_DOMAIN. */
 export const HOSTED_ZONE_ID = "Z0672804182O6NL9PF4L6";
 
-export type DeployStage = "dev";
+export type DeployStage = "dev" | "qa" | "prod";
+
+/** Hostname for a stage. Follows the existing `dev.swarmseasons.com` pattern. */
+export function stageHost(stage: DeployStage): string {
+  return `${stage}.${SITE_DOMAIN}`;
+}
 
 /** Native app redirect for Apple and Google sign-in (registered now; the apps don't use it yet). */
 const APP_AUTH_REDIRECT = "com.pkennedy.swarmseason://auth";
@@ -48,7 +53,8 @@ export class SwarmSeasonStack extends cdk.Stack {
     super(scope, id, props);
 
     const { stage } = props;
-    const siteHost = `${stage}.${SITE_DOMAIN}`;
+    const siteHost = stageHost(stage);
+    const retainOnDelete = stage === "prod";
     const dist = path.join(__dirname, "../../dist");
     if (!fs.existsSync(path.join(dist, "index.html"))) {
       throw new Error(`No web build in ${dist}. Run \`npm run build\` from the repo root first.`);
@@ -58,8 +64,8 @@ export class SwarmSeasonStack extends cdk.Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-      autoDeleteObjects: true,
+      removalPolicy: retainOnDelete ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: !retainOnDelete,
     });
 
     const hostedZone = route53.HostedZone.fromHostedZoneAttributes(this, "SiteZone", {
@@ -146,7 +152,8 @@ export class SwarmSeasonStack extends cdk.Stack {
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       // Lite has no per-user charge below 10,000 monthly active users and covers everything used here.
       featurePlan: cognito.FeaturePlan.LITE,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      removalPolicy: stage === "prod" ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
+      ...(stage === "prod" ? { deletionProtection: true } : {}),
     });
 
     const domain = userPool.addDomain("PlayerAuthDomain", {
@@ -214,7 +221,8 @@ export class SwarmSeasonStack extends cdk.Stack {
     const saves = new dynamodb.Table(this, "PlayerSaves", {
       partitionKey: { name: "userId", type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      removalPolicy: stage === "prod" ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
+      ...(stage === "prod" ? { deletionProtection: true } : {}),
     });
 
     const saveFn = new lambda.Function(this, "SaveApiHandler", {
@@ -232,7 +240,7 @@ export class SwarmSeasonStack extends cdk.Stack {
       },
       logGroup: new logs.LogGroup(this, "SaveApiLogs", {
         retention: logs.RetentionDays.ONE_MONTH,
-        removalPolicy: cdk.RemovalPolicy.DESTROY,
+        removalPolicy: stage === "prod" ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
       }),
     });
     saves.grantReadWriteData(saveFn);

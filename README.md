@@ -35,12 +35,13 @@ Every Shed card has an (i) that opens what it does, its numbers and the bugs it 
 
 ## Deploy (AWS)
 
-The dev environment runs at https://dev.swarmseasons.com on S3 and CloudFront. With an AWS CLI session, deploy the current checkout with:
+The game stages run on S3 and CloudFront at https://dev.swarmseasons.com, https://qa.swarmseasons.com, and https://prod.swarmseasons.com. QA and prod stacks are defined in CDK and are not created until a deploy is approved. With an AWS CLI session, deploy an approved stage from the current checkout:
 
 ```bash
 npm ci
 npm run infra:install
-npm run infra:deploy:dev
+npm run test:qa              # required before QA or prod
+npm run infra:deploy:dev     # or infra:deploy:qa / infra:deploy:prod
 ```
 
-See `infra/README.md` for details.
+`npm run test:qa` runs the type check, the production build, and every `scripts/sim-*.mjs`, including the full difficulty simulation. See `infra/README.md` for details.

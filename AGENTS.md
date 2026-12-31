@@ -20,14 +20,14 @@ Swarm Season is a Vite, TypeScript, and Canvas game for phones and desktop. Capa
 - See [docs/mobile-release.md](docs/mobile-release.md) and [docs/monetization.md](docs/monetization.md). Never commit keystores, certificates, passwords, or secrets.
 - Optional accounts (`src/account/`) sync the whole save and link RevenueCat purchases with `Purchases.logIn`/`logOut` through `Monetization.setUser`. Keep sign-in optional. Sync and conflict rules are in [docs/accounts.md](docs/accounts.md); a conflict must never drop purchased Credits. Accounts are 13+ only (the age question comes first). Run `npx tsx scripts/sim-account-sync.mjs` and `npx tsx scripts/sim-account-service.mjs` after changing them.
 
-## AWS dev environment
+## AWS environments
 
-- `infra/` is an AWS CDK app with two stacks in `us-east-1`. `SwarmSeasonDevStack` hosts the web build at https://dev.swarmseasons.com; a Cognito user pool, a DynamoDB table, a Lambda and an HTTP API in it provide optional accounts and cloud saves. `SwarmSeasonSiteStack` hosts the static home site in `site/` at https://swarmseasons.com, including the Terms of Use (`/terms`) and Privacy Policy (`/privacy`) that the stores and RevenueCat link to. See [infra/README.md](infra/README.md).
+- `infra/` is an AWS CDK app in `us-east-1`. Game stages follow `<stage>.swarmseasons.com`: `SwarmSeasonDevStack` at https://dev.swarmseasons.com, `SwarmSeasonQaStack` at https://qa.swarmseasons.com, and `SwarmSeasonProdStack` at https://prod.swarmseasons.com. Each game stack has its own S3/CloudFront site, Cognito user pool, DynamoDB `PlayerSaves` table, Lambda and HTTP API. `SwarmSeasonSiteStack` hosts the static home site in `site/` at https://swarmseasons.com, including the Terms of Use (`/terms`) and Privacy Policy (`/privacy`) that the stores and RevenueCat link to. See [infra/README.md](infra/README.md). QA and prod stacks are defined in CDK; do not deploy them unless the user explicitly asks or approves.
 - Keep `site/terms.html` and `site/privacy.html` accurate when purchases, ads, saves, or data handling change, and update their effective dates. Deploy them with `npm run infra:deploy:site` only when the user asks or approves.
-- This dev site is separate from https://swarm-season.apps.grok.bot. Each site keeps its own saves, and publishing one does not update the other. Sign-in appears only where the host serves `account-config.json` (the dev site); elsewhere the game plays without it.
-- Deploying a `SwarmSeasonDevStack` without the accounts code removes the user pool and saves table (removal policy DESTROY), deleting every dev account and cloud save. Check `npm run infra:diff:dev` for `[-]` removals first.
-- `infra/` has its own dependencies (`npm run infra:install`). The root type check covers only `src/`, so after changing infrastructure run `npm run --prefix infra build` and `npm run infra:synth`. With an AWS session, `npm run infra:diff:dev` previews what a deploy would change.
-- Deploys are manual. Run `npm run infra:deploy:dev` only when the user explicitly asks or approves. `scripts/deploy-stage.mjs` then builds the current checkout, replaces the shared dev site with it, and applies changes without a confirmation prompt. Review the diff first.
+- The AWS sites are separate from https://swarm-season.apps.grok.bot and from each other. Each origin keeps its own saves, and publishing one does not update the others. Sign-in appears only where the host serves `account-config.json` (an AWS game stage); elsewhere the game plays without it.
+- Deploying a `SwarmSeasonDevStack` or `SwarmSeasonQaStack` without the accounts code removes the user pool and saves table (removal policy DESTROY), deleting every account and cloud save on that stage. Prod retains those resources and enables deletion protection. Check the matching `infra:diff:*` for `[-]` removals first.
+- `infra/` has its own dependencies (`npm run infra:install`). The root type check covers only `src/`, so after changing infrastructure run `npm run --prefix infra build` and `npm run infra:synth`. With an AWS session, `npm run infra:diff:dev` (or `:qa` / `:prod`) previews what a deploy would change.
+- Deploys are manual. Run `npm run infra:deploy:dev`, `infra:deploy:qa`, or `infra:deploy:prod` only when the user explicitly asks or approves. Promotion order is dev, then `npm run test:qa` must pass before QA, then prod only after QA. `scripts/deploy-stage.mjs` builds the current checkout, replaces that stage's site, and applies changes without a confirmation prompt. Review the diff first.
 - Use the existing AWS CLI session. Keep AWS credentials out of the repo and out of `dist/`, and leave other stacks and the `swarmseasons.com` hosted zone alone.
 
 ## Workflow
@@ -85,13 +85,13 @@ Run simulations in `scripts/sim-*.mjs` with `npx tsx`; `tsx` is not a project de
 - Monetization: `npm run test:monetization`. Accounts and cloud saves: `sim-account-sync.mjs`, `sim-account-service.mjs`.
 - Settings (profile, audio, accessibility, difficulty, speed, hints): `sim-settings.mjs`.
 
-Run the type check, build, and relevant simulations before opening or updating a PR. For broad gameplay changes, run every simulation:
+Run the type check, build, and relevant simulations before opening or updating a PR. For broad gameplay changes, or before promoting to AWS QA, run the QA promotion suite:
 
 ```bash
-failed=0
-for f in scripts/sim-*.mjs; do npx tsx "$f" || { echo "FAILED: $f"; failed=1; }; done
-test "$failed" -eq 0
+npm run test:qa
 ```
+
+That runs `npx tsc --noEmit`, `npm run build`, and every `scripts/sim-*.mjs` with `npx tsx`, including the full `sim-difficulty.mjs` (all bands, six trials, targets enforced). It exits non-zero on any failure.
 
 ## Browser verification
 

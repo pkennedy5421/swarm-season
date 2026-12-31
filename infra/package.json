@@ -7,6 +7,10 @@
     "synth": "cdk synth --quiet",
     "diff:dev": "cdk diff SwarmSeasonDevStack",
     "deploy:dev": "cdk deploy SwarmSeasonDevStack --require-approval never",
+    "diff:qa": "cdk diff SwarmSeasonQaStack",
+    "deploy:qa": "cdk deploy SwarmSeasonQaStack --require-approval never",
+    "diff:prod": "cdk diff SwarmSeasonProdStack",
+    "deploy:prod": "cdk deploy SwarmSeasonProdStack --require-approval never",
     "diff:site": "cdk diff SwarmSeasonSiteStack",
     "deploy:site": "cdk deploy SwarmSeasonSiteStack --require-approval never"
   },

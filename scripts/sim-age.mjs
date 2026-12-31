@@ -2,6 +2,7 @@
 // prompt or Privacy choices, and nothing asks for consent or loads an ad before the answer exists.
 // Run: npx tsx scripts/sim-age.mjs
 import { ageGroupFor } from "../src/age.ts";
+import { consentRequestFlags, sdkTargetingFlags } from "../src/monetization/adTargeting.ts";
 import { Monetization } from "../src/monetization/controller.ts";
 import { newGame } from "../src/game.ts";
 
@@ -21,6 +22,13 @@ check(ageGroupFor(2013, 12, new Date(2027, 0, 1)) === "13plus", "born Dec 2013 i
 check(ageGroupFor(2020, 1, now) === "under13", "a 6-year-old is under 13");
 check(ageGroupFor(1980, 6, now) === "13plus", "an adult is 13 or older");
 check(ageGroupFor(2026, 12, now) === "under13", "this month's birth is under 13");
+{
+  const child = sdkTargetingFlags("under13");
+  const adult = sdkTargetingFlags("13plus");
+  check(child.tagForChildDirectedTreatment && !child.tagForUnderAgeOfConsent, "under 13 uses child-directed treatment alone", child);
+  check(!adult.tagForChildDirectedTreatment && !adult.tagForUnderAgeOfConsent, "13+ sets neither child tag", adult);
+  check(consentRequestFlags("under13").tagForUnderAgeOfConsent && !consentRequestFlags("13plus").tagForUnderAgeOfConsent, "UMP still tags under-13 consent separately");
+}
 
 class FakeAds {
   constructor() {
@@ -97,6 +105,10 @@ function setup() {
   const consent = await shop.prepareAds();
   check(ads.calls.join() === "13plus,under13", "a correction prepares for the new group", ads.calls);
   check(consent.privacyOptionsRequired === false && shop.consent?.privacyOptionsRequired === false, "corrected consent is the under-13 one", consent);
+  await ads.preloadInterstitial();
+  shop.setAudience("13plus");
+  await shop.prepareAds();
+  check(ads.calls.join() === "13plus,under13,13plus", "an age change after a preload prepares ads again", ads.calls);
 }
 
 // A correction made while consent is still pending wins over the stale answer.

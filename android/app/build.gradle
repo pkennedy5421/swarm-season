@@ -1,5 +1,17 @@
 apply plugin: 'com.android.application'
 
+// Store and IDE release builds must not package Test Store keys or test ads.
+def repoRoot = rootProject.projectDir.parentFile
+def releaseCheck = tasks.register("checkReleaseMonetization", Exec) {
+    workingDir repoRoot
+    commandLine "node", "scripts/apply-monetization-config.mjs", "--release", "--packaged", "--check"
+}
+tasks.configureEach { task ->
+    if (task.name == "bundleRelease" || task.name == "assembleRelease") {
+        task.dependsOn releaseCheck
+    }
+}
+
 // Release signing reads android/keystore.properties (gitignored; see docs/mobile-release.md).
 // Without it, release builds come out unsigned and debug builds use the local debug key.
 def keystorePropertiesFile = rootProject.file('keystore.properties')

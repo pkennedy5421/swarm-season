@@ -30,7 +30,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Defaults
 {
   const fresh = newGame();
-  check(SAVE_VERSION === 28, "save version is 28", SAVE_VERSION);
+  check(SAVE_VERSION === 29, "save version is 29", SAVE_VERSION);
   check(same(fresh.settings, defaultSettings()), "a new game starts on default settings", fresh.settings);
   check(fresh.settings.version === SETTINGS_VERSION && SETTINGS_VERSION === 1, "settings carry their own version");
   check(fresh.settings.accessibility.reducedMotion === "system", "reduced motion follows the device by default");

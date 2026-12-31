@@ -153,6 +153,8 @@ export function decide(localRaw: string | null, cloud: CloudSave, meta: SyncMeta
   return { kind: "ask", recommend: moreProgress(local!, remote) };
 }
 
+import { mergePendingQuotes, rebaseUndoHelpers } from "../monetization/ledger";
+
 export type MergeResult = { ok: true; credits: number } | { ok: false };
 
 interface Grant {
@@ -177,6 +179,13 @@ const OWNED_FLAGS = ["removeAdsOwned", "starterBought"];
 export function mergePurchases(kept: SaveLike, other: SaveLike): MergeResult {
   const keptStore = (kept.store ??= {});
   const otherStore = other.store ?? {};
+  const keptLedger = keptStore as typeof keptStore & { quotes?: Record<string, number>; queuedQuotes?: Record<string, number[]>; quoteIds?: Record<string, string[]> };
+  const otherLedger = otherStore as typeof otherStore & { quotes?: Record<string, number>; queuedQuotes?: Record<string, number[]>; quoteIds?: Record<string, string[]> };
+  const quoteProbe = {
+    kept: { quotes: { ...(keptLedger.quotes ?? {}) }, queuedQuotes: keptLedger.queuedQuotes ? { ...keptLedger.queuedQuotes } : undefined, quoteIds: keptLedger.quoteIds ? { ...keptLedger.quoteIds } : undefined },
+    other: { quotes: { ...(otherLedger.quotes ?? {}) }, queuedQuotes: otherLedger.queuedQuotes, quoteIds: otherLedger.quoteIds },
+  };
+  if (!mergePendingQuotes(quoteProbe.kept as never, quoteProbe.other as never)) return { ok: false };
   const keptTx = new Set(keptStore.grantedTx ?? []);
   const otherTx = otherStore.grantedTx ?? [];
   const otherGrants = (otherStore.grants ?? {}) as Record<string, Grant>;
@@ -202,17 +211,27 @@ export function mergePurchases(kept: SaveLike, other: SaveLike): MergeResult {
   if (typeof otherStore.proBonusDay === "string" && otherStore.proBonusDay > String(keptStore.proBonusDay ?? "")) {
     keptStore.proBonusDay = otherStore.proBonusDay;
   }
+  mergePendingQuotes(keptLedger as never, otherLedger as never);
   if (missing.length === 0) return { ok: true, credits: 0 };
 
   const grants = { ...((keptStore.grants ?? {}) as Record<string, Grant>) };
   let credits = legacyCredits;
+  let carriedBombs = 0;
+  let carriedKits = 0;
   for (const id of missingKnown) {
     const grant = otherGrants[id];
     grants[id] = { ...grant };
     credits += grant.credits;
-    if (grant.bugBombs && typeof kept.bugBombs === "number") kept.bugBombs += grant.bugBombs;
-    if (grant.patchKits && typeof kept.patchKits === "number") kept.patchKits += grant.patchKits;
+    if (grant.bugBombs && typeof kept.bugBombs === "number") {
+      kept.bugBombs += grant.bugBombs;
+      carriedBombs += grant.bugBombs;
+    }
+    if (grant.patchKits && typeof kept.patchKits === "number") {
+      kept.patchKits += grant.patchKits;
+      carriedKits += grant.patchKits;
+    }
   }
+  rebaseUndoHelpers(kept.undo, carriedBombs, carriedKits);
   keptStore.grants = grants;
   keptStore.grantedTx = [...(keptStore.grantedTx ?? []), ...missing];
   keptStore.boughtCredits = (keptStore.boughtCredits ?? 0) + credits;

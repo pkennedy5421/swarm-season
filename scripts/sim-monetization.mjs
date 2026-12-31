@@ -599,7 +599,7 @@ function markDue(state, key = adModeKey(state)) {
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
   check(migrated.version === SAVE_VERSION, "v26 save migrates to the current version", migrated.version);
   check(migrated.store.adLevelsByMode.longNight === 3, "legacy count lands on The Long Night", migrated.store.adLevelsByMode);
-  check(migrated.store.pro === false && migrated.settings && migrated.settings.gameplay, "v26 Pro fields and settings survive the migration to v28", migrated.store);
+  check(migrated.store.pro === false && migrated.settings && migrated.settings.gameplay, "v26 Pro fields and settings survive the migration to v29", migrated.store);
   const again = migrateSave(JSON.parse(JSON.stringify(migrated)));
   check(again.store.adLevelsByMode.longNight === 3, "v28 ad-count migration runs only once", again.store.adLevelsByMode);
 }
@@ -968,18 +968,29 @@ try {
   check(/useTestStore is true/.test(run({ ALLOW_TEST_MONETIZATION: "1" })), "ALLOW_TEST_MONETIZATION doesn't let the Test Store through");
 
   const config = (revenueCat, admob = {}) => ({ ...MONETIZATION, revenueCat: { ...MONETIZATION.revenueCat, ...revenueCat }, admob: { ...MONETIZATION.admob, ...admob } });
-  const real = { useTestStore: false, iosApiKey: "appl_abc", androidApiKey: "goog_abc" };
+  const real = { useTestStore: false, iosApiKey: "appl_fixture01", androidApiKey: "goog_fixture01" };
   check(testStoreProblems(config(real)).length === 0, "real keys pass the Test Store check");
   check(/iosApiKey is a RevenueCat Test Store key/.test(testStoreProblems(config({ ...real, iosApiKey: "test_abc" })).join()), "a test_ key in iosApiKey is refused");
   check(/androidApiKey is a RevenueCat Test Store key/.test(testStoreProblems(config({ ...real, androidApiKey: "test_abc" })).join()), "a test_ key in androidApiKey is refused");
   check(MONETIZATION.legal.termsUrl === "https://swarmseasons.com/terms" && MONETIZATION.legal.privacyUrl === "https://swarmseasons.com/privacy", "Terms and Privacy point at swarmseasons.com");
   const placeholders = [...releaseProblems(config({ useTestStore: false })), ...releaseProblems({ ...config({ useTestStore: false }), legal: { termsUrl: "", privacyUrl: "" } })].join();
   check(/iosApiKey is a placeholder/.test(placeholders) && /test ID/.test(placeholders) && /testing is true/.test(placeholders), "release check refuses placeholders", placeholders);
-  check(/privacyUrl is empty/.test(placeholders), "release check wants a privacy policy link", placeholders);
-  const ready = { ...config(real, { testing: false, appId: { android: "ca-app-pub-1~1", ios: "ca-app-pub-1~2" }, rewardedUnit: { android: "ca-app-pub-1/1", ios: "ca-app-pub-1/2" }, interstitialUnit: { android: "ca-app-pub-1/3", ios: "ca-app-pub-1/4" } }), legal: { termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" } };
+  check(/privacyUrl is missing/.test(placeholders) && /termsUrl is missing/.test(placeholders), "release check wants https Terms and Privacy links", placeholders);
+  const blank = releaseProblems({
+    ...config({ useTestStore: false, iosApiKey: "", androidApiKey: "   " }, { testing: false, appId: { android: "", ios: "" }, rewardedUnit: { android: "", ios: "" }, interstitialUnit: { android: "", ios: "" } }),
+    legal: { termsUrl: "http://example.com/terms", privacyUrl: "not-a-url" },
+  }).join();
+  check(/iosApiKey is empty/.test(blank) && /androidApiKey is empty/.test(blank), "release check refuses blank platform keys", blank);
+  check(/admob.appId.android is empty/.test(blank) && /privacyUrl is missing/.test(blank) && /termsUrl is missing/.test(blank), "release check refuses blank ads and invalid legal URLs", blank);
+  const malformed = releaseProblems(config(real, { testing: false, appId: { android: "ca-app-pub-1~1", ios: "goog_wrong" }, rewardedUnit: { android: "unit", ios: "ca-app-pub-1234567890123456~1234567890" }, interstitialUnit: { android: "ca-app-pub-1234567890123456/1234567890", ios: "ca-app-pub-1234567890123456/1234567890" } })).join();
+  check(/malformed/.test(malformed), "release check refuses malformed AdMob IDs", malformed);
+  check(/same ID on Android and iOS/.test(malformed), "release check refuses the same unit ID on both platforms", malformed);
+  const swapped = releaseProblems(config({ useTestStore: false, iosApiKey: "goog_fixture01", androidApiKey: "appl_fixture01" })).join();
+  check(/not a valid appl_ key/.test(swapped) && /not a valid goog_ key/.test(swapped), "release check refuses wrong-platform RevenueCat keys", swapped);
+  const ready = { ...config(real, { testing: false, appId: { android: "ca-app-pub-1234567890123456~1234567890", ios: "ca-app-pub-1234567890123456~1234567891" }, rewardedUnit: { android: "ca-app-pub-1234567890123456/1234567890", ios: "ca-app-pub-1234567890123456/1234567891" }, interstitialUnit: { android: "ca-app-pub-1234567890123456/1234567892", ios: "ca-app-pub-1234567890123456/1234567893" } }), legal: { termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" } };
   check(releaseProblems(ready).length === 0 && testStoreProblems(ready).length === 0, "a fully configured release passes", releaseProblems(ready));
   check(revenueCatKey("ios") === MONETIZATION.revenueCat.testStoreApiKey && revenueCatKey("android") === MONETIZATION.revenueCat.testStoreApiKey, "Test Store key used on both platforms in development");
-  check(revenueCatKey("ios", config(real)) === "appl_abc" && revenueCatKey("android", config(real)) === "goog_abc", "platform keys used once the Test Store is off");
+  check(revenueCatKey("ios", config(real)) === "appl_fixture01" && revenueCatKey("android", config(real)) === "goog_fixture01", "platform keys used once the Test Store is off");
 }
 
 function memoryStorage() {
@@ -1567,7 +1578,7 @@ for (const [kind, pattern] of [
   old.store = { ...old.store, adsRemoved: true };
   for (const key of ["removeAdsOwned", "pro", "proProduct", "proExpiresAt", "proWillRenew", "proBonusDay", "proCredits"]) delete old.store[key];
   const migrated = migrateSave(JSON.parse(JSON.stringify(old)));
-  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 28, "save moves to the current version (v28)", migrated.version);
+  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 29, "save moves to the current version (v29)", migrated.version);
   check(migrated.settings.gameplay.hints === false, "v25 settings survive the v26 migration", migrated.settings);
   check(migrated.store.removeAdsOwned && migrated.store.adsRemoved && !migrated.store.pro && migrated.store.proBonusDay === "", "v25 Remove ads migrates", migrated.store);
   const again = migrateSave(JSON.parse(JSON.stringify({ ...migrated, store: { ...migrated.store, removeAdsOwned: false, adsRemoved: true, pro: true } })));

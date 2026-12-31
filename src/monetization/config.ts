@@ -278,20 +278,53 @@ export function testStoreProblems(config = MONETIZATION): string[] {
 export function releaseProblems(config = MONETIZATION): string[] {
   const problems: string[] = [];
   const { revenueCat, admob } = config;
-  for (const [name, key] of [
-    ["iosApiKey", revenueCat.iosApiKey],
-    ["androidApiKey", revenueCat.androidApiKey],
+  for (const [name, key, prefix] of [
+    ["iosApiKey", revenueCat.iosApiKey, "appl_"],
+    ["androidApiKey", revenueCat.androidApiKey, "goog_"],
   ] as const) {
-    if (key.includes("REPLACE")) problems.push(`revenueCat.${name} is a placeholder`);
+    const value = key.trim();
+    if (!value) problems.push(`revenueCat.${name} is empty`);
+    else if (value.includes("REPLACE")) problems.push(`revenueCat.${name} is a placeholder`);
+    else if (value.startsWith("test_")) problems.push(`revenueCat.${name} is a RevenueCat Test Store key`);
+    else if (!value.startsWith(prefix) || value.length < prefix.length + 8) problems.push(`revenueCat.${name} is not a valid ${prefix} key`);
+    else if (name === "iosApiKey" && value.startsWith("goog_")) problems.push("revenueCat.iosApiKey is an Android key");
+    else if (name === "androidApiKey" && value.startsWith("appl_")) problems.push("revenueCat.androidApiKey is an iOS key");
   }
-  const ids: Record<string, string> = {};
-  for (const group of ["appId", "rewardedUnit", "interstitialUnit"] as const) {
-    for (const [platform, id] of Object.entries(admob[group])) ids[`${group}.${platform}`] = id;
+  const appId = /^ca-app-pub-\d{16}~\d{10}$/;
+  const unitId = /^ca-app-pub-\d{16}\/\d{10}$/;
+  for (const platform of ["android", "ios"] as const) {
+    const app = admob.appId[platform]?.trim() ?? "";
+    if (!app) problems.push(`admob.appId.${platform} is empty`);
+    else if (app.startsWith("ca-app-pub-3940256099942544")) problems.push(`admob.appId.${platform} is Google's test ID`);
+    else if (!appId.test(app)) problems.push(`admob.appId.${platform} is malformed`);
+    for (const group of ["rewardedUnit", "interstitialUnit"] as const) {
+      const id = admob[group][platform]?.trim() ?? "";
+      const name = `${group}.${platform}`;
+      if (!id) problems.push(`admob.${name} is empty`);
+      else if (id.startsWith("ca-app-pub-3940256099942544")) problems.push(`admob.${name} is Google's test ID`);
+      else if (!unitId.test(id)) problems.push(`admob.${name} is malformed`);
+    }
   }
-  for (const [name, id] of Object.entries(ids)) {
-    if (id.startsWith("ca-app-pub-3940256099942544")) problems.push(`admob.${name} is Google's test ID`);
+  if (admob.appId.android && String(admob.appId.android) === String(admob.appId.ios)) problems.push("admob.appId uses the same ID on Android and iOS");
+  if (admob.rewardedUnit.android && String(admob.rewardedUnit.android) === String(admob.rewardedUnit.ios)) problems.push("admob.rewardedUnit uses the same ID on Android and iOS");
+  if (admob.interstitialUnit.android && String(admob.interstitialUnit.android) === String(admob.interstitialUnit.ios)) {
+    problems.push("admob.interstitialUnit uses the same ID on Android and iOS");
   }
   if (admob.testing) problems.push("admob.testing is true");
-  if (!/^https:\/\//.test(config.legal.privacyUrl)) problems.push("legal.privacyUrl is empty (subscriptions need a privacy policy link)");
+  for (const [name, url] of [
+    ["privacyUrl", config.legal.privacyUrl],
+    ["termsUrl", config.legal.termsUrl],
+  ] as const) {
+    if (!isHttpsUrl(url)) problems.push(`legal.${name} is missing or not an https URL`);
+  }
   return problems;
+}
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
 }

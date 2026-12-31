@@ -4,7 +4,9 @@ import { SAVE_VERSION } from "../src/data.ts";
 import { migrateSave, newGame } from "../src/game.ts";
 import { decide, fingerprint, hasProgress, mergePurchases, metaFor, moreProgress } from "../src/account/sync.ts";
 import { Monetization } from "../src/monetization/controller.ts";
-import { emptyLedger, grantTransaction, reconcile } from "../src/monetization/ledger.ts";
+import { dropLatestQuote, emptyLedger, grantTransaction, quotePack, reconcile } from "../src/monetization/ledger.ts";
+import { buy } from "../src/game.ts";
+import { undoPurchase } from "../src/sell.ts";
 import { MONETIZATION } from "../src/monetization/config.ts";
 
 let failures = 0;
@@ -141,7 +143,7 @@ function reloadAndReplay(merged, ids) {
   v26.store = { ...emptyLedger(0), grantedTx: ["old-1"], boughtCredits: 1200 };
   delete v26.store.grants;
   const migrated = migrateSave(v26);
-  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 28, "saves move to v28", migrated.version);
+  check(migrated.version === SAVE_VERSION && SAVE_VERSION === 29, "saves move to v29", migrated.version);
   check(JSON.stringify(migrated.store.grants) === "{}" && migrated.store.grantedTx[0] === "old-1" && migrated.store.boughtCredits === 1200, "v27 keeps older purchases, with no invented amounts", migrated.store);
   check(JSON.stringify(migrateSave(clone(migrated)).store) === JSON.stringify(migrated.store), "the v27 step runs once (a second load changes nothing)");
 }
@@ -154,7 +156,7 @@ function reloadAndReplay(merged, ids) {
   v27.store = { ...emptyLedger(0), grantedTx: ["paid-1"], boughtCredits: 1200, grants: { "paid-1": { credits: 1200 } }, wavesSinceInterstitial: 3 };
   delete v27.store.adLevelsByMode;
   const migrated = migrateSave(v27);
-  check(migrated.version === 28 && migrated.store.grants["paid-1"].credits === 1200, "v27 grants survive the v28 migration", migrated.store.grants);
+  check(migrated.version === 29 && migrated.store.grants["paid-1"].credits === 1200, "v27 grants survive the v28 migration", migrated.store.grants);
   check(migrated.store.adLevelsByMode.longNight === 3, "v28 seeds the legacy ad count after grants", migrated.store.adLevelsByMode);
   check(JSON.stringify(migrateSave(clone(migrated)).store) === JSON.stringify(migrated.store), "the v28 ad-count step runs once");
 }
@@ -214,6 +216,72 @@ function reloadAndReplay(merged, ids) {
   const same = JSON.stringify(nothing);
   mergePurchases(nothing, clone(played));
   check(JSON.stringify(nothing) === same, "identical ledgers change nothing");
+}
+{
+  // Winter Pocket quoted at 10,200 must keep that amount after the Spring yard is kept.
+  const pocket = POCKET;
+  const winter = save((s) => {
+    Object.assign(s, clone(furtherCloud));
+    s.season = 4;
+    s.store = emptyLedger(0);
+    quotePack(s, pocket);
+  });
+  check(winter.store.quotes[pocket] === 10200, "Winter Pocket quotes 10,200", winter.store.quotes);
+  for (const [label, keptSave, otherSave] of [
+    ["keeping the Spring yard", played, winter],
+    ["keeping the Winter yard", winter, played],
+  ]) {
+    const kept = clone(keptSave);
+    kept.store = kept.store?.quotes ? kept.store : emptyLedger(0);
+    if (keptSave === played) kept.store = emptyLedger(0);
+    const before = kept.credits;
+    const result = mergePurchases(kept, otherSave);
+    check(result.ok, `${label}: pending Winter quote can merge`, result);
+    check(kept.store.quotes[pocket] === 10200, `${label}: the Winter quote is preserved`, kept.store);
+    const loaded = migrateSave(clone(kept));
+    const granted = grantTransaction(loaded, tx("winter-pocket", pocket));
+    check(granted === 10200 && loaded.credits === before + 10200, `${label}: delivery grants the quoted 10,200`, { granted, credits: loaded.credits, before });
+    check(grantTransaction(loaded, tx("winter-pocket", pocket)) === 0, `${label}: replay grants nothing`);
+  }
+  const queued = clone(winter);
+  quotePack(queued, pocket);
+  const spring = clone(played);
+  spring.store = emptyLedger(0);
+  check(mergePurchases(spring, queued).ok && spring.store.quotes[pocket] === 10200 && spring.store.queuedQuotes[pocket]?.[0] === 10200, "queued Winter quotes carry over", spring.store);
+  dropLatestQuote(spring, pocket);
+  check(spring.store.quotes[pocket] === 10200 && !spring.store.queuedQuotes, "cancelling the newest checkout drops only that quote", spring.store);
+  const clashA = clone(played);
+  clashA.store = emptyLedger(0);
+  quotePack(clashA, pocket);
+  const clashB = clone(winter);
+  const clashBefore = JSON.stringify(clashA);
+  check(!mergePurchases(clashA, clashB).ok && JSON.stringify(clashA) === clashBefore, "two yards with different pending Pocket checkouts defer the choice");
+}
+{
+  // Paid Starter Bundle helpers survive Undo of ordinary Shed purchases after a merge.
+  for (const keepLocal of [true, false]) {
+    const keptYard = save((s) => {
+      Object.assign(s, clone(keepLocal ? played : furtherCloud));
+      s.phase = "shed";
+      s.credits = 100000;
+      s.bugBombs = 0;
+      s.patchKits = 0;
+      s.undo = [];
+      s.store = emptyLedger(0);
+    });
+    buy(keptYard, "bugBomb");
+    buy(keptYard, "patchKit");
+    const otherYard = bought(keepLocal ? furtherCloud : played, [["starter-undo", STARTER]]);
+    const merged = clone(keptYard);
+    const result = mergePurchases(merged, otherYard);
+    check(result.ok && merged.bugBombs === 4 && merged.patchKits === 4, `${keepLocal ? "local" : "cloud"} kept: helpers are 4 of each after merge`, { bombs: merged.bugBombs, kits: merged.patchKits });
+    const loaded = migrateSave(clone(merged));
+    loaded.phase = "shed";
+    undoPurchase(loaded);
+    undoPurchase(loaded);
+    check(loaded.bugBombs === 3 && loaded.patchKits === 3, `${keepLocal ? "local" : "cloud"} kept: Undo leaves the paid 3 of each`, { bombs: loaded.bugBombs, kits: loaded.patchKits, undo: loaded.undo.length });
+    check(loaded.store.grantedTx.includes("starter-undo"), "the paid bundle stays recorded after Undo");
+  }
 }
 
 // --- RevenueCat account link ---------------------------------------------------------------------------------

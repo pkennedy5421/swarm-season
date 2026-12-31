@@ -173,6 +173,8 @@ export interface Shot {
   slow: boolean;
   seek: boolean;
   life: number;
+  /** Starting lifetime, so art can age a shot after travel times change. */
+  maxLife?: number;
   /** Bugs this shot has already hit. Drone darts carry it so each pierce lands on a different bug. */
   hits?: number[];
 }
@@ -1645,6 +1647,7 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
   const dy = aimY - oy;
   const len = Math.hypot(dx, dy) || 1;
   const speed = state.gunId === "spud" ? 280 : state.gunId === "firework" ? 320 : 430;
+  const life = playerShotLife(state.gunId, speed, Boolean(gun.seek));
   const angles = gun.spread ? [-gun.spread, 0, gun.spread] : [0];
   const base = Math.atan2(dy / len, dx / len);
   for (const a of angles) {
@@ -1664,10 +1667,28 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
       burn: gun.burn ? 1.5 : 0,
       slow: Boolean(gun.slow),
       seek: Boolean(gun.seek),
-      life: gun.seek ? 1.6 : 1.2,
+      life,
+      maxLife: life,
       ...(state.gunId === "drone" ? { hits: [] } : {}),
     });
   }
+}
+
+/** Muzzle height used when firing the player's gun. */
+const GUN_MUZZLE_Y = 668;
+/** Spud Lobber keeps its short lob; other player shots stay live until they leave the yard. */
+const SPUD_SHOT_LIFE = 1.2;
+
+/**
+ * How long a player shot stays in the air.
+ * Straight shots at 430 speed used to expire after 1.2s, 516 units up from the muzzle,
+ * which is the BETA lawn mark at y≈152. They now last long enough to leave the play area.
+ */
+function playerShotLife(gunId: GunId, speed: number, seek: boolean): number {
+  if (gunId === "spud") return SPUD_SHOT_LIFE;
+  const halfLane = Math.max(laneWidth(), W) / 2 + 24;
+  const reach = Math.hypot(halfLane, GUN_MUZZLE_Y + 10);
+  return Math.max(seek ? 1.6 : 1.2, reach / Math.max(speed, 1) + 0.12);
 }
 
 /** A standing Granny bridge under the crosshair, matching where it's drawn. */

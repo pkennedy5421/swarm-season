@@ -65,7 +65,7 @@ import {
   type DailyGoal,
   type GuideEntry,
 } from "./guide";
-import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_SLOTS, decoyPosition, fenceRow, roofGun2At, roofGunAt, type PieceId } from "./layout";
+import { ARRANGE_PIECES, FENCE_Y, FENCE2_Y, FENCE3_Y, HOUSE_SLOTS, decoyPosition, fenceRow, houseGunAt, roofGun2At, roofGunAt, type PieceId } from "./layout";
 import { NIGHT, bugVisible, nightAttack, sight } from "./night";
 import { SEASONS, seasonAfterClearing, seasonName, seasonReached } from "./seasons";
 import { WEEKLY_PAY, weekKey, weeklyBeaten, weeklyLevel, weeklyUnlocked, weeklyWave, withBlueprint } from "./weekly";
@@ -1626,8 +1626,9 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
   if (state.fireCd > 0) return;
   const stats = gunPower(state);
   state.fireCd = stats.interval;
-  const ox = laneCenterX();
-  const oy = 668;
+  const muzzle = houseGunAt(state.houseTier);
+  const ox = muzzle.x;
+  const oy = muzzle.y;
   let aimX = state.aimX;
   let aimY = state.aimY;
   const gun = GUNS[state.gunId];
@@ -1642,7 +1643,7 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
   const dy = aimY - oy;
   const len = Math.hypot(dx, dy) || 1;
   const speed = state.gunId === "spud" ? 280 : state.gunId === "firework" ? 320 : 430;
-  const life = playerShotLife(state.gunId, speed, Boolean(gun.seek));
+  const life = playerShotLife(state.gunId, speed, Boolean(gun.seek), oy);
   const angles = gun.spread ? [-gun.spread, 0, gun.spread] : [0];
   const base = Math.atan2(dy / len, dx / len);
   for (const a of angles) {
@@ -1669,8 +1670,6 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
   }
 }
 
-/** Muzzle height used when firing the player's gun. */
-const GUN_MUZZLE_Y = 668;
 /** Spud Lobber keeps its short lob; other player shots stay live until they leave the yard. */
 const SPUD_SHOT_LIFE = 1.2;
 
@@ -1679,10 +1678,10 @@ const SPUD_SHOT_LIFE = 1.2;
  * Straight shots at 430 speed used to expire after 1.2s, 516 units up from the muzzle,
  * which is the BETA lawn mark at y≈152. They now last long enough to leave the play area.
  */
-function playerShotLife(gunId: GunId, speed: number, seek: boolean): number {
+function playerShotLife(gunId: GunId, speed: number, seek: boolean, muzzleY: number): number {
   if (gunId === "spud") return SPUD_SHOT_LIFE;
   const halfLane = Math.max(laneWidth(), W) / 2 + 24;
-  const reach = Math.hypot(halfLane, GUN_MUZZLE_Y + 10);
+  const reach = Math.hypot(halfLane, muzzleY + 10);
   return Math.max(seek ? 1.6 : 1.2, reach / Math.max(speed, 1) + 0.12);
 }
 
@@ -1750,12 +1749,13 @@ function fireLance(state: GameState, dt: number, fireHeldGun: boolean): void {
     }
   }
   // visual beam shot
+  const muzzle = houseGunAt(state.houseTier);
   state.shots.push({
     look: "lance",
-    x: laneCenterX(),
-    y: 668,
-    vx: (target.x - laneCenterX()) * 8,
-    vy: (target.y - 668) * 8,
+    x: muzzle.x,
+    y: muzzle.y,
+    vx: (target.x - muzzle.x) * 8,
+    vy: (target.y - muzzle.y) * 8,
     damage: 0,
     from: "gun",
     pierce: 9,

@@ -110,7 +110,7 @@ import {
   getPaintKit,
   yardTextureForWave,
 } from "./paint";
-import { drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
+import { drawHouseGun, drawRoofMounts, drawSearchlights, drawYardDecals, yardPieces } from "./defenses";
 import { sight } from "./night";
 import { drawNight, drawNightBanner, nightCue, nightNote } from "./nightView";
 import { placeCopy, placeKind, placedSpots, putBack, roomFor, slotOf, storeCopy, storedCopies } from "./arrange";
@@ -924,6 +924,7 @@ function draw(): void {
   }
   drawYard();
   drawHouse();
+  drawHouseGun(ctx, state);
   const arranging = state.phase === "arrange";
   if (arranging) {
     drawYardDecals(ctx, state, true);
@@ -965,7 +966,7 @@ function draw(): void {
     drawBug(bug);
   }
   drawFenceChips(ctx, state.fenceChips);
-  drawShots(ctx, state.shots, state.time);
+  drawShots(ctx, state.shots, state.time, state.houseTier);
   for (const flash of state.zapFlashes) drawZapFlash(flash);
   drawBlastAir(ctx);
   ctx.save();

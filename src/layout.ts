@@ -95,6 +95,31 @@ export function houseHealthY(_tier: number, houseTop: number): number {
   return Math.max(586, houseTop - 10);
 }
 
+/** Player house gun: painted reach around its mount on the house front. */
+export const HOUSE_GUN_ART = { hw: 14, above: 15, below: 8 };
+
+/** House gun size follows the house, so it stays on the front of every tier and view. */
+export function houseGunScale(tier: number): number {
+  const [left, , right] = houseBounds(tier);
+  return Math.min(1.2, Math.max(0.7, (right - left) / 168));
+}
+
+/**
+ * The held gun's mount and shot origin: centered on the house front, above the door.
+ * Shots used to leave a fixed yard point that sat above some short houses.
+ */
+export function houseGunAt(tier: number): { x: number; y: number } {
+  const [left, top, right, bottom] = houseBounds(tier);
+  return { x: (left + right) / 2, y: top + (bottom - top) * 0.78 };
+}
+
+/** Full painted bounds of the house gun at rest, barrel pointing up the yard. */
+export function houseGunRect(tier: number): [number, number, number, number] {
+  const at = houseGunAt(tier);
+  const s = houseGunScale(tier);
+  return [at.x - HOUSE_GUN_ART.hw * s, at.y - HOUSE_GUN_ART.above * s, at.x + HOUSE_GUN_ART.hw * s, at.y + HOUSE_GUN_ART.below * s];
+}
+
 export type PieceId =
   | "glue"
   | "saltRing"

@@ -4,14 +4,15 @@
 
 import { LIGHT, groundShadow } from "./depth";
 import type { Shot, ShotLook } from "./game";
-import { laneCenterX, pieceScale } from "./yard";
+import { houseGunAt } from "./layout";
+import { pieceScale } from "./yard";
 
 /** Backing pixels per world unit, so sprites stay sharp on dense screens. */
 const RES = 3;
 /** How far above the lawn shots fly, which sets how far their shadows fall. */
 const FLY_HEIGHT = 26;
-function lanceMuzzle(): { x: number; y: number } {
-  return { x: laneCenterX(), y: 668 };
+function lanceMuzzle(tier: number): { x: number; y: number } {
+  return houseGunAt(tier);
 }
 
 interface Sprite {
@@ -360,12 +361,12 @@ const LANCE_HOLD = 0.06;
 let beam: { x: number; y: number; time: number } | null = null;
 
 /** The lance's visual shot is a fast mover whose velocity encodes its target; draw it as a beam. */
-function drawLance(ctx: CanvasRenderingContext2D, x: number, y: number, glint: Sprite, alpha: number): void {
+function drawLance(ctx: CanvasRenderingContext2D, x: number, y: number, glint: Sprite, alpha: number, tier: number): void {
   ctx.save();
   ctx.lineCap = "round";
   ctx.globalAlpha = alpha;
   ctx.beginPath();
-  const muzzle = lanceMuzzle();
+  const muzzle = lanceMuzzle(tier);
   ctx.moveTo(muzzle.x, muzzle.y);
   ctx.lineTo(x, y);
   ctx.strokeStyle = "rgba(60,235,190,0.3)";
@@ -397,7 +398,7 @@ const SHADOWS: Partial<Record<ShotLook, { rx: number; ry: number; alpha: number 
 };
 
 /** `time` is the sim clock, so a paused yard keeps its beam and a new wave drops it. */
-export function drawShots(ctx: CanvasRenderingContext2D, shots: Shot[], time: number): void {
+export function drawShots(ctx: CanvasRenderingContext2D, shots: Shot[], time: number, houseTier = 1): void {
   const held = beam && time >= beam.time && time - beam.time < LANCE_HOLD ? beam : null;
   if (!shots.length && !held) return;
   const art = (sprites ??= buildSprites());
@@ -414,9 +415,9 @@ export function drawShots(ctx: CanvasRenderingContext2D, shots: Shot[], time: nu
       continue;
     }
     if (look === "lance") {
-      const muzzle = lanceMuzzle();
+      const muzzle = lanceMuzzle(houseTier);
       beam = { x: muzzle.x + shot.vx / 8, y: muzzle.y + shot.vy / 8, time };
-      drawLance(ctx, beam.x, beam.y, art.glint, 0.55 + 0.45 * Math.min(1, shot.life / 0.08));
+      drawLance(ctx, beam.x, beam.y, art.glint, 0.55 + 0.45 * Math.min(1, shot.life / 0.08), houseTier);
       continue;
     }
     const { x, y } = shot;
@@ -460,5 +461,5 @@ export function drawShots(ctx: CanvasRenderingContext2D, shots: Shot[], time: nu
         break;
     }
   }
-  if (held && !shots.some((shot) => shot.look === "lance")) drawLance(ctx, held.x, held.y, art.glint, 0.6);
+  if (held && !shots.some((shot) => shot.look === "lance")) drawLance(ctx, held.x, held.y, art.glint, 0.6, houseTier);
 }

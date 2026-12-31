@@ -95,7 +95,7 @@ export class SwarmSeasonStack extends cdk.Stack {
 
     const distribution = new cloudfront.Distribution(this, "SiteCdn", {
       defaultRootObject: "index.html",
-      comment: `Swarm Season ${stage} site`,
+      comment: `Swarm Seasons ${stage} site`,
       domainNames: [siteHost],
       certificate,
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
@@ -158,8 +158,8 @@ export class SwarmSeasonStack extends cdk.Stack {
       signInAliases: { email: true },
       autoVerify: { email: true },
       userVerification: {
-        emailSubject: `Your Swarm Season ${stage} code`,
-        emailBody: "Your Swarm Season verification code is {####}.",
+        emailSubject: `Your Swarm Seasons ${stage} code`,
+        emailBody: "Your Swarm Seasons verification code is {####}.",
         emailStyle: cognito.VerificationEmailStyle.CODE,
       },
       standardAttributes: { email: { required: true, mutable: true } },

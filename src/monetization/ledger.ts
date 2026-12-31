@@ -23,7 +23,7 @@ export interface StoreLedger {
   adsRemoved: boolean;
   /** Last known Remove ads (`no_ads`) entitlement on its own. */
   removeAdsOwned: boolean;
-  /** Last known Swarm Season Pro entitlement. */
+  /** Last known Swarm Seasons Pro entitlement. */
   pro: boolean;
   /** Store product behind the active Pro entitlement ("" when none). */
   proProduct: string;

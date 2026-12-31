@@ -1,4 +1,4 @@
-# Swarm Season AWS hosting (CDK)
+# Swarm Seasons AWS hosting (CDK)
 
 Stacks in `us-east-1`. Game hostnames follow `<stage>.swarmseasons.com` in hosted zone `Z0672804182O6NL9PF4L6`:
 
@@ -91,7 +91,7 @@ The game reads `/account-config.json`, which the deploy writes from the stack's 
 
 You need a Google Cloud project. The *auth domain* is the `AuthDomain` output: `swarm-season-dev-players.auth.us-east-1.amazoncognito.com`.
 
-1. In the [Google Cloud console](https://console.cloud.google.com/), open **Google Auth Platform**, then **Branding**. Set the app name (Swarm Season), a support email and the logo, and add `amazoncognito.com` and `swarmseasons.com` under **Authorized domains**.
+1. In the [Google Cloud console](https://console.cloud.google.com/), open **Google Auth Platform**, then **Branding**. Set the app name (Swarm Seasons), a support email and the logo, and add `amazoncognito.com` and `swarmseasons.com` under **Authorized domains**.
 2. Under **Audience**, choose **External**. While the app is in **Testing**, only the test users listed there can sign in; select **Publish app** when it's ready for everyone.
 3. Under **Data Access**, add the scopes `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`.
 4. Under **Clients**, select **Create client**, choose **Web application**, and set:
@@ -113,13 +113,13 @@ You need a Google Cloud project. The *auth domain* is the `AuthDomain` output: `
 You need the paid Apple Developer account that owns `com.pkennedy.swarmseason`. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list):
 
 1. **App ID:** open the `com.pkennedy.swarmseason` identifier, turn on **Sign in with Apple** (as a primary App ID), and save.
-2. **Services ID:** select **+**, choose **Services IDs**, and register one, for example description "Swarm Season sign-in" and identifier `com.pkennedy.swarmseason.signin`. Open it, turn on **Sign in with Apple**, select **Configure**, and set:
+2. **Services ID:** select **+**, choose **Services IDs**, and register one, for example description "Swarm Seasons sign-in" and identifier `com.pkennedy.swarmseason.signin`. Open it, turn on **Sign in with Apple**, select **Configure**, and set:
    - **Primary App ID:** `com.pkennedy.swarmseason`
    - **Domains and Subdomains:** `swarm-season-dev-players.auth.us-east-1.amazoncognito.com`
    - **Return URLs:** `https://swarm-season-dev-players.auth.us-east-1.amazoncognito.com/oauth2/idpresponse`
 
    Select **Next**, **Done**, **Continue**, then **Save**.
-3. **Key:** under **Keys**, select **+**, name it (for example "Swarm Season sign-in"), turn on **Sign in with Apple**, select **Configure**, choose the primary App ID, and register it. Download the `.p8` file (Apple offers it only once) and note the **Key ID**.
+3. **Key:** under **Keys**, select **+**, name it (for example "Swarm Seasons sign-in"), turn on **Sign in with Apple**, select **Configure**, choose the primary App ID, and register it. Download the `.p8` file (Apple offers it only once) and note the **Key ID**.
 4. **Team ID:** shown under **Membership details**, and at the top right of the developer site.
 5. Store the private key in Secrets Manager:
 

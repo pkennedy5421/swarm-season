@@ -209,7 +209,7 @@ export class AccountView {
     }
     if (this.screen === "delete" && a.session) {
       return `<h1 id="account-title">Delete account?</h1>
-        <p>This permanently deletes your Swarm Season account (<strong>${esc(a.session.email)}</strong>) and its cloud save. It can't be undone.</p>
+        <p>This permanently deletes your Swarm Seasons account (<strong>${esc(a.session.email)}</strong>) and its cloud save. It can't be undone.</p>
         <p class="muted">Your yard on this device stays. Store purchases belong to your Apple or Google account: use Restore purchases to get them back. Deleting the account doesn't cancel a subscription; manage that in the App Store or Google Play.</p>
         ${this.messages()}
         <div class="panel-actions">

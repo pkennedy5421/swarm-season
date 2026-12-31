@@ -4,7 +4,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // Change it before the first store upload if you want a different one; it cannot change afterwards.
 const config: CapacitorConfig = {
   appId: "com.pkennedy.swarmseason",
-  appName: "Swarm Season",
+  appName: "Swarm Seasons",
   webDir: "dist",
   backgroundColor: "#141a12",
   android: {

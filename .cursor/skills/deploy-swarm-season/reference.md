@@ -1,4 +1,4 @@
-# Deploy Swarm Season reference
+# Deploy Swarm Seasons reference
 
 Read [SKILL.md](SKILL.md) first. This file holds the longer command lists, smoke steps, and the report template.
 

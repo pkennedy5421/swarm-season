@@ -1,6 +1,6 @@
 # Purchases and ads (Android and iOS)
 
-The native apps sell Credit packs, a Remove ads unlock and the **Swarm Season Pro** tier through
+The native apps sell Credit packs, a Remove ads unlock and the **Swarm Seasons Pro** tier through
 [RevenueCat](https://www.revenuecat.com) (`@revenuecat/purchases-capacitor` 15.5.2, with
 `@revenuecat/purchases-capacitor-ui` 15.5.2 for the Paywall and Customer Center; the UI package pins the
 same core version, and both need `@capacitor/core` 8 or newer), and show Google AdMob ads
@@ -51,10 +51,10 @@ US price differs).
   non-consumable, so the store refuses a second purchase. Its Credits and helpers come only with a purchase
   made on this install; Restore on a new install brings back the gnome and hides the offer. The gnome is
   recorded in the save (`store.cosmetics`); showing it in the yard needs art and comes in a later PR.
-- **Swarm Season Pro** (entitlement `swarm_season_pro`): the Store's first cards. While Pro is inactive
+- **Swarm Seasons Pro** (entitlement `swarm_season_pro`): the Store's first cards. While Pro is inactive
   the Store lists one row per package in the default offering (Monthly, Yearly, Lifetime), bought with
   `purchasePackage`, under an auto-renewal notice with Terms and Privacy links. Above them:
-  - **No published paywall** (the project today): a Swarm Season Pro header card that explains Pro, with
+  - **No published paywall** (the project today): a Swarm Seasons Pro header card that explains Pro, with
     no button; the plan rows are the way to buy. Without a published paywall the native SDK would show
     RevenueCat's generic fallback paywall, so the game doesn't open it.
   - **Published paywall**, signalled by the offering metadata `{"paywall_published": true}` (the SDK
@@ -219,14 +219,14 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
      `swarm_credits_crate` ($9.99), `swarm_credits_barrel` ($19.99), `swarm_credits_barn` ($49.99),
      `swarm_credits_silo` ($99.99), each described with "Credits scale with your current season";
    - three **Non-Consumable** items `swarm_starter_bundle` ($2.99), `swarm_remove_ads` ($2.99) and
-     `lifetime` ($99.99, display name "Swarm Season Pro Lifetime");
+     `lifetime` ($99.99, display name "Swarm Seasons Pro Lifetime");
    - pick each price from Apple's price-point list with the US as the base storefront;
    - for each: price, display name and description, and a review screenshot of the Store tab. The first
      in-app purchases must be submitted together with an app version.
-5. **Monetization > Subscriptions:** create a subscription group **Swarm Season Pro**, then two
+5. **Monetization > Subscriptions:** create a subscription group **Swarm Seasons Pro**, then two
    auto-renewable subscriptions in it:
-   - `monthly`: duration 1 month, $9.99, display name "Swarm Season Pro Monthly";
-   - `yearly`: duration 1 year, $79.99, display name "Swarm Season Pro Yearly".
+   - `monthly`: duration 1 month, $9.99, display name "Swarm Seasons Pro Monthly";
+   - `yearly`: duration 1 year, $79.99, display name "Swarm Seasons Pro Yearly".
    Put Yearly at a higher level than Monthly in the group (level 1 is the highest) so switching between
    them is an upgrade or downgrade, not a second subscription. For each add a localized description
    ("No ads and a daily Credit bonus"), a review screenshot of the Store tab, and the group's localized
@@ -271,7 +271,7 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 
 ### 3. RevenueCat
 
-1. Create a free account and a project "Swarm Season".
+1. Create a free account and a project "Swarm Seasons".
 2. Add an **App Store app** (bundle ID, the In-App Purchase key .p8 with Issuer and Key IDs, and the App
    Store Connect API key) and a **Play Store app** (package `com.pkennedy.swarmseason`, the service account
    JSON).
@@ -283,7 +283,7 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
    anonymous users a reinstall could never restore Remove ads or Pro Lifetime.
 4. **Entitlements:**
    - `no_ads`: attach `swarm_remove_ads` from both stores;
-   - `swarm_season_pro` (display name "Swarm Season Pro"): attach `monthly`, `yearly` and `lifetime` from
+   - `swarm_season_pro` (display name "Swarm Seasons Pro"): attach `monthly`, `yearly` and `lifetime` from
      both stores (the Test Store's are already attached, step 6).
    The Starter Bundle and Credit packs get no entitlement.
 5. **Offerings:** the offering `default` ("The standard set of packages") exists and is the current
@@ -310,7 +310,7 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
       picker), **Generate with AI**, or **Create from scratch**.
    2. Attach the `default` offering in the editor's settings.
    3. Design it to match the game: the dark green `#24301c` background and gold `#d9a63a` buttons from
-      the app icon; the title "Swarm Season Pro"; feature lines "No ads between waves", "+500 Credits
+      the app icon; the title "Swarm Seasons Pro"; feature lines "No ads between waves", "+500 Credits
       every day you play (more in later seasons)" and "Support a small indie game"; preselect **Annual**
       and show its saving against Monthly (the `{{ relative_discount }}` variable). Check device, light
       and dark previews.

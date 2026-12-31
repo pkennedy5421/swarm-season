@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Swarm Season</string>
+	<string>Swarm Seasons</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -29,7 +29,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>Swarm Season uses this to show ads that are more relevant to you. The game plays the same either way.</string>
+	<string>Swarm Seasons uses this to show ads that are more relevant to you. The game plays the same either way.</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>

@@ -1,13 +1,13 @@
 # Mobile release (Android and iOS)
 
-Swarm Season ships to Google Play and the App Store as a [Capacitor](https://capacitorjs.com) app: the
+Swarm Seasons ships to Google Play and the App Store as a [Capacitor](https://capacitorjs.com) app: the
 normal Vite build (`dist/`) is copied into the native projects in `android/` and `ios/` and runs offline
 in the system WebView. Gameplay code is the same as the web version.
 
 - App ID: `com.pkennedy.swarmseason` (in `capacitor.config.ts`, `android/app/build.gradle` and the
   Xcode project). **Change it before the first store upload if you want a different one**; after
   that it is permanent for each store.
-- App name: "Swarm Season".
+- App name: "Swarm Seasons".
 - Phones are locked to portrait (the game's phone layout is a tall 390×780 frame). iPad allows every
   orientation, which Apple requires for iPad multitasking; landscape on iPad uses the wide yard.
   Android 16+ ignores the portrait lock on large screens (600dp+); the wide layout covers that too.

@@ -1,7 +1,7 @@
 ---
 name: deploy-swarm-season
 description: >-
-  Deploys or publishes Swarm Season after Peter explicitly approves. Use when
+  Deploys or publishes Swarm Seasons after Peter explicitly approves. Use when
   asked to deploy, publish, or release the game, including grok.bot
   (https://swarm-season.apps.grok.bot), AWS dev (https://dev.swarmseasons.com),
   AWS QA (https://qa.swarmseasons.com), AWS prod (https://swarmseasons.com/play),
@@ -11,9 +11,9 @@ description: >-
   post-deploy smoke test.
 ---
 
-# Deploy Swarm Season
+# Deploy Swarm Seasons
 
-Use this when Peter asks to deploy, publish, or release Swarm Season. Commands, smoke steps, and the report template are in [reference.md](reference.md). Existing docs: [AGENTS.md](../../../AGENTS.md), [infra/README.md](../../../infra/README.md), [docs/accounts.md](../../../docs/accounts.md), [docs/mobile-release.md](../../../docs/mobile-release.md).
+Use this when Peter asks to deploy, publish, or release Swarm Seasons. Commands, smoke steps, and the report template are in [reference.md](reference.md). Existing docs: [AGENTS.md](../../../AGENTS.md), [infra/README.md](../../../infra/README.md), [docs/accounts.md](../../../docs/accounts.md), [docs/mobile-release.md](../../../docs/mobile-release.md).
 
 ## Approval and source
 

@@ -71,7 +71,7 @@ const GUN_COUNTERS: Partial<Record<GunId, { test: Counter; use: string }>> = {
   zap: { test: (b) => Boolean(b.flying), use: "Chains lightning between bugs" },
   torch: { test: (b) => Boolean(b.web || b.spore || b.split), use: "Burns and slows bugs" },
   firework: { test: (b) => Boolean(b.flying), use: "Homing rockets chase flying bugs" },
-  lance: { test: (b) => Boolean(b.boss || b.crystal), use: "Focused beam for bosses and tough bugs" },
+  lance: { test: (b) => Boolean(b.boss || b.crystal), use: "Aimed beam for bosses and tough bugs" },
   hail: { test: (b) => Boolean(b.charge || b.dash || b.flying), use: "Chills and spreads across a crowd" },
 };
 

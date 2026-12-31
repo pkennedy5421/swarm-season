@@ -434,6 +434,8 @@ export const SPRINKLER_RANGE = 70;
 export function sprinklerRange(): number {
   return SPRINKLER_RANGE;
 }
+/** Screen distance from the crosshair within which the Glow Lance can hit a bug. */
+export const LANCE_AIM_REACH = 70;
 export const RUMBLE_SPOTS = [
   { x: 90, y: 460 },
   { x: 195, y: 500 },
@@ -1686,8 +1688,9 @@ function fireLance(state: GameState, dt: number, fireHeldGun: boolean): void {
     return;
   }
   let target = state.bugs.find((bug) => bug.alive && bug.id === state.lanceTargetId) ?? null;
-  if (!target || dist(target.x, target.y, state.aimX, state.aimY) > 70) {
-    target = nearestBug(state, state.aimX, state.aimY, false);
+  if (!target || dist(target.x, target.y, state.aimX, state.aimY) > LANCE_AIM_REACH) {
+    // Hit only a bug within aim reach of the crosshair.
+    target = nearestBugInRange(state, state.aimX, state.aimY, LANCE_AIM_REACH, false, false, false);
     state.lanceHold = 0;
     state.lanceTargetId = target?.id ?? 0;
   } else {

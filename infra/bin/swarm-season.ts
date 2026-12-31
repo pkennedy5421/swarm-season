@@ -23,14 +23,16 @@ new SwarmSeasonStack(app, "SwarmSeasonQaStack", {
   description: `Swarm Season QA: static S3/CloudFront site at ${stageHost("qa")}`,
 });
 
-new SwarmSeasonStack(app, "SwarmSeasonProdStack", {
+const prod = new SwarmSeasonStack(app, "SwarmSeasonProdStack", {
   env,
   stage: "prod",
   terminationProtection: true,
-  description: `Swarm Season prod: static S3/CloudFront site at ${stageHost("prod")}`,
+  description: `Swarm Season prod: game bucket for ${stageHost("prod")} and https://swarmseasons.com/play`,
 });
 
-new SwarmSeasonSiteStack(app, "SwarmSeasonSiteStack", {
+const site = new SwarmSeasonSiteStack(app, "SwarmSeasonSiteStack", {
   env,
-  description: "Swarm Season home site: landing page, Terms of Use, and Privacy Policy at swarmseasons.com",
+  prodGameBucketName: prod.siteBucket.bucketName,
+  description: "Swarm Season home site: marketing page at swarmseasons.com, game at swarmseasons.com/play",
 });
+site.addStackDependency(prod);

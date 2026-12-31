@@ -6,8 +6,8 @@ Stacks in `us-east-1`. Game hostnames follow `<stage>.swarmseasons.com` in hoste
 |-------|----------|-------|
 | `SwarmSeasonDevStack` | https://dev.swarmseasons.com | Live. Destroying the stack deletes the pool and saves table. |
 | `SwarmSeasonQaStack` | https://qa.swarmseasons.com | Defined in CDK. Not created until a first deploy is approved. |
-| `SwarmSeasonProdStack` | https://prod.swarmseasons.com | Defined in CDK. Termination protection, deletion protection, and RETAIN on the pool, saves table, site bucket, and API logs. |
-| `SwarmSeasonSiteStack` | https://swarmseasons.com | Home site in `site/`: landing page, [Terms of Use](https://swarmseasons.com/terms), and [Privacy Policy](https://swarmseasons.com/privacy). See [Home site](#home-site-swarmseasonscom). |
+| `SwarmSeasonProdStack` | https://swarmseasons.com/play | Public game URL. The stack still owns `prod.swarmseasons.com`. Termination protection, deletion protection, and RETAIN on the pool, saves table, site bucket, and API logs. |
+| `SwarmSeasonSiteStack` | https://swarmseasons.com | Apex and www owner. `/` is the marketing page; `/play` serves the prod game. Also [Terms of Use](https://swarmseasons.com/terms) and [Privacy Policy](https://swarmseasons.com/privacy). See [Home site](#home-site-swarmseasonscom). |
 
 Each game stack is a copy of the others: its own Cognito pool, `PlayerSaves` table, bucket, distribution, certificate, and DNS records. They share only the hosted zone. QA and prod are not deployed by merging this change.
 
@@ -57,13 +57,13 @@ npm run infra:diff:dev     # builds the game, then shows the planned changes
 npm run infra:deploy:dev   # builds the game and deploys only SwarmSeasonDevStack
 ```
 
-QA and prod use the same pattern: `infra:diff:qa` / `infra:deploy:qa` and `infra:diff:prod` / `infra:deploy:prod`. Do not run those deploys unless they were approved. First deploy of a new hostname creates an ACM certificate and waits for DNS validation in the existing hosted zone. Cognito domain prefixes `swarm-season-qa-players` and `swarm-season-prod-players` must still be free.
+QA and prod use the same pattern: `infra:diff:qa` / `infra:deploy:qa` and `infra:diff:prod` / `infra:deploy:prod`. Do not run those deploys unless they were approved. First deploy of a new hostname creates an ACM certificate and waits for DNS validation in the existing hosted zone. Cognito domain prefixes `swarm-season-qa-players` and `swarm-season-prod-players` must still be free. Deploy `SwarmSeasonProdStack` before a site-stack change that serves `/play`. A prod deploy invalidates the apex CloudFront cache.
 
 `npm run infra:synth` writes CloudFormation templates for every stack to `infra/cdk.out/` without deploying. `npm run --prefix infra build` type-checks this code.
 
 ## Outputs
 
-Shown for **dev**. QA and prod emit the same names with their stage hostname, pool, and API.
+Shown for **dev**. QA and prod emit the same names with their stage hostname, pool, and API. Prod's public game URL is https://swarmseasons.com/play.
 
 | Output | Value |
 |--------|-------|
@@ -140,13 +140,21 @@ The app client already allows the redirect `com.pkennedy.swarmseason://auth`. To
 
 ## Home site (swarmseasons.com)
 
-`SwarmSeasonSiteStack` mirrors the dev stack: a private S3 bucket, CloudFront with Origin Access Control, an ACM
+`SwarmSeasonSiteStack` remains the apex and www owner: a private S3 bucket, CloudFront with Origin Access Control, an ACM
 certificate for `swarmseasons.com` and `www.swarmseasons.com`, A and AAAA aliases for both names, and a bucket
 deployment. It uploads `site/` plus `og.jpg` and `fonts/` from `public/`, so the landing page shares the game's link
 preview art and fonts.
 
-A CloudFront Function redirects `www` to the apex with a 301 and serves `/terms` and `/privacy` (with or without a
-trailing slash) from `terms.html` and `privacy.html`. Missing pages return `site/404.html` with status 404.
+`https://swarmseasons.com/` stays the marketing page. `/play` and `/play/` serve the prod game `index.html`. The game
+root paths `/assets/*`, `/sprites/*`, `/account-config.json`, favicons, `site.webmanifest`, and app icons are read from
+the prod game bucket. `/`, `/terms`, `/privacy`, `/styles.css`, `/og.jpg`, and `/fonts/*` stay on the marketing origin.
+
+A CloudFront Function redirects `www` to the apex with a 301, serves `/play` from the game without rewriting it to
+`play.html`, and serves `/terms` and `/privacy` (with or without a trailing slash) from `terms.html` and `privacy.html`.
+Missing marketing pages return `site/404.html` with status 404.
+
+Deploy `SwarmSeasonProdStack` before updating this stack for `/play`. The prod bucket policy allows this account's
+CloudFront distributions to read game objects.
 
 The app stores and the RevenueCat paywall link to https://swarmseasons.com/terms and
 https://swarmseasons.com/privacy, so keep those paths. When either policy changes, update its effective date.
@@ -156,5 +164,5 @@ npm run infra:diff:site     # builds the game (the CDK app needs dist/), then sh
 npm run infra:deploy:site   # deploys only SwarmSeasonSiteStack
 ```
 
-Outputs: `SiteUrl`, `TermsUrl`, `PrivacyUrl`, `CloudFrontUrl`, and `SiteBucketName`. Deleting the stack removes the
+Outputs: `SiteUrl`, `PlayUrl`, `TermsUrl`, `PrivacyUrl`, `CloudFrontUrl`, and `SiteBucketName`. Deleting the stack removes the
 apex and `www` records.

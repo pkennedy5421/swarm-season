@@ -12,7 +12,22 @@ import { HOSTED_ZONE_ID, SITE_DOMAIN } from "./swarm-season-stack";
 
 const WWW_HOST = `www.${SITE_DOMAIN}`;
 
-// Viewer-request function: sends www to the apex, and serves /terms from terms.html (and /terms/ too).
+/** Root paths the web game requests. Marketing keeps /, /terms, /privacy, /styles.css, /og.jpg, and /fonts/*. */
+const GAME_PATHS = [
+  "/play*",
+  "/assets/*",
+  "/sprites/*",
+  "/account-config.json",
+  "/favicon.ico",
+  "/favicon-32x32.png",
+  "/apple-touch-icon.png",
+  "/site.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+];
+
+// Viewer-request function: www → apex, /play → game index.html, other extensionless paths → .html.
+// /play must not become /play.html.
 const ROUTER_CODE = `
 function handler(event) {
   var request = event.request;
@@ -30,6 +45,14 @@ function handler(event) {
     return { statusCode: 301, statusDescription: "Moved Permanently", headers: { location: { value: location } } };
   }
   var uri = request.uri;
+  if (uri === "/play" || uri === "/play/") {
+    request.uri = "/index.html";
+    return request;
+  }
+  if (uri.indexOf("/play/") === 0) {
+    request.uri = uri.substring(5);
+    return request;
+  }
   if (uri.length > 1 && uri.endsWith("/")) uri = uri.slice(0, -1);
   if (uri === "/" || uri === "") {
     request.uri = "/index.html";
@@ -42,12 +65,17 @@ function handler(event) {
 }
 `;
 
+export interface SwarmSeasonSiteStackProps extends cdk.StackProps {
+  /** Prod game bucket name. Deploy SwarmSeasonProdStack before this stack. */
+  prodGameBucketName: string;
+}
+
 /**
  * The public home site at swarmseasons.com: a landing page plus the Terms of Use and Privacy Policy that the
- * app stores and RevenueCat link to. www.swarmseasons.com redirects to the apex.
+ * app stores and RevenueCat link to. www.swarmseasons.com redirects to the apex. The playable game is at /play.
  */
 export class SwarmSeasonSiteStack extends cdk.Stack {
-  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+  constructor(scope: Construct, id: string, props: SwarmSeasonSiteStackProps) {
     super(scope, id, props);
 
     const siteBucket = new s3.Bucket(this, "SiteBucket", {
@@ -72,21 +100,42 @@ export class SwarmSeasonSiteStack extends cdk.Stack {
     const router = new cloudfront.Function(this, "SiteRouter", {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: cloudfront.FunctionCode.fromInline(ROUTER_CODE),
-      comment: "Redirects www to the apex and maps extensionless paths to .html",
+      comment: "Redirects www to the apex, serves /play from the game, and maps other extensionless paths to .html",
     });
+
+    const marketingOrigin = origins.S3BucketOrigin.withOriginAccessControl(siteBucket);
+    // Import by name so this stack does not rewrite the prod bucket policy (that policy lives on the prod stack).
+    const prodGameBucket = s3.Bucket.fromBucketAttributes(this, "ProdGameBucket", {
+      bucketName: props.prodGameBucketName,
+      region: "us-east-1",
+    });
+    const gameOrigin = origins.S3BucketOrigin.withOriginAccessControl(prodGameBucket);
+
+    const viewerRequest = [{ function: router, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }];
+    const marketingBehavior: cloudfront.BehaviorOptions = {
+      origin: marketingOrigin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+      responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+      functionAssociations: viewerRequest,
+    };
+    const gameBehavior: cloudfront.BehaviorOptions = {
+      origin: gameOrigin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+      responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+      functionAssociations: viewerRequest,
+    };
+    const additionalBehaviors: Record<string, cloudfront.BehaviorOptions> = {};
+    for (const pattern of GAME_PATHS) additionalBehaviors[pattern] = gameBehavior;
 
     const distribution = new cloudfront.Distribution(this, "SiteCdn", {
       comment: "Swarm Season home site",
       domainNames: [SITE_DOMAIN, WWW_HOST],
       certificate,
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
-      defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
-        functionAssociations: [{ function: router, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
-      },
+      defaultBehavior: marketingBehavior,
+      additionalBehaviors,
       // Without ListBucket, S3 answers a missing key with 403.
       errorResponses: [403, 404].map((httpStatus) => ({
         httpStatus,
@@ -95,6 +144,10 @@ export class SwarmSeasonSiteStack extends cdk.Stack {
         ttl: cdk.Duration.minutes(1),
       })),
     });
+    cdk.Annotations.of(distribution).acknowledgeWarning(
+      "@aws-cdk/aws-cloudfront-origins:updateImportedBucketPolicyOac",
+      "Prod stack grants this account's CloudFront distributions read access to the game bucket.",
+    );
 
     const cfTarget = route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(distribution));
     for (const [suffix, recordName] of [["Apex", SITE_DOMAIN], ["Www", WWW_HOST]] as const) {
@@ -116,6 +169,7 @@ export class SwarmSeasonSiteStack extends cdk.Stack {
     });
 
     new cdk.CfnOutput(this, "SiteUrl", { value: `https://${SITE_DOMAIN}` });
+    new cdk.CfnOutput(this, "PlayUrl", { value: `https://${SITE_DOMAIN}/play` });
     new cdk.CfnOutput(this, "TermsUrl", { value: `https://${SITE_DOMAIN}/terms` });
     new cdk.CfnOutput(this, "PrivacyUrl", { value: `https://${SITE_DOMAIN}/privacy` });
     new cdk.CfnOutput(this, "CloudFrontUrl", { value: `https://${distribution.distributionDomainName}` });

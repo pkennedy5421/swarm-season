@@ -248,6 +248,13 @@ function aim(state, rand, spread) {
     if (nightAttack(state) && state.bugs.some((bug) => bug.alive)) {
       state.aimX = laneCenterX() + (rand() - 0.5) * 160;
       state.aimY = revealLine(state) + 10;
+    } else {
+      // Rumblegut is hidden while dug. Aim at the warning mark so the lance is on it when it surfaces.
+      const mark = state.rumbleMarks[0];
+      if (mark && state.gunId === "lance") {
+        state.aimX = mark.x;
+        state.aimY = mark.y;
+      }
     }
     return;
   }
@@ -258,7 +265,15 @@ function aim(state, rand, spread) {
     return;
   }
   const score = (bug) => bug.y + (bug.ironback ? 160 : 0) + (BUGS[bug.kind].flying ? 40 : 0) + (BUGS[bug.kind].heal ? 80 : 0);
-  const target = living.reduce((best, bug) => (score(bug) > score(best) ? bug : best));
+  // The lance hits only the aimed bug, so switch to a boss once it is among the bugs nearest the house.
+  let pool = living;
+  if (state.gunId === "lance") {
+    const bosses = living.filter((bug) => BUGS[bug.kind].boss);
+    const front = Math.max(...living.map((bug) => bug.y));
+    const ready = bosses.filter((bug) => bug.y >= front - 80);
+    if (ready.length) pool = ready;
+  }
+  const target = pool.reduce((best, bug) => (score(bug) > score(best) ? bug : best));
   state.aimX = target.x + (rand() - 0.5) * spread;
   state.aimY = target.y + (rand() - 0.5) * spread;
 }
@@ -280,7 +295,8 @@ function play(mode, wave, strategy, trial, variant) {
     const shooter = STRATEGIES[strategy];
     const restore = jitterPlan(plan, rand);
     for (let i = 0; i < 60 * 600 && state.phase === "play"; i++) {
-      if (shooter && i % shooter.look === 0) aim(state, rand, shooter.spread);
+      // Keep the lance crosshair on the chosen bug; other guns still use the strategy's look interval.
+      if (shooter && i % (state.gunId === "lance" ? 1 : shooter.look) === 0) aim(state, rand, shooter.spread);
       tick(state, 1 / 60, Boolean(shooter?.holds(i)));
     }
     restore();

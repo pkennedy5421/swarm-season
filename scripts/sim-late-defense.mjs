@@ -135,7 +135,15 @@ const SHOOTERS = {
 
 function aim(state, rand, spread) {
   const living = state.bugs.filter((bug) => bug.alive && !bug.dug && !bug.faded && bug.y > 0 && bugVisible(state, bug));
-  if (!living.length) return;
+  if (!living.length) {
+    // Rumblegut is hidden while dug. Aim at the warning mark so the lance is on it when it surfaces.
+    const mark = state.rumbleMarks[0];
+    if (mark && state.gunId === "lance") {
+      state.aimX = mark.x;
+      state.aimY = mark.y;
+    }
+    return;
+  }
   // Granny waits behind her bridges, so cut one when nothing is close.
   const bridge = state.bridges.find((item) => item.hp > 0);
   if (bridge && !living.some((bug) => bug.y > 200)) {
@@ -144,7 +152,15 @@ function aim(state, rand, spread) {
     return;
   }
   const score = (bug) => bug.y + (bug.ironback ? 160 : 0) + (BUGS[bug.kind].flying ? 40 : 0) + (BUGS[bug.kind].heal ? 80 : 0);
-  const target = living.reduce((best, bug) => (score(bug) > score(best) ? bug : best));
+  // The lance hits only the aimed bug, so switch to a boss once it is among the bugs nearest the house.
+  let pool = living;
+  if (state.gunId === "lance") {
+    const bosses = living.filter((bug) => BUGS[bug.kind].boss);
+    const front = Math.max(...living.map((bug) => bug.y));
+    const ready = bosses.filter((bug) => bug.y >= front - 80);
+    if (ready.length) pool = ready;
+  }
+  const target = pool.reduce((best, bug) => (score(bug) > score(best) ? bug : best));
   state.aimX = target.x + (rand() - 0.5) * spread;
   state.aimY = target.y + (rand() - 0.5) * spread;
 }
@@ -165,7 +181,8 @@ function play(wave, mode, buildName, trial) {
     state.aimY = 330;
   }
   for (let i = 0; i < 60 * 600 && state.phase === "play"; i++) {
-    if (shooter?.look && i % shooter.look === 0) aim(state, rand, shooter.spread);
+    // Keep the lance crosshair on the chosen bug; other guns still use the strategy's look interval.
+    if (shooter?.look && i % (state.gunId === "lance" ? 1 : shooter.look) === 0) aim(state, rand, shooter.spread);
     tick(state, 1 / 60, Boolean(shooter?.holds(i)));
   }
   restore();

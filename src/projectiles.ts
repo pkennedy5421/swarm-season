@@ -306,7 +306,8 @@ function noise(n: number): number {
 
 /** Seconds since firing, from the starting lifetime each look is spawned with. */
 function ageOf(shot: Shot): number {
-  return Math.max(0, (shot.seek ? 1.6 : shot.from === "gun" || shot.splash > 0 ? 1.2 : 1) - shot.life);
+  const start = shot.maxLife ?? (shot.seek ? 1.6 : shot.from === "gun" || shot.splash > 0 ? 1.2 : 1);
+  return Math.max(0, start - shot.life);
 }
 
 function stamp(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number, angle = 0, scale = 1): void {

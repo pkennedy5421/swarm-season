@@ -5,7 +5,7 @@
 import { drawCastSilhouette, groundShadow, makeSilhouette } from "./depth";
 import { SCARECROW_HP, ZAP_FLASH_LIFE, defenseActive, scarecrowMax, sprinklerRange, zapPoleRange, type GameState } from "./game";
 import type { LiveSlotKey } from "./modes";
-import { HOME_ART, PIECE_ART, decoyPosition, fenceRow, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, type PieceId } from "./layout";
+import { HOME_ART, HOUSE_GUN_ART, PIECE_ART, decoyPosition, fenceRow, houseGunAt, houseGunScale, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, type PieceId } from "./layout";
 import { pieceCount, placedSpots } from "./arrange";
 import { defenseScale, laneCenterX, laneScale } from "./yard";
 import { nightAttack } from "./night";
@@ -338,6 +338,41 @@ function drawTower(ctx: G, state: GameState, x: number, y: number, scale: number
     box(ctx, -1.8, -11, 3.6, 11, "#aab2b8", 0.5);
     oval(ctx, 0, 0, 3.6, 3.6, "#4a5258");
   });
+}
+
+/* ---------- Player house gun, mounted on the house front ---------- */
+
+function paintHouseGunMount(g: G): void {
+  box(g, -10, -1, 20, 9, wood(g, -10, 10), 2);
+  box(g, -8, 6, 16, 3, wood(g, -8, 8), 1);
+  oval(g, 0, 0, 6, 5, iron(g, -6, 6));
+}
+
+/** Pivot at the origin, barrel pointing up. */
+function paintHouseGunHead(g: G): void {
+  box(g, -2.8, -13, 5.6, 11, iron(g, -2.8, 2.8), 0.6);
+  box(g, -3.8, -14.6, 7.6, 3.4, lit(g, -3.8, 3.8, "#f0e2b0", "#c4a24a", "#6a4e14"), 0.5);
+  box(g, -1.3, -14.2, 2.6, 1.6, "#0c0806", 0);
+  poly(g, lit(g, -9, 9, "#e0b15a", "#b07a2c", "#6a4210"), -9, 5, -7, -4, 7, -4, 9, 5);
+  box(g, -4, -0.5, 8, 2.2, "#0c0806", 0);
+}
+
+function houseGunAim(state: GameState, x: number, y: number): number {
+  return Math.atan2(state.aimX - x, y - state.aimY);
+}
+
+export function drawHouseGun(ctx: G, state: GameState): void {
+  const fit = houseGunScale(state.houseTier);
+  const scale = artScale(ctx) * fit;
+  const { x, y } = houseGunAt(state.houseTier);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(fit, fit);
+  ctx.translate(-x, -y);
+  put(ctx, bake("houseGunMount", HOUSE_GUN_ART.hw, 10, scale, paintHouseGunMount, false, HOUSE_GUN_ART.below), x, y);
+  const head = bake("houseGunHead", 10, 16, scale, paintHouseGunHead, false, 6);
+  rotated(ctx, x, y, houseGunAim(state, x, y), () => put(ctx, head, 0, 0));
+  ctx.restore();
 }
 
 /* ---------- Roof mounts ---------- */

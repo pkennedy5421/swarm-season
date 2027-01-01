@@ -2,7 +2,7 @@
 import { remapYard, saveInPhoneLane, newGame, startWave, tick, zapPoleRange, ZAP_POLE_RANGE } from "../src/game.ts";
 import { configureYard, laneDist, laneLeftX, laneRightX, laneScale, laneWidth, mapLaneX } from "../src/yard.ts";
 import { W } from "../src/data.ts";
-import { fenceRow, slotPlacement } from "../src/layout.ts";
+import { fenceRow, houseGunAt, slotPlacement } from "../src/layout.ts";
 
 let failed = false;
 function check(label, ok, detail) {
@@ -128,8 +128,9 @@ check("sideways bug is closer only after lane compression", laneSide < screenDow
 });
 tick(aim, 0.05, true);
 const shot = aim.shots.find((item) => item.from === "gun");
-const originX = (laneLeftX() + laneRightX()) / 2;
-const originY = 668;
+const origin = houseGunAt(aim.houseTier);
+const originX = origin.x;
+const originY = origin.y;
 const toSide = Math.atan2(aimY - originY, aimX + 40 - originX);
 const toDown = Math.atan2(aimY + 30 - originY, aimX - originX);
 const shotAng = shot ? Math.atan2(shot.vy, shot.vx) : NaN;
@@ -157,8 +158,9 @@ phoneAim.bugs = [
 tick(phoneAim, 0.05, true);
 const phoneShot = phoneAim.shots.find((item) => item.from === "gun");
 const phoneAng = phoneShot ? Math.atan2(phoneShot.vy, phoneShot.vx) : NaN;
-const phoneDown = Math.atan2(390 - 668, 195 - 195);
-const phoneSide = Math.atan2(360 - 668, 235 - 195);
+const phoneOrigin = houseGunAt(phoneAim.houseTier);
+const phoneDown = Math.atan2(390 - phoneOrigin.y, 195 - phoneOrigin.x);
+const phoneSide = Math.atan2(360 - phoneOrigin.y, 235 - phoneOrigin.x);
 check("phone firework still seeks the bug closer on screen", Boolean(phoneShot) && err(phoneAng, phoneDown) < err(phoneAng, phoneSide), {
   phoneAng: Number(phoneAng.toFixed(3)),
   phoneDown: Number(phoneDown.toFixed(3)),

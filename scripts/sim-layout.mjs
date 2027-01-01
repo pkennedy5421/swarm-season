@@ -1,10 +1,10 @@
 // Fails if a yard grid cell, holding any piece it takes, reaches a fence row, the house, a roof mount, the HUD or a
 // side of the yard, if pieces in different cells could overlap, or if a full or rearranged yard overlaps. Also fails
-// if a roof gun is off its house roof. Phone and the wide desktop yard, 1-3 fence rows, house tiers 1-8.
+// if a roof gun is off its house roof, or if the held house gun is off house tiers 1-10. Phone and the wide desktop yard, 1-3 fence rows.
 import { readFileSync } from "node:fs";
 import {
   ARRANGE_PIECES, FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, FLAT_PIECES, HOUSE_GROUND, HOUSE_PIECES, HOUSE_SLOTS, PIECE_ART, SIDE_CLEAR, SLOT_IDS,
-  HOME_WALL_BELOW, houseMountPlacement, isHouseSlot, decoyPosition, grownHouseWidth, homeCellRect, houseHealthY, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, slotAllows, slotPlacement,
+  HOME_WALL_BELOW, houseGunAt, houseGunRect, houseMountPlacement, isHouseSlot, decoyPosition, grownHouseWidth, homeCellRect, houseHealthY, isLawnSlot, pieceRect, placementRect, roofGun2At, roofGunAt, roofGunRect, roofScale, searchlightAt, slotAllows, slotPlacement,
 } from "../src/layout.ts";
 import { configureYard, defenseScale, laneCenterX, laneLeftX, laneRightX, laneWidth, pieceScale } from "../src/yard.ts";
 import { ownedCopies, parseCopyKey, placeCopy, placeKind, putBack, slotOf, storeCopy, storedCopies } from "../src/arrange.ts";
@@ -266,12 +266,13 @@ for (const [view, setView] of HOME_VIEWS) {
     const fixed = [["house health bar", health]];
     if (tier >= 4) fixed.push(["roof gun", roofGunRect(roofGunAt(tier))]);
     if (tier >= 7) fixed.push(["second roof gun", roofGunRect(roofGun2At(tier))]);
+    const houseGun = ["house gun", houseGunRect(tier)];
     const mounts = HOUSE_SLOTS.map((slot) => [slot, placementRect("floodLight", houseMountPlacement(tier, slot))]);
     mounts.forEach(([slot, box], i) => {
       const where = `${view}, house tier ${tier}: Flood Light on ${slot}`;
       mountCases++;
       if (box[0] < house[0] - EPS || box[2] > house[2] + EPS || box[1] < house[1] - EPS || box[3] > house[3] + EPS) failures.push(`${where} hangs off the house`);
-      for (const [other, b] of [...fixed, ...mounts.slice(i + 1)]) if (overlaps(box, b)) failures.push(`${where} overlaps ${other}`);
+      for (const [other, b] of [...fixed, houseGun, ...mounts.slice(i + 1)]) if (overlaps(box, b)) failures.push(`${where} overlaps ${other}`);
       for (const cell of SLOT_IDS.filter((slot) => !isLawnSlot(slot))) {
         for (const piece of STANDING) {
           const at = slotPlacement(0, cell, piece);
@@ -279,6 +280,34 @@ for (const [view, setView] of HOME_VIEWS) {
         }
       }
     });
+  }
+}
+
+// The held gun sits on the house front: inside the house, clear of the health bar, Flood Lights and roof guns.
+let houseGunCases = 0;
+for (const [view, setView] of HOME_VIEWS) {
+  setView();
+  for (let tier = 1; tier <= 10; tier++) {
+    const house = houseRect(Math.min(8, tier));
+    const gun = houseGunRect(tier);
+    const at = houseGunAt(tier);
+    const barY = houseHealthY(tier, house[1]);
+    const health = [house[0] + 12, barY, house[2] - 12, barY + 5];
+    const where = `${view}, house tier ${tier}: house gun`;
+    houseGunCases++;
+    if (gun[0] < house[0] - EPS || gun[2] > house[2] + EPS || gun[1] < house[1] - EPS || gun[3] > house[3] + EPS)
+      failures.push(`${where} is not on the house`);
+    if (at.x < house[0] || at.x > house[2] || at.y < house[1] || at.y > house[3]) failures.push(`${where} mount is off the house`);
+    if (overlaps(gun, health)) failures.push(`${where} overlaps the house health bar`);
+    if (tier >= 2) {
+      for (const slot of HOUSE_SLOTS) {
+        const light = placementRect("floodLight", houseMountPlacement(tier, slot));
+        if (overlaps(gun, light)) failures.push(`${where} overlaps Flood Light on ${slot}`);
+      }
+    }
+    if (tier >= 4 && overlaps(gun, roofGunRect(roofGunAt(tier)))) failures.push(`${where} overlaps the roof gun`);
+    if (tier >= 7 && overlaps(gun, roofGunRect(roofGun2At(tier)))) failures.push(`${where} overlaps the second roof gun`);
+    if (gun[0] < laneLeftX() || gun[2] > laneRightX() || gun[3] > 780) failures.push(`${where} reaches the edge of the yard`);
   }
 }
 
@@ -350,4 +379,4 @@ if (failures.length) {
   console.error([...new Set(failures)].slice(0, 60).join("\n"));
   process.exit(1);
 }
-console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${mountCases} Flood Light mounts sit on the house; ${fixedCases} fixed defense and decoy cases keep roof guns on the roof`);
+console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${mountCases} Flood Light mounts sit on the house; ${houseGunCases} house gun mounts sit on the house; ${fixedCases} fixed defense and decoy cases keep roof guns on the roof`);

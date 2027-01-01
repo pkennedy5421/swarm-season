@@ -2,9 +2,27 @@ apply plugin: 'com.android.application'
 
 // Store and IDE release builds must not package Test Store keys or test ads.
 def repoRoot = rootProject.projectDir.parentFile
+// Gradle often starts without a login-shell PATH, so resolve Node the same way the iOS check
+// extends PATH, and prefer NODE_BINARY or a well-known install over a bare "node".
+def nodeBinary = {
+    def configured = System.getenv("NODE_BINARY")
+    if (configured) return configured
+    def extras = ["/usr/local/bin", "/opt/homebrew/bin"]
+    def pathDirs = extras + ((System.getenv("PATH") ?: "").split(java.io.File.pathSeparator) as List)
+    def windows = org.gradle.internal.os.OperatingSystem.current().windows
+    for (dir in pathDirs) {
+        if (!dir) continue
+        for (name in (windows ? ["node.exe", "node.cmd", "node"] : ["node"])) {
+            def candidate = new File(dir.toString(), name)
+            if (candidate.isFile()) return candidate.absolutePath
+        }
+    }
+    return "node"
+}()
 def releaseCheck = tasks.register("checkReleaseMonetization", Exec) {
     workingDir repoRoot
-    commandLine "node", "scripts/apply-monetization-config.mjs", "--release", "--packaged", "--check"
+    environment "PATH", "/usr/local/bin:/opt/homebrew/bin:" + (System.getenv("PATH") ?: "")
+    commandLine nodeBinary, "scripts/apply-monetization-config.mjs", "--release", "--packaged", "--check", "--android"
 }
 tasks.configureEach { task ->
     if (task.name == "bundleRelease" || task.name == "assembleRelease") {

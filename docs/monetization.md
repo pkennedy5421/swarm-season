@@ -170,7 +170,8 @@ fails if they drift.
 
 `admob.testing` must stay `true` until real ad unit IDs are in place, and should only be set to `false`
 for a release build. `npm run monetization:release-check` (run by `android:bundle` and `ios:release-sync`;
-Android `bundleRelease` / `assembleRelease` and an Xcode Release build also run the packaged check) fails
+Android `bundleRelease` / `assembleRelease` and an Xcode Release build also run the packaged check against
+`dist/` and the Capacitor-synced Android or iOS web assets) fails
 while any RevenueCat key is blank, malformed, a placeholder, or the wrong platform prefix, any AdMob ID is
 empty, malformed, Google's test ID, or copied onto both platforms, `admob.testing` is on, or the Terms or
 Privacy URL is not https. For a test-track build with test ads, set `ALLOW_TEST_MONETIZATION=1`. It **always**

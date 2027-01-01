@@ -6,8 +6,8 @@ import { BUGS, H, W, type BugKind } from "./data";
 import { armorize, drawOutlinedArmor, outlinedArmor, type OutlinedArmor } from "./armor";
 import { bugHeading, bugMotionClock, groundShadow, walkGait } from "./depth";
 import { drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
-import { HOUSE_GROUND, armedHouseTop, houseMaxWidth, roofStripBottom } from "./layout";
-import { isWideYard, laneCenterX, pieceScale } from "./yard";
+import { HOUSE_GROUND, armedHouseTop, houseHealthY, houseMaxWidth } from "./layout";
+import { laneCenterX, pieceScale } from "./yard";
 
 export interface PaintKit {
   grass: HTMLCanvasElement;
@@ -951,9 +951,7 @@ export function drawPaintedHouse(
   ctx.ellipse(265, top + bodyH - 20, 7, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const fallbackBar = HOUSE_GROUND + (top - 12 - HOUSE_GROUND) * fit;
-  const barY = tier >= 4 && !isWideYard() && fallbackBar < roofStripBottom() + 2 ? top + 4 : top - 12;
-  barFn(110, barY, 170, houseHp / houseMax, "#d4654a");
+  barFn(110, houseHealthY(tier, top), 170, houseHp / houseMax, "#d4654a");
   ctx.restore();
 }
 

@@ -144,7 +144,7 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     grants: cleanGrants(raw.grants),
     since: typeof raw.since === "number" && raw.since > 0 ? raw.since : now,
     sinceFromServer: raw.sinceFromServer === true,
-    quotes: raw.quotes && typeof raw.quotes === "object" ? { ...raw.quotes } : {},
+    quotes: cleanQuotes(raw.quotes),
     cosmetics: Array.isArray(raw.cosmetics) ? raw.cosmetics.filter((id) => typeof id === "string") : [],
     // v26: before Pro, adsRemoved was the Remove ads entitlement alone.
     removeAdsOwned: typeof raw.removeAdsOwned === "boolean" ? raw.removeAdsOwned : raw.adsRemoved === true,
@@ -214,6 +214,15 @@ function setQuotes(ledger: StoreLedger, productId: string, list: number[], ids: 
 function newCheckoutId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function cleanQuotes(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [id, credits] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof credits === "number" && Number.isFinite(credits) && credits >= 0) out[id] = credits;
+  }
+  return out;
 }
 
 function cleanQuoteIds(raw: unknown): Record<string, string[]> {

@@ -175,7 +175,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"$CONFIGURATION\" = \"Release\" ]; then\n  export PATH=\"/usr/local/bin:/opt/homebrew/bin:$PATH\"\n  cd \"$SRCROOT/../..\"\n  node scripts/apply-monetization-config.mjs --release --packaged --check || exit 1\nfi\n";
+			shellScript = "if [ \"$CONFIGURATION\" = \"Release\" ]; then\n  export PATH=\"/usr/local/bin:/opt/homebrew/bin:$PATH\"\n  cd \"$SRCROOT/../..\"\n  node scripts/apply-monetization-config.mjs --release --packaged --check --ios || exit 1\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

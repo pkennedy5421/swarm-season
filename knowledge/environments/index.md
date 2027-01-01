@@ -1,6 +1,6 @@
 # Environments
 
-All stacks are in `us-east-1`. Each origin keeps its own saves. https://swarm-season.apps.grok.bot is a separate host that is not part of these stacks.
+All stacks are in `us-east-1`. Each origin keeps its own saves. https://swarm-season.apps.grok.bot is a separate host that is not part of these stacks. It redirects visitors to the [dev stage](dev.md). That redirect does not copy grok.bot local saves onto AWS dev.
 
 ## Game stages
 

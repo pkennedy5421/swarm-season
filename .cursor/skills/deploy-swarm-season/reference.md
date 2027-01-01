@@ -6,7 +6,7 @@ Read [SKILL.md](SKILL.md) first. This file holds the longer command lists, smoke
 
 | Environment | Host | Stack | Build | Deploy |
 | --- | --- | --- | --- | --- |
-| grok.bot live | https://swarm-season.apps.grok.bot | none | `npm run build` | `publish-app` after Peter approves |
+| grok.bot live | https://swarm-season.apps.grok.bot (redirects to https://dev.swarmseasons.com) | none | `npm run build` | `publish-app` after Peter approves |
 | AWS dev | https://dev.swarmseasons.com | `SwarmSeasonDevStack` | `npm run build` | `npm run infra:deploy:dev` |
 | AWS QA | https://qa.swarmseasons.com | `SwarmSeasonQaStack` | `npm run build` | `npm run test:qa`, then `npm run infra:deploy:qa` |
 | AWS prod | https://swarmseasons.com/play | `SwarmSeasonProdStack` | `npm run build` | QA first, then `npm run infra:deploy:prod`. `/play` also needs a later approved site-stack deploy after prod exists. |
@@ -46,9 +46,9 @@ Current save version lives in `src/data.ts` (`SAVE_VERSION`). After a release th
 1. Confirm `npm run build` wrote `dist/`.
 2. Serve that build locally, for example `npm run preview` at `http://127.0.0.1:4173`.
 3. Publish the repo root as the existing public app `swarm-season`. Auto-Publish is on: the update is submitted without another confirmation and is not live until the publish result says so.
-4. Wait until https://swarm-season.apps.grok.bot serves the new entry script from `dist/index.html`. The previous script name should stop being the live entry.
-5. Confirm the live game chunk still contains the accounts loader (`account-config.json`) when that code is on `main`, and that `GET /account-config.json` is 404.
-6. Open the live game. On the continue screen, wave result, and Seed Shed, there should be no Sign in or Account button.
+4. Wait until https://swarm-season.apps.grok.bot sends a visitor to https://dev.swarmseasons.com.
+5. Confirm the landing page is AWS dev: version label, Sign in, and `/account-config.json` on that host.
+6. Remember that grok.bot local saves stay on the grok.bot origin and are not copied by the redirect.
 
 `publish-app` packs the source folder and refuses more than 50 MB gzipped. `codereviews/**/*.png` is gitignored. Other screenshot PNGs stay off `main` and go on a never-merged screenshots branch.
 
@@ -125,9 +125,9 @@ Use a real browser against the live URL, not only `curl`.
 
 ### grok.bot
 
-- `/account-config.json` is 404 (or the SPA HTML fallback that fails to parse).
-- Sign in stays hidden.
-- The live entry script is no longer the previous publish's filename.
+- Opening https://swarm-season.apps.grok.bot lands on https://dev.swarmseasons.com.
+- AWS dev still serves the game, Sign in, and `/account-config.json`.
+- grok.bot local saves are not copied onto AWS dev by the redirect.
 
 ### AWS (dev, QA, or prod)
 
@@ -143,7 +143,7 @@ Include:
 
 - The `main` commit SHA and subject that was released.
 - Which targets were published or deployed, and which were skipped.
-- grok.bot: live entry script name, whether the old script is gone, whether sign-in stayed hidden, save-migration result.
+- grok.bot: whether the live URL redirected to AWS dev, and that grok.bot local saves were not copied.
 - AWS: stage, stack, hostname, CDK diff result for the Cognito pool and `PlayerSaves` (no delete/replace, or the destructive lines), whether deploy ran, live script name, whether `account-config.json` is still served, whether Sign in showed, whether an existing account save loaded.
 - Check results: `tsc`, build, sims, and `npm run test:qa` when QA or prod was in scope.
 - Blockers, especially a missing AWS session, a destructive diff, or QA not yet deployed before prod.

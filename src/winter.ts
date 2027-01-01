@@ -24,9 +24,11 @@ const AUTUMN_CARRY: BugKind[] = ["weevil", "acorn", "woolly", "barkBeetle", "cid
 /** Winter opens a little past Autumn's close and climbs. */
 export const WINTER_RAMP = { depth: 53, depthPerWave: 0.2 };
 /** Per-wave share of the late ramp's swarm and Ironbacks. The Orchid Mantis (180), the Dust Queen (190) and the finale
- * (199, 200) bring swarms of their own. 163 and 167 come while the Drone Controller's price holds back Tier IV, and
+ * (199, 200) bring swarms of their own. 163 and 167 used to be eased while the Drone held back Tier IV; the Lodge
+ * price now leaves enough for Nail Tier IV on wave 162, so those two waves use the normal ramp.
+ * 165 is a little fuller for the same reason. 180 keeps a thinner Orchid Mantis swarm, but less of one.
  * 177-179, 182 (Cobweb Spiders), 187, 188, 192, 194, 197 and 198 were walls even for sharp aim. */
-export const WINTER_EASE: Record<number, number> = { 163: 0.75, 167: 0.85, 177: 0.65, 178: 0.75, 179: 0.8, 180: 0.6, 182: 0.7, 187: 0.6, 188: 0.55, 190: 0.45, 192: 0.8, 194: 0.7, 197: 0.7, 198: 0.7, 199: 0.6, 200: 0.35 };
+export const WINTER_EASE: Record<number, number> = { 165: 1.3, 177: 0.65, 178: 0.75, 179: 0.8, 180: 0.75, 182: 0.7, 187: 0.6, 188: 0.55, 190: 0.45, 192: 0.8, 194: 0.7, 197: 0.7, 198: 0.7, 199: 0.6, 200: 0.35 };
 
 /** The finale's returning bosses: when each arrives in wave 200, at what share of its health. */
 export const FINALE_GAUNTLET: { kind: BugKind; at: number }[] = [

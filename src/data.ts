@@ -1104,7 +1104,8 @@ export const PRICES = {
   stronghold: 57000,
   fortress: 84000,
   villa: 300000,
-  lodge: 1000000,
+  /** Buyable from Autumn leftover, and still leaves enough after the Drone for Nail Tier IV on wave 162. */
+  lodge: 760000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

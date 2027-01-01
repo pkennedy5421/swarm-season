@@ -1,40 +1,32 @@
 ## 🔄 Request changes: [main at `7fc3ed2`](https://github.com/pkennedy5421/swarm-season/commit/7fc3ed27cc4e7df92c3e9dc7480217b42b9d03c2)
 
-I reviewed the integrated `main` branch at `7fc3ed2` (matching `origin/main`), focusing on the 72 files (`+1,469 / -312`) changed since the prior review baseline at `3007a78` across PRs [#83](https://github.com/pkennedy5421/swarm-season/pull/83)–[#91](https://github.com/pkennedy5421/swarm-season/pull/91), alongside store-readiness and full-suite simulation checks.
+I reviewed the integrated `main` branch at `7fc3ed2` (matching `origin/main` at review time), focusing on the 72 files (`+1,469 / -312`) changed since the prior review baseline at `3007a78` across PRs [#83](https://github.com/pkennedy5421/swarm-season/pull/83)–[#91](https://github.com/pkennedy5421/swarm-season/pull/91), alongside store-readiness and full-suite simulation checks.
 
-I found **three failing QA simulations** (`scripts/sim-economy.mjs`, `scripts/sim-winter.mjs`, and `scripts/sim-difficulty.mjs`) on `main`, plus the **remaining store-readiness placeholders** (RevenueCat/AdMob test configuration and legal entity placeholders in `site/privacy.html` and `site/terms.html`) that intentionally block a production mobile store release.
+**Correction after later `main`:** the QA numbers below were measured on `7fc3ed2`. [PR #92](https://github.com/pkennedy5421/swarm-season/pull/92) moved the held gun onto the roof, and [PR #93](https://github.com/pkennedy5421/swarm-season/pull/93) and [PR #94](https://github.com/pkennedy5421/swarm-season/pull/94) landed after that. Re-running the failing sims on current `origin/main` `e5a57ae60760633e6e6b8b953f57dc12e8f3ea44` shows the same three sims still fail, with different economy details: `casual` now finishes the campaign, and `active` ends wave 155 with `556352` Credits. The `7fc3ed2` figures (`casual` stuck at wave 8, `active` `612044` at wave 155, muzzle `y ≈ 744`) are no longer current. Store-readiness placeholders are unchanged and still block a production mobile store release.
 
 ---
 
 ### 🔴 Blocking
 
-#### 1. `scripts/sim-economy.mjs` fails on `main` (`casual` stuck at wave 8; `active` excess Cash at wave 155)
+#### 1. `scripts/sim-economy.mjs` fails on current `main` (`active` excess Cash at wave 155)
 
-Running `scripts/sim-economy.mjs` fails on both simulated player profiles:
+On `7fc3ed2`, `casual` was stuck at wave 8 and `active` had `612044` Credits at wave 155. Those figures are stale.
 
-1. **`casual: stuck at wave 8` (400 attempts, 393 losses):** `casual` clears waves 1–7, then loses wave 8 393 times in a row. Wave 8 introduces gun-only Ironbacks (`nibbler(iron)`), and because `longNightUnlocked(state)` requires reaching wave 20 (`src/game.ts`), the bot never grinds The Long Night and instead spends ~1,150 Credits per attempt on repairs while remaining at ~2,018 Credits on hand.
-2. **`active: 612044 on hand at wave 155` (exceeds `TARGETS.onHand155Max = 500000`):** `active` reaches wave 150 with `896,668` Credits on hand, cannot afford Winter Lodge (`1,000,000` Credits) at wave 151, buys Drone Controller (`500,000`) instead, and accumulates `612,044` Credits by wave 155.
+On current `main` `e5a57ae`, `scripts/sim-economy.mjs --aims=active` fails with **`active: 556352 on hand at wave 155`**, above `TARGETS.onHand155Max = 500000`. `active` reaches wave 150 with `856,936` Credits on hand, which cannot buy the Winter Lodge at `1,000,000`, buys the Drone Controller for `500,000`, and still holds more than `500,000` at wave 155. A `--report` run of both profiles shows `casual` finishes the campaign (`204` attempts, wave 155 on hand `553,777`); the casual wave-8 stall from `7fc3ed2` is gone after the held gun moved to the roof in PR #92. The `500,000` cap is still the right check.
 
-**Cause in `3007a78..7fc3ed2`:**
-- [PR #91](https://github.com/pkennedy5421/swarm-season/pull/91) (`a1cc8fc`) moved the player weapon muzzle in `fireGun()` (`src/game.ts:1629-1631`) from `{ x: laneCenterX(), y: 668 }` down to `houseGunAt(state.houseTier)` (`y ≈ 742.4..747.9` in `src/layout.ts:111-114`), adding ~78 world units (~0.18s at Pellet speed `430`) to bullet travel time, which degrades accuracy for the delayed/spread `casual` aim profile (`look: 40, spread: 50`) against wave 8 Ironbacks.
-- [PR #89](https://github.com/pkennedy5421/swarm-season/pull/89) (`3e5fadb`) fixed Nail Driver pierce tracking (`hits: []` in `src/game.ts:1667`), and [PR #83](https://github.com/pkennedy5421/swarm-season/pull/83) (`0e6587e`, `9544a14`) restricted Glow Lance to `LANCE_AIM_REACH = 70` (`src/game.ts:1706-1710`), shifting `active` pacing (3 losses, slightly lower net Credits entering Winter).
+**Suggested fix:** Make the Winter Lodge buyable from Autumn leftover so Winter soaks those Credits, without raising the `500,000` wave-155 cap.
 
-**Suggested fix:** Decide whether early-wave Pellet / Ironback pacing or the `casual` simulation profile needs tuning after the `houseGunAt` muzzle change, and rebalance Winter Lodge / Autumn economy or `sim-economy.mjs` shopping/targets so `npm run test:qa` passes cleanly.
+#### 2. `scripts/sim-winter.mjs` fails on current `main` (`the Yeti Weevil's trophy is its blueprint []`)
 
-#### 2. `scripts/sim-winter.mjs` fails on `main` (`the Yeti Weevil's trophy is its blueprint []`)
+The trophy check still fails on `e5a57ae`. The `7fc3ed2` write-up blamed the house-front muzzle at `y ≈ 744`. PR #92 moved the held gun onto the roof, and the Pellet trophy shot still misses: springtail escorts intercept the pellets before the Yeti Weevil dies. Wave 160 is fought with the Glow Lance, which hits the aimed boss through those escorts.
 
-`scripts/sim-winter.mjs:126-144` spawns `yetiWeevil` on wave 160, sets `yeti.hp = 1`, and aims a tier-1 / level-1 Pellet Popper directly at `(yeti.x, yeti.y)` (`x ≈ 195, y ≈ 36`):
+**Suggested fix:** Keep the trophy assertion, and have the check use the Glow Lance the wave is actually fought with.
 
-- With the muzzle moved down to `houseGunAt(1).y ≈ 744.4` (`src/game.ts:1629`), Pellet shots take ~1.65s instead of ~1.47s to reach `y = 36`.
-- During that extra ~0.18s window, `springtail`s spawned right after `yetiWeevil` cross into `x ≈ 195` at `y ≈ 164..203`, intercepting every subsequent Pellet until they destroy the tier-1 house at `t = 13.0s` (`houseHp = 0`, `trophies = []`).
+#### 3. `scripts/sim-difficulty.mjs` fails on current `main` (`waves 16-30: too easy, casual wins 99%`)
 
-**Suggested fix:** Either update `scripts/sim-winter.mjs:126-144` to isolate the Yeti Weevil kill test (e.g., clear/omit escort springtails or use an unblocked weapon/position), or verify whether the 76px lower muzzle origin should keep a slightly faster projectile speed / closer mount offset.
+A mid-band rerun on `e5a57ae` still fails the unchanged ceiling: Campaign waves 16–30 casual wins are `99%` (lowest wave `83%`), above `0.96`. The roof guns from PR #90 and the held roof gun from PR #92 left this band too easy. The `96%` mid ceiling and the `78%` late ceiling should stay.
 
-#### 3. `scripts/sim-difficulty.mjs` fails on `main` (`waves 16-30: too easy, casual wins 99%`)
-
-Running the full `scripts/sim-difficulty.mjs` sweep fails on `scripts/sim-difficulty.mjs:289` (`if (s.mid && s.mid.casual > 0.96)`): across Campaign waves 16–30, the `casual` profile wins `99%` of trials (lowest wave `83%`), above the `96%` ceiling. All other campaign, rematch, weekly, and Long Night difficulty bands passed.
-
-**Suggested fix:** Tune mid-Spring wave pacing (waves 16–30) or verify whether `sim-difficulty.mjs:289`'s ceiling needs adjustment alongside the `sim-economy.mjs` early-wave fixes.
+**Suggested fix:** Bring mid-campaign casual wins back under `96%` by tuning combat, such as the Farmhouse and Brick House roof-gun share, rather than raising the ceiling.
 
 #### 4. Store-release placeholders remain open in monetization config and legal pages
 
@@ -91,5 +83,6 @@ In `src/monetization/ledger.ts:164-175`, `migrateLedger` carefully filters `raw.
   - `npm run monetization:release-check` — exited `1` on dev config as expected (`revenueCat.useTestStore is true`)
 - **Simulations (`scripts/sim-*.mjs`, 48 total; run under Node `v22.24.0` with `tsx` loader due to sandbox IPC `EPERM` on `npx tsx`):**
   - **45 passed:** `sim-account-service`, `sim-account-sync`, `sim-age`, `sim-arrange`, `sim-autumn`, `sim-bomb-clear`, `sim-catch-resume`, `sim-copies`, `sim-crater`, `sim-desktop-lane`, `sim-endgame`, `sim-fence-sight`, `sim-gun-power`, `sim-house-columns`, `sim-integration`, `sim-ironbacks`, `sim-lance`, `sim-late-defense`, `sim-layout`, `sim-loss-recovery`, `sim-main-review`, `sim-meta`, `sim-monetization`, `sim-night`, `sim-orchard`, `sim-quarry`, `sim-rematch`, `sim-replay`, `sim-save`, `sim-seasons`, `sim-sell`, `sim-settings`, `sim-shed-filter`, `sim-shed-info`, `sim-shed-power`, `sim-shot-range`, `sim-suggestions`, `sim-summer`, `sim-tiers`, `sim-wave`, `sim-wave2`, `sim-wave6`, `sim-wave10-zap`, `sim-wave11`, `sim-zap-rules`.
-  - **3 failed:** `scripts/sim-economy.mjs` (`casual: stuck at wave 8`, `active: 612044 on hand at wave 155`), `scripts/sim-winter.mjs` (`the Yeti Weevil's trophy is its blueprint []`), `scripts/sim-difficulty.mjs` (`waves 16-30: too easy, casual wins 99%`).
+  - **3 failed on `7fc3ed2`:** `scripts/sim-economy.mjs` (`casual: stuck at wave 8`, `active: 612044 on hand at wave 155`), `scripts/sim-winter.mjs` (`the Yeti Weevil's trophy is its blueprint []`), `scripts/sim-difficulty.mjs` (`waves 16-30: too easy, casual wins 99%`).
+  - **Still failing on current `main` `e5a57ae`, rechecked for this correction:** `scripts/sim-economy.mjs` (`active: 556352 on hand at wave 155`; `casual` finishes), `scripts/sim-winter.mjs` (`the Yeti Weevil's trophy is its blueprint []`), `scripts/sim-difficulty.mjs` mid band (`waves 16-30: too easy, casual wins 99%`). The full `npm run test:qa` sweep was not re-run on `e5a57ae` for this correction.
 - **Not run:** live browser UI click-through, native Android/iOS device builds, and `infra:synth`.

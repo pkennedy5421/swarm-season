@@ -98,6 +98,7 @@ import {
   touchActivity,
 } from "./guide";
 import { blastShake, setBlastReducedMotion, bombBlast, holdForBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
+import { setBugMotionClock } from "./depth";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import { leaveApp, onBackButton } from "./native";
@@ -912,6 +913,7 @@ function resize(): void {
 }
 
 function draw(): void {
+  setBugMotionClock(state.time);
   const { viewW } = yardView();
   ctx.clearRect(0, 0, viewW, H);
   const shake = blastShake();

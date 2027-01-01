@@ -104,32 +104,43 @@ If the upload key is lost, Play support can reset it; the app signing key stays 
 New **personal** Play Console accounts must run a closed test with at least 12 testers for 14 days
 before they can publish to production. Organization accounts skip this but need a D-U-N-S number.
 
-## Store listing checklist
+## Store listing
+
+Paste-ready name, subtitle, keywords, descriptions, in-app purchase copy, screenshot shot list, and
+review notes are in [store-listing.md](store-listing.md). Use the product name **Swarm Seasons**. Keep
+bundle ID `com.pkennedy.swarmseason` and entitlement `swarm_season_pro` unchanged.
 
 Both stores:
 
 - **Privacy policy URL** (required by both): https://swarmseasons.com/privacy. Terms of Use (also linked from the
   RevenueCat paywall, and the App Store EULA field if a custom one is used): https://swarmseasons.com/terms. Both
-  are in `site/`. The policy should say that progress is saved only on the device
-  and no account is needed. The game's fonts and art are bundled, but the apps show AdMob ads and sell
-  in-app purchases through RevenueCat, which do use the network; see
+  are in `site/`. Without an account, progress saves on the device. Optional accounts for players 13 and
+  older can sync a save; see [accounts.md](accounts.md). The game's fonts and art are bundled, but the
+  apps show AdMob ads and sell in-app purchases through RevenueCat, which do use the network; see
   [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms) for what the policy must add.
-- Support URL or email, app description, category (Games > Strategy or Casual), age rating questionnaire.
-- Screenshots of real gameplay.
+  The live pages still have a legal-name and mailing-address placeholder; finish those before submit.
+- Support URL or email, age rating questionnaire, and screenshots of real gameplay. Suggested support
+  URL, category, and listing text are in [store-listing.md](store-listing.md). Peter still captures
+  device screenshots and files the privacy forms.
+- Do not submit a listing from this repo. Store keys stay out of git.
 
 Google Play:
 
 - App icon 512×512 PNG, feature graphic 1024×500, 2 to 8 phone screenshots (16:9 or 9:16, 320 to 3840 px).
-- Short description (80 characters) and full description (4000 characters).
+- Short description (80 characters) and full description (4000 characters): copy from
+  [store-listing.md](store-listing.md).
 - Data safety form, Advertising ID declaration, content rating (IARC), target audience, ads: yes. See
   [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms).
 
 App Store:
 
-- 1024×1024 icon (already in the Xcode project), iPhone 6.9" screenshots (1320×2868 portrait), and
-  iPad 13" screenshots (2064×2752) because the app runs on iPad.
-- Name, subtitle, keywords, description, App Privacy answers (AdMob and purchase data, see
-  [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms)), age rating.
+- 1024×1024 icon (already in the Xcode project). iPhone screenshots: App Store Connect currently requires
+  iPhone with Dynamic Island (medium); 6.9" 1320×2868 portrait is accepted and scales. iPad 13"
+  screenshots (2064×2752) because the app runs on iPad.
+- Name, subtitle, keywords, description: copy from [store-listing.md](store-listing.md). Keywords still
+  need Peter's approval. App Privacy answers (AdMob and purchase data, see
+  [Purchases and ads](monetization.md#5-privacy-policy-labels-and-forms)) and age rating are filed in
+  App Store Connect.
 - Apple reviews web-wrapped apps under guideline 4.2 (minimum functionality). A full offline game
   bundled in the app usually passes; make sure the listing shows real gameplay.
 

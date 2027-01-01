@@ -27,7 +27,7 @@ After a wave ends, **Watch replay** on the result card plays that fight back fro
 
 Progress saves on this device, including a wave in progress.
 
-Android and iOS store builds wrap this web build with Capacitor (`android/`, `ios/`); see `docs/mobile-release.md`. `npm run android:build` makes a debug APK. The apps add a Store tab in Seed Shed (Credit packs, Remove ads, rewarded ads) that the web build hides; see `docs/monetization.md`, and `npx tsx scripts/sim-monetization.mjs` for its checks.
+Android and iOS store builds wrap this web build with Capacitor (`android/`, `ios/`); see `docs/mobile-release.md`. Store listing copy is in `docs/store-listing.md`. `npm run android:build` makes a debug APK. The apps add a Store tab in Seed Shed (Credit packs, Remove ads, rewarded ads) that the web build hides; see `docs/monetization.md`, and `npx tsx scripts/sim-monetization.mjs` for its checks.
 
 The yard grid lives in `src/layout.ts` and Arrange yard's rules in `src/arrange.ts`; `npx tsx scripts/sim-layout.mjs` fails if any grid cell, holding any piece it takes, reaches a fence, the house or the HUD, or if pieces in different cells could overlap. `npx tsx scripts/sim-arrange.mjs` checks moving, storing and the saved layout. `npx tsx scripts/debug-everything-save.mjs` prints a save with everything bought.
 

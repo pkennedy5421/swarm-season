@@ -17,7 +17,7 @@ Swarm Seasons is a Vite, TypeScript, and Canvas game for phones and desktop. Cap
 - RevenueCat purchases and AdMob ads are native only (`src/monetization/`). The web build hides the Store tab in Seed Shed.
 - Sync native projects after web changes with `npm run cap:sync`, or use `npm run android:build` or `npm run ios:sync`. For iOS, run `npm ci && npm run ios:sync && npm run ios:open` before opening Xcode.
 - Preview the Store in the browser with `npm run dev` at `http://127.0.0.1:4173/?store-demo` (development only).
-- See [docs/mobile-release.md](docs/mobile-release.md) and [docs/monetization.md](docs/monetization.md). Never commit keystores, certificates, passwords, or secrets.
+- See [docs/mobile-release.md](docs/mobile-release.md), [docs/monetization.md](docs/monetization.md), and [docs/store-listing.md](docs/store-listing.md). Never commit keystores, certificates, passwords, or secrets.
 - Optional accounts (`src/account/`) sync the whole save and link RevenueCat purchases with `Purchases.logIn`/`logOut` through `Monetization.setUser`. Keep sign-in optional. Sync and conflict rules are in [docs/accounts.md](docs/accounts.md); a conflict must never drop purchased Credits. Accounts are 13+ only (the age question comes first). Run `npx tsx scripts/sim-account-sync.mjs` and `npx tsx scripts/sim-account-service.mjs` after changing them.
 
 ## AWS environments

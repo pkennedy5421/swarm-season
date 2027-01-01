@@ -221,17 +221,20 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
    - three **Non-Consumable** items `swarm_starter_bundle` ($2.99), `swarm_remove_ads` ($2.99) and
      `lifetime` ($99.99, display name "Swarm Seasons Pro Lifetime");
    - pick each price from Apple's price-point list with the US as the base storefront;
-   - for each: price, display name and description, and a review screenshot of the Store tab. The first
-     in-app purchases must be submitted together with an app version.
+   - for each: price, display name and description from [store-listing.md](store-listing.md#in-app-purchase-listing-copy),
+     and a review screenshot of the Store tab. The first in-app purchases must be submitted together
+     with an app version.
 5. **Monetization > Subscriptions:** create a subscription group **Swarm Seasons Pro**, then two
    auto-renewable subscriptions in it:
    - `monthly`: duration 1 month, $9.99, display name "Swarm Seasons Pro Monthly";
    - `yearly`: duration 1 year, $79.99, display name "Swarm Seasons Pro Yearly".
    Put Yearly at a higher level than Monthly in the group (level 1 is the highest) so switching between
-   them is an upgrade or downgrade, not a second subscription. For each add a localized description
-   ("No ads and a daily Credit bonus"), a review screenshot of the Store tab, and the group's localized
-   display name. Add the App Store's required **Terms of Use (EULA)** and **Privacy Policy** links to the app
-   description or metadata; the RevenueCat Paywall shows them too. Free trials or intro offers are
+   them is an upgrade or downgrade, not a second subscription. For each add the localized description
+   from [store-listing.md](store-listing.md#in-app-purchase-listing-copy), a review screenshot of the
+   Store tab, and the group's localized display name **Swarm Seasons Pro**. Add the App Store's required
+   **Terms of Use (EULA)** and **Privacy Policy** links to the app description or metadata; the
+   App Store description in [store-listing.md](store-listing.md) already includes those URLs, and the
+   RevenueCat Paywall shows them too. Free trials or intro offers are
    optional; the paywall template shows them automatically if you add them.
    Product IDs can never be reused in the app once created, even after deletion.
 6. **Users and Access > Integrations > In-App Purchase:** generate an **In-App Purchase key** (.p8) for
@@ -252,13 +255,16 @@ RevenueCat products must use exactly the IDs in the table above (or change them 
 3. **Monetize with Play > Products > One-time products:** create the nine one-time products from the table
    above (six packs, `swarm_starter_bundle`, `swarm_remove_ads` and `lifetime`) with the same IDs and US base
    prices (let Play convert other countries), using a backwards-compatible purchase option, and
-   **activate** them. Play doesn't mark consumable vs non-consumable; that is set in RevenueCat (step 3.3),
-   and it matters.
+   **activate** them. Use the titles and descriptions in
+   [store-listing.md](store-listing.md#in-app-purchase-listing-copy). Play doesn't mark consumable vs
+   non-consumable; that is set in RevenueCat (step 3.3), and it matters.
 4. **Monetize with Play > Products > Subscriptions:** create subscription `monthly` with one
    auto-renewing base plan `monthly-autorenew` (billing period 1 month, $9.99), and subscription `yearly`
-   with base plan `yearly-autorenew` (1 year, $79.99). Mark each base plan backwards compatible and
-   **activate** it. RevenueCat shows them as `monthly:monthly-autorenew` and `yearly:yearly-autorenew`; the
-   game matches either form. Set a grace period if you want one (Play's default is fine).
+   with base plan `yearly-autorenew` (1 year, $79.99). Use the names and descriptions in
+   [store-listing.md](store-listing.md#in-app-purchase-listing-copy). Mark each base plan backwards
+   compatible and **activate** it. RevenueCat shows them as `monthly:monthly-autorenew` and
+   `yearly:yearly-autorenew`; the game matches either form. Set a grace period if you want one (Play's
+   default is fine).
 5. **Settings > License testing:** add tester Google accounts. Test subscriptions renew every few minutes
    and lapse after a few renewals.
 6. Give RevenueCat access: in Google Cloud, enable the **Google Play Android Developer API**, create a

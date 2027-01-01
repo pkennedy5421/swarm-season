@@ -35,6 +35,7 @@ Swarm Seasons is a Vite, TypeScript, and Canvas game for phones and desktop. Cap
 - `infra/` is an AWS CDK app in `us-east-1`. `SwarmSeasonDevStack` is at https://dev.swarmseasons.com and `SwarmSeasonQaStack` is at https://qa.swarmseasons.com. `SwarmSeasonProdStack` keeps `prod.swarmseasons.com` and is the game origin for the public prod URL https://swarmseasons.com/play. Each game stack has its own S3/CloudFront site, Cognito user pool, DynamoDB `PlayerSaves` table, Lambda and HTTP API. `SwarmSeasonSiteStack` remains the apex and www owner: https://swarmseasons.com/ is the marketing page, `/terms` and `/privacy` are the legal pages, and `/play` serves the prod game. See [infra/README.md](infra/README.md). QA and prod stacks are defined in CDK; do not deploy them unless the user explicitly asks or approves. Deploy prod before a site-stack update that adds `/play`.
 - Keep `site/terms.html` and `site/privacy.html` accurate when purchases, ads, saves, or data handling change, and update their effective dates. Deploy them with `npm run infra:deploy:site` only when the user asks or approves.
 - The AWS sites are separate from https://swarm-season.apps.grok.bot and from each other. Each origin keeps its own saves, and publishing one does not update the others. Sign-in appears only where the host serves `account-config.json` (an AWS game stage); elsewhere the game plays without it.
+- https://swarm-season.apps.grok.bot sends visitors to https://dev.swarmseasons.com. That redirect does not copy grok.bot local saves onto AWS dev. Those saves stay in the browser for the grok.bot origin and are unreachable while the redirect is live.
 - Deploying a `SwarmSeasonDevStack` or `SwarmSeasonQaStack` without the accounts code removes the user pool and saves table (removal policy DESTROY), deleting every account and cloud save on that stage. Prod retains those resources and enables deletion protection. Check the matching `infra:diff:*` for `[-]` removals first.
 - `infra/` has its own dependencies (`npm run infra:install`). The root type check covers only `src/`, so after changing infrastructure run `npm run --prefix infra build` and `npm run infra:synth`. With an AWS session, `npm run infra:diff:dev` (or `:qa` / `:prod`) previews what a deploy would change.
 - Deploys are manual. Run `npm run infra:deploy:dev`, `infra:deploy:qa`, or `infra:deploy:prod` only when the user explicitly asks or approves. Promotion order is dev, then `npm run test:qa` must pass before QA, then prod only after QA. `scripts/deploy-stage.mjs` builds the current checkout, replaces that stage's site, and applies changes without a confirmation prompt. Review the diff first.
@@ -43,7 +44,7 @@ Swarm Seasons is a Vite, TypeScript, and Canvas game for phones and desktop. Cap
 ## Workflow
 
 - Never push straight to `main`. Work on a feature branch and open a pull request for review.
-- Merge and publish only when the user explicitly approves. The live site is https://swarm-season.apps.grok.bot.
+- Merge and publish only when the user explicitly approves. The grok.bot URL https://swarm-season.apps.grok.bot redirects to AWS dev at https://dev.swarmseasons.com.
 - Store code reviews on the PR branch as `codereviews/prNN-code-review.md`, for example `codereviews/pr59-code-review.md`.
 - Items added to the enhancements list wait until the user approves starting them.
 

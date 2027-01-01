@@ -15,6 +15,14 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#141a12" />
+    <script>
+      // grok.bot is a retired play origin. Send visitors to AWS dev without
+      // loading this host's game. Other hosts, local preview, and the native
+      // apps keep serving the game. A redirect does not copy local saves.
+      if (location.hostname === "swarm-season.apps.grok.bot") {
+        location.replace("https://dev.swarmseasons.com/" + location.search + location.hash);
+      }
+    </script>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>

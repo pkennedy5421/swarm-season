@@ -27,7 +27,7 @@ Use this when Peter asks to deploy, publish, or release Swarm Seasons. Commands,
 
 | Environment | Host | Stack | Build mode |
 | --- | --- | --- | --- |
-| grok.bot live | https://swarm-season.apps.grok.bot | none (publish-app) | `npm run build` |
+| grok.bot live | https://swarm-season.apps.grok.bot (redirects to AWS dev) | none (publish-app) | `npm run build` |
 | AWS dev | https://dev.swarmseasons.com | `SwarmSeasonDevStack` | `npm run build` |
 | AWS QA | https://qa.swarmseasons.com | `SwarmSeasonQaStack` | `npm run build` |
 | AWS prod | https://swarmseasons.com/play | `SwarmSeasonProdStack` plus `SwarmSeasonSiteStack` | `npm run build` |
@@ -50,7 +50,7 @@ Sign-in appears only when the game can load account settings:
 | Host or build | Sign-in |
 | --- | --- |
 | https://dev.swarmseasons.com, https://qa.swarmseasons.com, https://prod.swarmseasons.com, https://swarmseasons.com/play | Shows once that game host is deployed. CDK writes `/account-config.json` next to the web build. On the apex, `/account-config.json` is read from the prod bucket. |
-| https://swarm-season.apps.grok.bot | Hidden. This host does not serve `account-config.json`. |
+| https://swarm-season.apps.grok.bot | Redirects to https://dev.swarmseasons.com. After the redirect, sign-in follows AWS dev. |
 | Local `npm run dev` | Hidden, unless a Store demo flag is in use. |
 | iOS / Android | Hidden unless `npm run account:native-config` ran and the app was built with `vite build --mode native`. |
 
@@ -72,8 +72,8 @@ Target: https://swarm-season.apps.grok.bot (`swarm-season`, public). Auto-Publis
 
 - Work from the approved `main` commit. The publish packs the source tree, not a feature branch.
 - `publish-app` refuses a folder over 50 MB gzipped. Keep screenshot PNGs off `main`.
-- Have `npm run build` passing, then publish. After it is live, confirm the served entry script changed and the new bundle matches this `main`.
-- Expect `/account-config.json` to 404 and Sign in to stay hidden.
+- Have `npm run build` passing, then publish. After it is live, confirm https://swarm-season.apps.grok.bot sends a visitor to https://dev.swarmseasons.com.
+- The redirect does not move grok.bot local saves onto AWS dev. Those saves remain on the grok.bot origin.
 
 ## AWS deploy
 
@@ -99,7 +99,7 @@ After each live host is actually serving the new build:
 
 - The game loads (canvas and the continue / shed UI).
 - A save from the previous `SAVE_VERSION` migrates and keeps progress.
-- grok.bot: Sign in stays hidden; `/account-config.json` is absent.
+- grok.bot: opening the game URL lands on https://dev.swarmseasons.com. grok.bot local saves are not copied by that redirect.
 - AWS: Sign in shows; `/account-config.json` is present; an existing signed-in account save still loads on that stage.
 - Apex: `https://swarmseasons.com/` is still the marketing page; `https://swarmseasons.com/play` loads the game after prod and the site stack are both deployed.
 

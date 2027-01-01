@@ -341,8 +341,8 @@ check(nightAttack({ mode: "campaign", wave: 7 }) && nightAttack({ mode: "rematch
   check(rematchCleared(done, 2) === 0, "later Rematches start from wave 1");
 }
 
-// Price sanity: the Winter Lodge and Long Night numbers the earlier seasons pinned stay put.
-check(PRICES.lodge === 1_000_000, "Winter Lodge price unchanged");
+// Price sanity: Long Night stays pinned; the Winter Lodge tracks Autumn leftover so Winter can soak it.
+check(PRICES.lodge === 950_000, "Winter Lodge still soaks Autumn leftover");
 
 if (failures.length) {
   console.error(failures.join("\n"));

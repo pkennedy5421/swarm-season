@@ -1104,7 +1104,8 @@ export const PRICES = {
   stronghold: 57000,
   fortress: 84000,
   villa: 300000,
-  lodge: 1000000,
+  /** Tracks Autumn leftover so the Lodge still soaks Credits when Winter opens. */
+  lodge: 950000,
   fenceRepair: 105,
   pieceRepair: 68,
   houseRepair: 165,

@@ -133,6 +133,10 @@ const ALL_AUTUMN = ["queen", "pinch", "granny", "rumble", "lantern", "sandQueen"
   const yeti = state.bugs.find((bug) => bug.kind === "yetiWeevil");
   check(Boolean(yeti), "the Yeti Weevil spawns");
   if (yeti) {
+    // Wave 160 is fought with the Glow Lance, which hits the aimed boss through its escorts.
+    if (!state.ownedGuns.includes("lance")) state.ownedGuns.push("lance");
+    state.gunId = "lance";
+    state.gunLevels.lance = 12;
     yeti.hp = 1;
     for (let i = 0; i < 60 * 30 && yeti.alive; i++) {
       state.aimX = yeti.x;

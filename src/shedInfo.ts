@@ -93,7 +93,7 @@ export const SHED_NUMBERS = {
   saltRingReach: 55,
   shellShare: 0.28,
   roofEvery: 0.55,
-  roofShare: 0.5,
+  roofShare: 0.35,
   roofEveryHomestead: 0.42,
   roofShareHomestead: 0.7,
   roof2Every: 0.4,

@@ -1785,7 +1785,7 @@ function fireRoof(state: GameState, dt: number): void {
         y: roof.y,
         vx: (dx / len) * 360,
         vy: (dy / len) * 360,
-        damage: gunPower(state).damage * (state.houseTier >= 6 ? 0.7 : 0.5),
+        damage: gunPower(state).damage * (state.houseTier >= 6 ? 0.7 : 0.35),
         from: "roof",
         pierce: 0,
         splash: 0,

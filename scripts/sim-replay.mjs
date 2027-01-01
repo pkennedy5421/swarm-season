@@ -13,7 +13,7 @@ import {
 } from "../src/replay.ts";
 import { writeSave, loadSave, allowSaves } from "../src/save.ts";
 
-assert.equal(SAVE_VERSION, 28);
+assert.equal(SAVE_VERSION, 29);
 
 class MemoryStorage {
   constructor() {

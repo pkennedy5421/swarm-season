@@ -679,6 +679,7 @@ export function migrateSave(raw: GameState): GameState {
   if (!merged.mode) merged.mode = merged.wave > CAMPAIGN_MAX ? "rematch" : "campaign";
   // v28: after the v27 grants migration and after Year Two mode names are normalized, seed the per-mode interstitial count once.
   if ((raw.version ?? 0) < 28) seedAdLevelsFromLegacy(merged.store, merged);
+  // v29: pending pack quotes gain checkout IDs in migrateLedger; older quotes stay without IDs.
   if (merged.liveYard == null) merged.liveYard = false;
   // The weekly boss keeps the player's Live Yard preference; liveYardActive forces it on during the fight.
   if (merged.mode !== "campaign" && merged.mode !== "weekly") merged.liveYard = true;
@@ -1182,6 +1183,8 @@ function moveBugs(state: GameState, dt: number): void {
   for (const bug of state.bugs) {
     if (!bug.alive) continue;
     const def = BUGS[bug.kind];
+    // Shield timing runs even when a later branch (fence, scarecrow) skips the rest of the tick.
+    if (bug.kind === "pinch") advancePinchShield(bug, dt);
 
     if (bug.kind === "egg") {
       bug.buryTimer += dt;
@@ -1443,14 +1446,6 @@ function moveBugs(state: GameState, dt: number): void {
       }
     }
 
-    if (bug.kind === "pinch") {
-      bug.shieldTimer -= dt;
-      if (bug.shieldTimer <= 0) {
-        bug.shielded = !bug.shielded;
-        bug.shieldTimer = bug.shielded ? 2.2 : 1.6;
-      }
-    }
-
     if (def.bridges) {
       // stay back while bridges remain
       if (state.bridges.some((bridge) => bridge.hp > 0)) {
@@ -1669,7 +1664,7 @@ function fireGun(state: GameState, dt: number, fireHeldGun: boolean): void {
       seek: Boolean(gun.seek),
       life,
       maxLife: life,
-      ...(state.gunId === "drone" ? { hits: [] } : {}),
+      ...(state.gunId === "nailGun" || state.gunId === "drone" ? { hits: [] } : {}),
     });
   }
 }
@@ -2291,6 +2286,15 @@ function bumpZapFlashes(state: GameState, dt: number): void {
     }
   }
   state.zapFlashes = state.zapFlashes.filter((flash) => flash.life > 0);
+}
+
+/** Old Pinch opens and closes on a timer, including while chewing a fence or held by a scarecrow. */
+function advancePinchShield(bug: Bug, dt: number): void {
+  bug.shieldTimer -= dt;
+  if (bug.shieldTimer <= 0) {
+    bug.shielded = !bug.shielded;
+    bug.shieldTimer = bug.shielded ? 2.2 : 1.6;
+  }
 }
 
 function ignoresArmor(shot: Shot): boolean {

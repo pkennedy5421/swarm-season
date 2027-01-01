@@ -2,7 +2,7 @@
 
 Sign-in is optional. Without it the game plays exactly as before, with the save on the device. A signed-in player's whole save (yard, progress, Credits, purchase ledger, and Settings, including the name and avatar) follows them to every device where they sign in.
 
-Accounts appear only where the host serves `account-config.json`. Today that is https://dev.swarmseasons.com. CDK also defines QA at https://qa.swarmseasons.com and prod at https://swarmseasons.com/play; those hosts serve the file only after their stacks are deployed. App builds that bundle the config (`npm run account:native-config`, then the usual `cap:sync`, `ios:sync` or Android scripts) use the deployed **dev** file. Backend setup and the Apple and Google steps are in [infra/README.md](../infra/README.md).
+Accounts appear only where the host serves `account-config.json`. Today that is https://dev.swarmseasons.com. CDK also defines QA at https://qa.swarmseasons.com and prod at https://swarmseasons.com/play; those hosts serve the file only after their stacks are deployed. App builds bundle a stage only when you pass it: `npm run account:native-config -- dev|qa|prod`. `guest` removes any bundled config and hides sign-in. A store release must be guest-only or `prod`; a leftover `dev` or `qa` file fails the release check. Backend setup and the Apple and Google steps are in [infra/README.md](../infra/README.md).
 
 **Accounts are for players 13 and older.** Before any sign-in field appears, the Account panel asks the same neutral birth month and year question the apps ask for ads (stored in `swarm-season-age`; the apps already have the answer from their first launch). Players under 13 see a guest message and no email, password, Apple or Google sign-in, and the Sign in button disappears for them. A saved session is ended on a device whose answer is under 13, at launch or when the answer is changed. The service refuses sign-up and sign-in steps for that answer too. Guest play is unchanged.
 
@@ -37,6 +37,7 @@ Whichever yard is kept:
 - The other is saved as a local backup (`swarm-season-save-backup-<time>`), the same backups the game makes for unreadable saves.
 - **Purchased Credits are never dropped.** Purchases are merged by RevenueCat transaction ID. Since save v27 the ledger records what each transaction granted (`store.grants`: its Credits, including the amount quoted at purchase time, and the Starter Bundle's helpers). Each transaction the kept save lacks is added with exactly that grant, so overlapping histories add up correctly, and the ID is never granted again on reload or replay. Remove ads, the Starter Bundle, cosmetics and the last Pro bonus day are combined, even when no Credits move.
 - Purchases from before v27 have no recorded amount. Together they're the part of `boughtCredits` not covered by `grants`, and that lump is carried only when none of those older purchases is also in the kept save. Otherwise the amounts can't be told apart: that choice is shown as unavailable, and the conflict stays open until the player keeps the other yard.
+- Unresolved Credit-pack quotes (save v29 checkout IDs) carry with the other yard when the kept yard has none for that pack. If both yards still have a pending checkout of the same pack and the checkouts are not the same IDs, that choice stays unavailable until one purchase clears. Carrying Starter Bundle helpers rebases Undo snapshots so Undo cannot remove the paid helpers.
 - The choice runs as the only sync operation, and the chooser stays busy until the server accepts the merged save. If another device saved first (HTTP 409), the device decides again against that newer save, including the newer-version check. If the device is offline or the server fails, nothing is installed or recorded, the chooser stays open, and it reopens after a reload. A purchase that clears on this device while the choice uploads is merged into the accepted save and uploaded too.
 - A tab that loses the save to another tab (the game's storage event) doesn't apply a response, finish a choice, write the save slot, or update the sync record.
 
@@ -57,7 +58,7 @@ Whichever yard is kept:
 
 ## Save version
 
-**v27** adds `store.grants` (what each purchase granted). Older saves migrate with an empty map: their purchase IDs and totals stay, and no amounts are invented. **v28** then seeds `store.adLevelsByMode` from the older global interstitial tally. Those ad counters change when a level finishes or an ad shows, so they count as a real save change. Opening the game does not rewrite them. The session (`swarm-season-account`), the sync match (`swarm-season-sync`), the device ID (`swarm-season-device`) and the age answer (`swarm-season-age`) are separate local storage keys. A device never loads or overwrites a cloud save from a newer version.
+**v27** adds `store.grants` (what each purchase granted). Older saves migrate with an empty map: their purchase IDs and totals stay, and no amounts are invented. **v28** then seeds `store.adLevelsByMode` from the older global interstitial tally. **v29** adds `store.quoteIds` for pending pack checkouts. Those ad counters change when a level finishes or an ad shows, so they count as a real save change. Opening the game does not rewrite them. The session (`swarm-season-account`), the sync match (`swarm-season-sync`), the device ID (`swarm-season-device`) and the age answer (`swarm-season-age`) are separate local storage keys. A device never loads or overwrites a cloud save from a newer version.
 
 ## Code
 
@@ -80,4 +81,5 @@ Checks:
 
 - Apple and Google sign-in in the iOS and Android apps (email works there); see the end of [infra/README.md](../infra/README.md).
 - Linking an Apple or Google sign-in to an email account with the same address.
-- A production stage and an SES email sender.
+- A public account-deletion request path for Play (in-app deletion already exists). The owner still needs to publish that URL or instructions; this change does not invent an email address.
+- An SES email sender. Prod account hosting is defined in CDK; bundling it into a native build still needs that stack deployed and `npm run account:native-config -- prod`.

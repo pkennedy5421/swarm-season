@@ -54,6 +54,11 @@ export interface StoreLedger {
   quotes: Record<string, number>;
   /** Further unresolved quotes for the same pack, oldest first, after the one in `quotes`. */
   queuedQuotes?: Record<string, number[]>;
+  /**
+   * Checkout IDs for the quotes in `quotes` / `queuedQuotes`, oldest first (v29). Older saves omit this;
+   * a cloud-save merge then refuses when both yards still have unresolved quotes for the same pack.
+   */
+  quoteIds?: Record<string, string[]>;
   /** When the Starter Bundle was first offered (0 = not yet); the offer lasts a few days from then. */
   starterOfferedAt: number;
   /** The Starter Bundle was bought (on this store account); it isn't offered again. */
@@ -151,13 +156,21 @@ export function migrateLedger(raw: Partial<StoreLedger> | undefined, now = Date.
     proCredits: typeof raw.proCredits === "number" && raw.proCredits >= 0 ? raw.proCredits : 0,
     adLevelsByMode: cleanAdLevels(raw.adLevelsByMode),
   };
+  const cleanedIds = cleanQuoteIds(raw.quoteIds);
+  if (Object.keys(cleanedIds).length) ledger.quoteIds = cleanedIds;
+  else delete ledger.quoteIds;
   if (raw.queuedQuotes !== undefined) {
     delete ledger.queuedQuotes;
     if (raw.queuedQuotes && typeof raw.queuedQuotes === "object") {
       for (const [id, list] of Object.entries(raw.queuedQuotes)) {
         if (!Array.isArray(list)) continue;
         const valid = list.filter((credits) => typeof credits === "number" && Number.isFinite(credits) && credits >= 0);
-        if (valid.length) setQuotes(ledger, id, [...quoteList(ledger, id), ...valid]);
+        if (valid.length) {
+          const amounts = [...quoteList(ledger, id), ...valid];
+          const savedIds = Array.isArray(raw.quoteIds?.[id]) ? raw.quoteIds[id].map((value) => (typeof value === "string" ? value : "")) : [];
+          const ids = amounts.map((_, i) => savedIds[i] ?? "");
+          setQuotes(ledger, id, amounts, ids);
+        }
       }
     }
   }
@@ -171,7 +184,14 @@ export function quoteList(ledger: StoreLedger, productId: string): number[] {
   return first === undefined ? [...rest] : [first, ...rest];
 }
 
-function setQuotes(ledger: StoreLedger, productId: string, list: number[]): void {
+/** Checkout IDs for a pack's unresolved quotes, oldest first. Missing IDs are empty strings. */
+export function quoteIdList(ledger: StoreLedger, productId: string): string[] {
+  const ids = ledger.quoteIds?.[productId] ?? [];
+  const amounts = quoteList(ledger, productId);
+  return amounts.map((_, i) => (typeof ids[i] === "string" ? ids[i] : ""));
+}
+
+function setQuotes(ledger: StoreLedger, productId: string, list: number[], ids: string[] = []): void {
   if (list.length) ledger.quotes[productId] = list[0];
   else delete ledger.quotes[productId];
   if (list.length > 1) {
@@ -180,6 +200,74 @@ function setQuotes(ledger: StoreLedger, productId: string, list: number[]): void
   } else if (ledger.queuedQuotes) {
     delete ledger.queuedQuotes[productId];
     if (Object.keys(ledger.queuedQuotes).length === 0) delete ledger.queuedQuotes;
+  }
+  const keptIds = list.map((_, i) => (typeof ids[i] === "string" ? ids[i] : ""));
+  if (keptIds.some((id) => id)) {
+    ledger.quoteIds ??= {};
+    ledger.quoteIds[productId] = keptIds;
+  } else if (ledger.quoteIds) {
+    delete ledger.quoteIds[productId];
+    if (Object.keys(ledger.quoteIds).length === 0) delete ledger.quoteIds;
+  }
+}
+
+function newCheckoutId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function cleanQuoteIds(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [id, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue;
+    const valid = list.map((value) => (typeof value === "string" ? value : ""));
+    if (valid.some((value) => value)) out[id] = valid;
+  }
+  return out;
+}
+
+/**
+ * Carries unresolved pack quotes from `other` into `kept`. Shared checkout IDs are kept once.
+ * Returns false when both yards still have quotes for the same pack and the checkouts cannot be
+ * told apart, so the caller can leave that conflict choice unavailable.
+ */
+export function mergePendingQuotes(kept: StoreLedger, other: StoreLedger): boolean {
+  const products = new Set([...Object.keys(kept.quotes ?? {}), ...Object.keys(other.quotes ?? {}), ...Object.keys(kept.queuedQuotes ?? {}), ...Object.keys(other.queuedQuotes ?? {})]);
+  const planned: { productId: string; amounts: number[]; ids: string[] }[] = [];
+  for (const productId of products) {
+    const keptAmounts = quoteList(kept, productId);
+    const otherAmounts = quoteList(other, productId);
+    if (otherAmounts.length === 0) continue;
+    if (keptAmounts.length === 0) {
+      planned.push({ productId, amounts: otherAmounts, ids: quoteIdList(other, productId) });
+      continue;
+    }
+    const keptIds = quoteIdList(kept, productId);
+    const otherIds = quoteIdList(other, productId);
+    if (keptIds.some((id) => !id) || otherIds.some((id) => !id)) return false;
+    const keptSet = new Set(keptIds);
+    const otherSet = new Set(otherIds);
+    const same = keptIds.length === otherIds.length && keptIds.every((id) => otherSet.has(id)) && otherIds.every((id) => keptSet.has(id));
+    if (same && keptAmounts.join() === otherAmounts.join()) continue;
+    // Two yards with different unresolved checkouts of the same pack cannot be matched to a later grant.
+    return false;
+  }
+  for (const item of planned) setQuotes(kept, item.productId, item.amounts, item.ids);
+  return true;
+}
+
+/** Raises Undo snapshots so a later Undo cannot roll paid helpers back out of the yard. */
+export function rebaseUndoHelpers(undo: unknown, bugBombs: number, patchKits: number): void {
+  if (!Array.isArray(undo) || (bugBombs <= 0 && patchKits <= 0)) return;
+  for (const entry of undo) {
+    if (!entry || typeof entry !== "object") continue;
+    const changes = (entry as { changes?: { key?: string; value?: unknown }[] }).changes;
+    if (!Array.isArray(changes)) continue;
+    for (const change of changes) {
+      if (change.key === "bugBombs" && typeof change.value === "number" && bugBombs) change.value += bugBombs;
+      if (change.key === "patchKits" && typeof change.value === "number" && patchKits) change.value += patchKits;
+    }
   }
 }
 
@@ -193,14 +281,23 @@ export function packAmount(holder: LedgerHolder, productId: string): number {
 /** Remembers what the card showed before the purchase sheet opens, keeping earlier unresolved quotes. */
 export function quotePack(holder: LedgerHolder, productId: string): void {
   const pack = creditPack(productId);
-  if (pack) setQuotes(holder.store, productId, [...quoteList(holder.store, productId), packCredits(pack, seasonOf(holder))]);
+  if (pack) {
+    setQuotes(
+      holder.store,
+      productId,
+      [...quoteList(holder.store, productId), packCredits(pack, seasonOf(holder))],
+      [...quoteIdList(holder.store, productId), newCheckoutId()],
+    );
+  }
 }
 
 /** Removes the newest quote: only one checkout is open at a time, and it appended the last one. */
 export function dropLatestQuote(holder: LedgerHolder, productId: string): void {
   const list = quoteList(holder.store, productId);
+  const ids = quoteIdList(holder.store, productId);
   list.pop();
-  setQuotes(holder.store, productId, list);
+  ids.pop();
+  setQuotes(holder.store, productId, list, ids);
 }
 
 /**
@@ -235,9 +332,12 @@ export function grantTransaction(holder: LedgerHolder, tx: TxLike | null | undef
     return starter.credits;
   }
   const list = quoteList(holder.store, tx.productIdentifier);
+  const ids = quoteIdList(holder.store, tx.productIdentifier);
   const quoted = latestQuote ? list.pop() : list.shift();
+  if (latestQuote) ids.pop();
+  else ids.shift();
   const credits = quoted ?? packCredits(pack, seasonOf(holder));
-  setQuotes(holder.store, tx.productIdentifier, list);
+  setQuotes(holder.store, tx.productIdentifier, list, ids);
   holder.credits += credits;
   holder.store.boughtCredits += credits;
   holder.store.grants[tx.transactionIdentifier] = { credits };

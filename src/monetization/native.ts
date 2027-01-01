@@ -1,4 +1,5 @@
 import { MONETIZATION, proPlan, revenueCatKey, type NativePlatform, type ProPlan } from "./config";
+import { consentRequestFlags, sdkTargetingFlags } from "./adTargeting";
 import {
   StoreError,
   type AdConsent,
@@ -33,7 +34,7 @@ export function revenueCatBackend(platform: NativePlatform): StoreBackend {
   function sdk(): Promise<RevenueCat> {
     if (!setup) {
       setup = (async () => {
-        if (apiKey.includes("REPLACE")) throw new StoreError("unavailable", "store keys aren't set up yet");
+        if (!apiKey || apiKey.includes("REPLACE") || apiKey.trim() === "") throw new StoreError("unavailable", "store keys aren't set up yet");
         const module = await import("@revenuecat/purchases-capacitor");
         const { isConfigured } = await module.Purchases.isConfigured();
         if (!isConfigured) {
@@ -233,7 +234,7 @@ export function admobBackend(platform: NativePlatform): AdsBackend {
 
   function consentRequest(audience: AgeGroup) {
     // Tagged as under the age of consent, Google's consent form isn't shown.
-    return { testDeviceIdentifiers: [...ids.testDevices], tagForUnderAgeOfConsent: audience === "under13" };
+    return { testDeviceIdentifiers: [...ids.testDevices], ...consentRequestFlags(audience) };
   }
 
   function toConsent(info: { canRequestAds: boolean; privacyOptionsRequirementStatus?: string }, audience: AgeGroup): AdConsent {
@@ -245,16 +246,16 @@ export function admobBackend(platform: NativePlatform): AdsBackend {
 
   async function startSdk(admob: AdMobModule, consent: AdConsent, audience: AgeGroup): Promise<void> {
     if (configured === audience || !consent.canRequestAds) return;
-    const under13 = audience === "under13";
+    const targeting = sdkTargetingFlags(audience);
     await admob.AdMob.initialize({
       initializeForTesting: ids.testing,
       testingDevices: [...ids.testDevices],
-      tagForChildDirectedTreatment: under13,
-      tagForUnderAgeOfConsent: under13,
-      maxAdContentRating: under13 ? admob.MaxAdContentRating.General : admob.MaxAdContentRating.ParentalGuidance,
+      tagForChildDirectedTreatment: targeting.tagForChildDirectedTreatment,
+      tagForUnderAgeOfConsent: targeting.tagForUnderAgeOfConsent,
+      maxAdContentRating: targeting.childDirected ? admob.MaxAdContentRating.General : admob.MaxAdContentRating.ParentalGuidance,
     });
     configured = audience;
-    child = under13;
+    child = targeting.childDirected;
     // A preloaded ad was requested with the old settings.
     interstitialLoadedAt = 0;
   }

@@ -10,7 +10,7 @@ function check(label, ok, detail = {}) {
   if (!ok) failed = true;
 }
 
-check("save version stays 28", SAVE_VERSION === 28, { SAVE_VERSION });
+check("save version stays 29", SAVE_VERSION === 29, { SAVE_VERSION });
 
 const fresh = newGame();
 fresh.phase = "shed";

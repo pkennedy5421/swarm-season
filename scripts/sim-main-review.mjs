@@ -225,4 +225,47 @@ for (const kind of ["moth", "gnat", "phase"]) {
   assert.ok(distance(positions[2]) < distance(positions[1]), `${kind}: Tier III pulls harder`);
 }
 
-console.log("main review OK: wave outcomes, season selection, Snap Trap timing, projectile armor, Lamp tiers");
+// Nail Driver pierce hits three different bugs, including after a lethal first hit.
+{
+  const lined = (hps) => {
+    const state = arena();
+    state.ownedGuns = ["pellet", "nailGun"];
+    state.gunId = "nailGun";
+    state.aimX = 195;
+    state.aimY = 240;
+    state.fireCd = 0;
+    state.bugs = hps.map((hp, i) => bug("nibbler", 195, 240 - i * 18, { hp, maxHp: 100 }));
+    step(state, true);
+    for (let i = 0; i < 90 && state.shots.length; i++) {
+      state.bugs.forEach((b, n) => {
+        if (!b.alive) return;
+        b.x = 195;
+        b.y = 240 - n * 18;
+      });
+      step(state, false);
+    }
+    return state.bugs.map((b) => (b.alive ? Math.round(b.hp) : 0));
+  };
+  assert.deepEqual(lined([100, 100, 100]), [89, 89, 89]);
+  assert.deepEqual(lined([5, 100, 100]), [0, 89, 89]);
+}
+
+// Old Pinch's shield timer keeps running while the boss is stopped at the fence.
+for (const shielded of [true, false]) {
+  const state = arena(["fence"]);
+  state.wave = 20;
+  startWave(state);
+  state.spawned = getWavePlan(state).length;
+  const pinch = bug("pinch", 195, FENCE_Y - 20, { hp: 700, maxHp: 700, shielded, shieldTimer: 1.55 });
+  state.bugs = [pinch];
+  const fenceBefore = state.fenceHp;
+  for (let i = 0; i < 30; i++) {
+    pinch.x = 195;
+    pinch.y = FENCE_Y - 20;
+    step(state, true);
+  }
+  assert.ok(pinch.shieldTimer < 1.55, `shielded=${shielded}: timer advanced from 1.55 to ${pinch.shieldTimer}`);
+  assert.ok(state.fenceHp < fenceBefore, `shielded=${shielded}: fence still takes damage`);
+}
+
+console.log("main review OK: wave outcomes, season selection, Snap Trap timing, projectile armor, Lamp tiers, Nail Driver pierce, Old Pinch shield");

@@ -169,11 +169,13 @@ and `ios/App/App/Info.plist`). `npm run monetization:apply` copies them there fr
 fails if they drift.
 
 `admob.testing` must stay `true` until real ad unit IDs are in place, and should only be set to `false`
-for a release build. `npm run monetization:release-check` (run by `android:bundle`; run it yourself before
-an iOS archive) fails while any RevenueCat key is a placeholder, any AdMob ID is Google's test ID, or
-`admob.testing` is on, or `legal.privacyUrl` is empty. For a test-track build with test ads, set `ALLOW_TEST_MONETIZATION=1`. It **always**
+for a release build. `npm run monetization:release-check` (run by `android:bundle` and `ios:release-sync`;
+Android `bundleRelease` / `assembleRelease` and an Xcode Release build also run the packaged check) fails
+while any RevenueCat key is blank, malformed, a placeholder, or the wrong platform prefix, any AdMob ID is
+empty, malformed, Google's test ID, or copied onto both platforms, `admob.testing` is on, or the Terms or
+Privacy URL is not https. For a test-track build with test ads, set `ALLOW_TEST_MONETIZATION=1`. It **always**
 fails while `useTestStore` is on or either platform key starts with `test_`, even with
-`ALLOW_TEST_MONETIZATION=1`.
+`ALLOW_TEST_MONETIZATION=1`. Test Store stays available in debug builds only.
 The scripts need Node 22.18 or newer (`engines` in `package.json`). Clicking your own live ads can get the AdMob account suspended; add your phones to
 `admob.testDevices` (the ID is printed in the device log on the first ad request).
 
@@ -382,7 +384,7 @@ https://swarmseasons.com/terms. The Store tab, the Pro plans' renewal notice (`l
   history to validate them. No account, name or email is collected by the game.
 - Progress is saved on the device, and Android Auto Backup and iCloud or computer backups can include the save
   and the age answer (backups stay on; the policy discloses them).
-- The age question, and the child-directed, non-personalized, G-rated ads for players under 13.
+- The age question, and the child-directed, non-personalized, G-rated ads for players under 13. The consent request still tags under-13 players; the ad SDK uses child-directed treatment without also setting the under-age-of-consent tag.
 
 **App Store Connect > App Privacy** (follow Google's [AdMob privacy label guide](https://developers.google.com/admob/ios/privacy/data-disclosure)):
 Identifiers > Device ID (Third-Party Advertising; tracking), Usage Data > Product Interaction and

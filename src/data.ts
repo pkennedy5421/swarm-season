@@ -11,8 +11,10 @@ export const SAVE_KEY = "swarm-season-save";
  * 26 Swarm Seasons Pro in the store ledger (Remove ads tracked apart from Pro);
  * 27 what each purchase granted (`store.grants`), so cloud saves can be merged by transaction.
  * 28 per-mode interstitial counts.
+ * 29 checkout IDs for pending Credit-pack quotes (`store.quoteIds`), so a cloud-save choice can
+ *    carry an unresolved purchase without mixing two yards' checkouts.
  */
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 /** Campaign chapter clear (Lantern Moth). Spring Rematch continues past this. */
 export const MAX_WAVE = 50;
 

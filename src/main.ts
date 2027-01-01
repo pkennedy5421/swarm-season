@@ -101,7 +101,15 @@ import { blastShake, setBlastReducedMotion, bombBlast, holdForBlast, drawBlastAi
 import { setBugMotionClock } from "./depth";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
-import { leaveApp, onBackButton } from "./native";
+import { leaveApp, nativeDebug, nativePlatform, onBackButton, readNativeAppInfo } from "./native";
+import {
+  appVersionHtml,
+  formatAppVersion,
+  isLocalWebHost,
+  webBuildCommit,
+  webBuildVersion,
+  type NativeAppInfo,
+} from "./appVersion";
 import {
   drawBugPortrait,
   drawIronbackPortrait,
@@ -260,6 +268,8 @@ let shedPurchasableOnly = false;
 let renderedShed = "";
 let shedRefreshTimer = 0;
 let paused = false;
+/** Native version/build from App.getInfo(); null on the web or until the plugin answers. */
+let nativeAppInfo: NativeAppInfo | null = null;
 /** The wave a Bug Bomb cleared, before its drops finish and the rewards settle. */
 let bombCleared: GameState | null = null;
 /** A settled wave whose yard stays on screen until the explosion ends. Rewards are already saved. */
@@ -1867,6 +1877,27 @@ function renderUi(): void {
     }, 700);
   });
   if (!notice && state.phase === "shed") decorateShed(overlay, state);
+  attachAppVersion(overlay);
+}
+
+/** Continue, Settings, and other overlay panels: a glanceable version that does not take taps. */
+function attachAppVersion(root: HTMLElement): void {
+  const panel = root.querySelector<HTMLElement>(".panel");
+  if (!panel) return;
+  panel.querySelector(".app-version")?.remove();
+  panel.insertAdjacentHTML("beforeend", appVersionHtml(currentVersionLabel()));
+}
+
+function currentVersionLabel(): string {
+  const platform = nativePlatform === "ios" || nativePlatform === "android" ? nativePlatform : "web";
+  return formatAppVersion({
+    platform,
+    webVersion: webBuildVersion(),
+    native: nativeAppInfo,
+    localWeb: import.meta.env.DEV || isLocalWebHost(location.hostname),
+    debugNative: nativeDebug,
+    commit: webBuildCommit(),
+  });
 }
 
 function openSettings(): void {
@@ -1925,6 +1956,7 @@ function renderSettings(): void {
   const next = overlay.querySelector<HTMLElement>(".settings-body");
   if (next && body) next.scrollTop = scroll;
   if (focusKey) overlay.querySelector<HTMLElement>(focusKey)?.focus({ preventScroll: true });
+  attachAppVersion(overlay);
 }
 
 /** A selector that finds the same control after the panel redraws, so keyboard focus stays put. */
@@ -3241,3 +3273,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 void HOUSE_Y;
+void readNativeAppInfo().then((info) => {
+  if (!info) return;
+  nativeAppInfo = info;
+  if (settingsOpen || notice || !inWaveView()) renderUi();
+});

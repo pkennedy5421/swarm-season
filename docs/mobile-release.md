@@ -53,6 +53,8 @@ Bump both before every store upload:
 - Android: `versionCode` (integer, must increase) and `versionName` in `android/app/build.gradle`.
 - iOS: Version (`MARKETING_VERSION`) and Build (`CURRENT_PROJECT_VERSION`) in Xcode, target App > General.
 
+The continue screen, Settings, and other overlay panels show that version. Native apps read it from the installed build (`1.0 (1) · iOS` or `Android`). Debug and simulator builds add `debug`. The web build shows `package.json` (`0.1.0 · web`); a local Vite or localhost session also shows `local`. A short git SHA identifies the web bundle when the store numbers have not changed.
+
 ## Signing
 
 Never commit keystores, certificates or passwords. `.gitignore` already excludes `*.jks`, `*.keystore`,

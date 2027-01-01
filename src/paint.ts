@@ -67,7 +67,7 @@ function paintGrass(w: number, h: number, palette: [string, string, string, stri
   for (let i = 0; i < 2200; i++) {
     const x = rand() * w;
     const y = 36 + rand() * (h - 50);
-    g.strokeStyle = rand() > 0.55 ? "#2f4a2088" : "#9ab86877";
+    g.strokeStyle = rand() > 0.55 ? "#6a8a3c66" : "#e8f4b888";
     g.lineWidth = 0.8 + rand() * 1.4;
     g.beginPath();
     g.moveTo(x, y);
@@ -151,11 +151,11 @@ function paintParchment(size = 128): HTMLCanvasElement {
 export function getPaintKit(): PaintKit {
   if (kit) return kit;
   kit = {
-    grass: paintGrass(W, H, ["#7d9550", "#6a8644", "#547038", "#8aa658"], 11),
-    grassCreek: paintGrass(W, H, ["#6e8a48", "#5a7840", "#4a6034", "#7a9450"], 22),
-    grassOrchard: paintGrass(W, H, ["#6e8a48", "#8a9a4a", "#5a7038", "#9aaa58"], 33),
-    grassRoad: paintGrass(W, H, ["#6a7050", "#7a8458", "#4a5038", "#8a8860"], 44),
-    grassCrater: paintGrass(W, H, ["#3a4840", "#4a5848", "#3a4030", "#5a6850"], 55),
+    grass: paintGrass(W, H, ["#d4ea96", "#c4dc7c", "#b0cc68", "#e4f2b0"], 11),
+    grassCreek: paintGrass(W, H, ["#cce492", "#bad67a", "#a8c664", "#dcf0a4"], 22),
+    grassOrchard: paintGrass(W, H, ["#d6e086", "#c4d274", "#b0c060", "#e6ee9c"], 33),
+    grassRoad: paintGrass(W, H, ["#d0d090", "#bec07c", "#aaa86c", "#e0dc9c"], 44),
+    grassCrater: paintGrass(W, H, ["#b4c48a", "#a0b478", "#8ca468", "#c4d098"], 55),
     wood: paintWood(),
     parchment: paintParchment(),
   };

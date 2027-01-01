@@ -34,7 +34,7 @@ let resizeObserver: ResizeObserver | undefined;
 let relayout: (() => void) | undefined;
 let fontsBound = false;
 
-const WIDE_SHED = "(min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5)";
+const WIDE_SHED = "(min-width: 900px) and (min-height: 540px) and (min-aspect-ratio: 6/5)";
 
 /** Desktop cards in a tab share the height of the tallest one; only an open description adds height. */
 function equalize(shop: HTMLElement): void {

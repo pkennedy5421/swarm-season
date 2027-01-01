@@ -1,6 +1,6 @@
 // Fails if a yard grid cell, holding any piece it takes, reaches a fence row, the house, a roof mount, the HUD or a
-// side of the yard, if pieces in different cells could overlap, or if a full or rearranged yard overlaps. Phone and
-// the wide desktop yard, 1-3 fence rows, house tiers 1-8.
+// side of the yard, if pieces in different cells could overlap, or if a full or rearranged yard overlaps. Also fails
+// if a roof gun is off its house roof. Phone and the wide desktop yard, 1-3 fence rows, house tiers 1-8.
 import { readFileSync } from "node:fs";
 import {
   ARRANGE_PIECES, FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, FLAT_PIECES, HOUSE_GROUND, HOUSE_PIECES, HOUSE_SLOTS, PIECE_ART, SIDE_CLEAR, SLOT_IDS,
@@ -96,7 +96,13 @@ function checkCells(view, hud) {
       if (tier < 4) continue;
       for (const [id, at] of [["roofGun", roofGunAt(tier)], ["roofGun2", roofGun2At(tier)]]) {
         if (id === "roofGun2" && tier < 7) continue;
-        if (overlaps(roofGunRect(at), house)) failures.push(`${where}: ${id} overlaps house tier ${tier}`);
+        const rect = roofGunRect(at);
+        const ground = at.y + PIECE_ART.roofGun.foot * defenseScale() * roofScale(tier);
+        const roofBottom = house[1] + (house[3] - house[1]) * 0.55;
+        if (ground < house[1] - EPS || ground > roofBottom + EPS) failures.push(`${where}: ${id} foot is not on the roof of house tier ${tier}`);
+        if (rect[0] < house[0] - EPS || rect[2] > house[2] + EPS) failures.push(`${where}: ${id} hangs off house tier ${tier}`);
+        if (rect[3] > house[1] + (house[3] - house[1]) * 0.62 + EPS) failures.push(`${where}: ${id} sits below the roof of house tier ${tier}`);
+        if (!overlaps(rect, house)) failures.push(`${where}: ${id} misses house tier ${tier}`);
       }
     }
   });
@@ -298,9 +304,11 @@ for (const [view, setView] of HOME_VIEWS) {
       const where = `${view}, house tier ${tier}: ${id}`;
       fixedCases++;
       if (box[0] < laneLeftX() || box[2] > laneRightX() || box[3] > 780) failures.push(`${where} reaches the edge of the yard`);
-      const blockers = [["house", house], ["wall", wall], ["house health bar", health], ...fixed.slice(i + 1)];
+      const onRoof = id === "roof gun" || id === "second roof gun";
+      const blockers = [...(onRoof ? [] : [["house", house]]), ["wall", wall], ["house health bar", health], ...fixed.slice(i + 1)];
       if (view === "phone") blockers.push(...Object.entries(PHONE_HUD));
       for (const [other, b] of blockers) if (!separated(box, b)) failures.push(`${where} is too close to or overlaps ${other}`);
+      if (onRoof && !overlaps(box, house)) failures.push(`${where} is not on the house`);
       for (let row = 0; row < ROWS.length; row++) {
         for (const slot of SLOT_IDS) {
           for (const piece of ARRANGE_PIECES) {
@@ -342,4 +350,4 @@ if (failures.length) {
   console.error([...new Set(failures)].slice(0, 60).join("\n"));
   process.exit(1);
 }
-console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${mountCases} Flood Light mounts sit on the house; ${fixedCases} fixed defense and decoy cases stay off the house`);
+console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${mountCases} Flood Light mounts sit on the house; ${fixedCases} fixed defense and decoy cases keep roof guns on the roof`);

@@ -340,7 +340,7 @@ function drawTower(ctx: G, state: GameState, x: number, y: number, scale: number
   });
 }
 
-/* ---------- Player house gun, mounted on the house front ---------- */
+/* ---------- Player house gun, mounted on the roof ---------- */
 
 function paintHouseGunMount(g: G): void {
   box(g, -10, -1, 20, 9, wood(g, -10, 10), 2);

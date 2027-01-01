@@ -4,7 +4,7 @@
 
 import { BUGS, H, W, type BugKind } from "./data";
 import { armorize, drawOutlinedArmor, outlinedArmor, type OutlinedArmor } from "./armor";
-import { bugHeading, groundShadow } from "./depth";
+import { bugHeading, bugMotionClock, groundShadow, walkGait } from "./depth";
 import { drawSpriteBug, drawSpriteHouse, spritesReady } from "./sprites";
 import { HOUSE_GROUND, armedHouseTop, houseMaxWidth, roofStripBottom } from "./layout";
 import { isWideYard, laneCenterX, pieceScale } from "./yard";
@@ -283,22 +283,33 @@ export function meanFace(ctx: CanvasRenderingContext2D, x: number, y: number, r:
   ctx.stroke();
 }
 
-function drawLegs(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, accent: string, pairs = 3): void {
+function drawLegs(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  accent: string,
+  pairs = 3,
+  left = 0,
+  right = 0,
+): void {
   ctx.lineCap = "round";
   for (let i = 0; i < pairs; i++) {
     const oy = y - r * 0.25 + i * (r * 0.35);
     for (const side of [-1, 1]) {
+      const swing = side < 0 ? left : right;
+      const step = swing * r * 0.28;
       ctx.strokeStyle = "#1a120c";
       ctx.lineWidth = Math.max(2.4, r * 0.18);
       ctx.beginPath();
       ctx.moveTo(x + side * r * 0.45, oy);
-      ctx.quadraticCurveTo(x + side * r * 1.35, oy + r * 0.18, x + side * r * 1.55, oy + r * 0.55);
+      ctx.quadraticCurveTo(x + side * r * 1.35, oy + r * 0.18 + step * 0.4, x + side * r * 1.55, oy + r * 0.55 + step);
       ctx.stroke();
       ctx.strokeStyle = accent;
       ctx.lineWidth = Math.max(1.5, r * 0.11);
       ctx.beginPath();
       ctx.moveTo(x + side * r * 0.45, oy);
-      ctx.quadraticCurveTo(x + side * r * 1.35, oy + r * 0.18, x + side * r * 1.55, oy + r * 0.55);
+      ctx.quadraticCurveTo(x + side * r * 1.35, oy + r * 0.18 + step * 0.4, x + side * r * 1.55, oy + r * 0.55 + step);
       ctx.stroke();
     }
   }
@@ -496,11 +507,13 @@ function drawArmoredFallback(ctx: CanvasRenderingContext2D, bug: Parameters<type
   const transform = ctx.getTransform();
   const scale = Math.min(2, Math.max(1, Math.hypot(transform.a, transform.b)));
   const size = Math.ceil(extent * 2 * scale);
-  const heading = Math.round(bugHeading(bug).angle * 20);
+  const motion = bugHeading(bug);
+  const heading = Math.round(motion.angle * 20);
   const key = [
     bug.kind, size, scale, heading, bug.curled, bug.faded, (bug.pebble ?? 0) > 0,
     (bug.crystalHp ?? 0) > 0, bug.shielded, (bug.buryTimer ?? 0) > 0, bug.burnSlow,
     bug.kind === "gnat" ? bug.hp / Math.max(bug.maxHp, 1) : 0,
+    Math.round(motion.odometer), Math.round(motion.moving * 4), Math.round(bugMotionClock() * 12),
   ].join("|");
   let cached = fallbackArmor.get(bug);
   if (!cached) {
@@ -561,7 +574,11 @@ function drawBugBody(
   if (!skipShadow) softShadow(ctx, bug.x, bug.y, r * (bug.curled ? 0.9 : 1.15), r * 0.75, 0.3);
 
   // Painted ants lead with the head at the top of the body; the other families face the viewer.
-  const heading = bugHeading(bug).angle - Math.PI / 2;
+  const motion = bugHeading(bug);
+  const heading = motion.angle - Math.PI / 2;
+  const calm = typeof document !== "undefined" && document.documentElement.classList.contains("reduce-motion") ? 0.45 : 1;
+  const gait = walkGait(motion, Math.max(10, r * 1.6));
+  const flap = def.flying ? Math.sin(bugMotionClock() * (bug.kind === "gnat" ? 62 : bug.kind === "moth" ? 26 : 46)) * calm : 0;
   const rot = bug.kind === "slime" || bug.kind === "hive" ? 0 : family === "ant" ? heading + Math.PI : heading;
   ctx.save();
   ctx.translate(bug.x, bug.y);
@@ -573,7 +590,7 @@ function drawBugBody(
     paintedBody(ctx, bug.x, bug.y + r * 0.35, r * 0.7, r * 0.55, def.color, def.accent);
     paintedBody(ctx, bug.x, bug.y, r * 0.55, r * 0.42, tint(def.color, 0.92), def.accent);
     paintedBody(ctx, bug.x, bug.y - r * 0.4, r * 0.48, r * 0.4, tint(def.color, 1.05), def.accent);
-    drawLegs(ctx, bug.x, bug.y, r, def.accent, 3);
+    drawLegs(ctx, bug.x, bug.y, r, def.accent, 3, gait.left * calm, gait.right * calm);
     // Antennae
     ctx.strokeStyle = def.accent;
     ctx.lineWidth = 1.3;
@@ -606,14 +623,14 @@ function drawBugBody(
       ctx.lineTo(sx + 2, bug.y - ry * 0.55);
       ctx.fill();
     }
-    drawLegs(ctx, bug.x, bug.y, r * 0.9, def.accent, 4);
+    drawLegs(ctx, bug.x, bug.y, r * 0.9, def.accent, 4, gait.left * calm, gait.right * calm);
     meanFace(ctx, bug.x, bug.y + r * 0.05, r * 0.9);
   } else if (family === "flyer") {
     // Wings first
     ctx.fillStyle = `${def.accent}55`;
     ctx.beginPath();
-    ctx.ellipse(bug.x - r * 0.95, bug.y - 2, r * 0.75, r * 0.28, -0.45, 0, Math.PI * 2);
-    ctx.ellipse(bug.x + r * 0.95, bug.y - 2, r * 0.75, r * 0.28, 0.45, 0, Math.PI * 2);
+    ctx.ellipse(bug.x - r * 0.95, bug.y - 2, r * 0.75, r * (0.22 + 0.1 * Math.abs(flap)), -0.45 + flap * 0.35, 0, Math.PI * 2);
+    ctx.ellipse(bug.x + r * 0.95, bug.y - 2, r * 0.75, r * (0.22 + 0.1 * Math.abs(flap)), 0.45 - flap * 0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = `${def.color}88`;
     ctx.lineWidth = 1;
@@ -628,13 +645,14 @@ function drawBugBody(
     for (let i = 0; i < 4; i++) {
       const a = -0.9 + i * 0.35;
       for (const side of [-1, 1]) {
+        const swing = (side < 0 ? gait.left : gait.right) * (i % 2 === 0 ? 1 : -1) * calm;
         ctx.beginPath();
         ctx.moveTo(bug.x + side * r * 0.4, bug.y);
         ctx.quadraticCurveTo(
           bug.x + side * r * (1.2 + i * 0.08),
-          bug.y + Math.sin(a) * r * 0.8,
+          bug.y + Math.sin(a) * r * 0.8 + swing * r * 0.12,
           bug.x + side * r * (1.5 + i * 0.1),
-          bug.y + Math.cos(a) * r * 0.9,
+          bug.y + Math.cos(a) * r * 0.9 + swing * r * 0.28,
         );
         ctx.stroke();
       }
@@ -643,7 +661,7 @@ function drawBugBody(
   } else if (family === "long") {
     paintedBody(ctx, bug.x, bug.y, r * 0.7, r * 1.25, def.color, def.accent);
     paintedBody(ctx, bug.x, bug.y - r * 0.55, r * 0.55, r * 0.45, tint(def.color, 1.08), def.accent);
-    drawLegs(ctx, bug.x, bug.y + r * 0.1, r, def.accent, 4);
+    drawLegs(ctx, bug.x, bug.y + r * 0.1, r, def.accent, 4, gait.left * calm, gait.right * calm);
     // Mandible jaws for rammers
     if (def.charge) {
       ctx.strokeStyle = def.accent;
@@ -666,7 +684,7 @@ function drawBugBody(
       ctx.ellipse(bug.x, bug.y + i * r * 0.18 - r * 0.2, r * (1.0 - i * 0.12), r * 0.35, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    drawLegs(ctx, bug.x, bug.y, r * 1.05, def.accent, 4);
+    drawLegs(ctx, bug.x, bug.y, r * 1.05, def.accent, 4, gait.left * calm, gait.right * calm);
     meanFace(ctx, bug.x, bug.y - r * 0.1, r);
   } else {
     // Round crawler / nibbler family — bumpy shell, mean face
@@ -690,7 +708,7 @@ function drawBugBody(
       ctx.lineTo(bug.x + i * rx * 0.22 + 2, bug.y - ry * 0.5);
       ctx.fill();
     }
-    drawLegs(ctx, bug.x, bug.y, r * 0.85, def.accent, 3);
+    drawLegs(ctx, bug.x, bug.y, r * 0.85, def.accent, 3, gait.left * calm, gait.right * calm);
     meanFace(ctx, bug.x, bug.y + r * 0.05, r);
   }
 

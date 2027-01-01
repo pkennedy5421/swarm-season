@@ -1,7 +1,8 @@
 /** Hand-painted PNG sprites loaded from /public/sprites. Falls back to paint.ts when missing. */
 
 import { BUGS, H, type BugKind } from "./data";
-import { bugHeading, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette } from "./depth";
+import { articulateBug, bugLayersReady, type BugLayers } from "./bugArt";
+import { bugHeading, bugMotionClock, drawCastSilhouette, drawPadded, groundShadow, makeSilhouette, walkGait } from "./depth";
 import { HOUSE_GROUND, grownHouseWidth, houseHealthY } from "./layout";
 import { armoredCopy, drawOutlinedArmor, outlinedArmor, type OutlinedArmor } from "./armor";
 import { laneCenterX, laneWidth, pieceScale } from "./yard";
@@ -364,6 +365,186 @@ function armoredSprite(key: SpriteKey, img: HTMLImageElement): OutlinedArmor {
   return art;
 }
 
+const plainLayers = new Map<string, BugLayers>();
+const ironLayers = new Map<string, BugLayers>();
+const ironOutlines = new Map<string, Partial<Record<"body" | "leftLeg" | "rightLeg" | "leftWing" | "rightWing", OutlinedArmor>>>();
+
+function sourceSize(source: CanvasImageSource): { w: number; h: number } {
+  if (source instanceof HTMLImageElement) return { w: source.width, h: source.height };
+  if (source instanceof HTMLCanvasElement) return { w: source.width, h: source.height };
+  return { w: 1, h: 1 };
+}
+
+function layersFor(bugKind: BugKind, key: SpriteKey, img: HTMLImageElement, iron: boolean): BugLayers {
+  const flying = Boolean(BUGS[bugKind].flying);
+  if (iron) {
+    const ironKey = `${key}:${flying ? "fly" : "walk"}`;
+    let layers = ironLayers.get(ironKey);
+    if (!layers) {
+      const plated = armoredCopy(img, img.width, img.height);
+      layers = articulateBug(`iron:${ironKey}`, plated, img.width, img.height, flying, img);
+      ironLayers.set(ironKey, layers);
+    }
+    return layers;
+  }
+  const cacheKey = `${bugKind}:${key}`;
+  let layers = plainLayers.get(cacheKey);
+  if (!layers) {
+    const source = spriteFor(bugKind, img);
+    const size = sourceSize(source);
+    // Label the painted sprite. Summer washes and Ironback silver flatten wing color.
+    layers = articulateBug(`plain:${cacheKey}`, source, size.w, size.h, flying, img);
+    plainLayers.set(cacheKey, layers);
+  }
+  return layers;
+}
+
+function outlineOf(key: string, part: "body" | "leftLeg" | "rightLeg" | "leftWing" | "rightWing", canvas: HTMLCanvasElement): OutlinedArmor {
+  let bag = ironOutlines.get(key);
+  if (!bag) {
+    bag = {};
+    ironOutlines.set(key, bag);
+  }
+  let art = bag[part];
+  if (!art) {
+    art = outlinedArmor(canvas, Math.max(1, canvas.height * 0.035));
+    bag[part] = art;
+  }
+  return art;
+}
+
+function motionCalm(): number {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("reduce-motion") ? 0.45 : 1;
+}
+
+function wingRate(kind: BugKind): number {
+  if (kind === "moth" || kind === "phase" || kind === "lantern" || kind === "spore") return 26;
+  if (kind === "gnat") return 62;
+  if (kind === "hive") return 10;
+  return 48;
+}
+
+/** Draw one sprite layer, optionally swung around a pivot in sprite pixels. */
+function drawBugLayer(
+  ctx: CanvasRenderingContext2D,
+  layer: HTMLCanvasElement,
+  destW: number,
+  destH: number,
+  pivot: { x: number; y: number },
+  rot: number,
+  shiftX: number,
+  shiftY: number,
+  scaleX: number,
+  outline: OutlinedArmor | null,
+): void {
+  ctx.save();
+  ctx.translate(-destW / 2, -destH / 2);
+  const px = (pivot.x / Math.max(1, layer.width)) * destW;
+  const py = (pivot.y / Math.max(1, layer.height)) * destH;
+  ctx.translate(px + shiftX, py + shiftY);
+  ctx.rotate(rot);
+  ctx.scale(scaleX, 1);
+  ctx.translate(-px, -py);
+  if (outline) drawOutlinedArmor(ctx, outline, 0, 0, destW, destH);
+  else ctx.drawImage(layer, 0, 0, destW, destH);
+  ctx.restore();
+}
+
+function drawArticulatedBug(
+  ctx: CanvasRenderingContext2D,
+  bug: { kind: BugKind; x: number; y: number; id?: number; curled?: boolean },
+  layers: BugLayers,
+  destW: number,
+  destH: number,
+  ironKey: string | null,
+): void {
+  const motion = bugHeading(bug);
+  const flying = Boolean(BUGS[bug.kind].flying);
+  const calm = motionCalm();
+  const stride = Math.max(10, destH * 0.42);
+  const gait = walkGait(motion, stride);
+  const clock = bugMotionClock();
+  const id = bug.id ?? 0;
+  const flap = flying ? Math.sin(clock * wingRate(bug.kind) + id * 0.73) : 0;
+  const hover = flying ? Math.sin(clock * 5.2 + id * 0.4) * destH * 0.018 * calm : 0;
+  const curled = bug.curled ? 0.35 : 1;
+
+  ctx.save();
+  ctx.translate(0, hover);
+
+  const wingFlap = flap * 0.42 * calm;
+  const wingScale = 1 - Math.abs(flap) * 0.16 * calm;
+  if (layers.leftWing) {
+    drawBugLayer(
+      ctx,
+      layers.leftWing,
+      destW,
+      destH,
+      layers.leftWingPivot,
+      wingFlap,
+      0,
+      0,
+      wingScale,
+      ironKey ? outlineOf(ironKey, "leftWing", layers.leftWing) : null,
+    );
+  }
+  if (layers.rightWing) {
+    drawBugLayer(
+      ctx,
+      layers.rightWing,
+      destW,
+      destH,
+      layers.rightWingPivot,
+      -wingFlap,
+      0,
+      0,
+      wingScale,
+      ironKey ? outlineOf(ironKey, "rightWing", layers.rightWing) : null,
+    );
+  }
+
+  const idle = flying ? Math.sin(clock * 3.1 + id) * 0.12 * (1 - motion.moving) * calm : 0;
+  const leftSwing = (flying ? gait.left * 0.35 + idle : gait.left) * curled * calm;
+  const rightSwing = (flying ? gait.right * 0.35 - idle : gait.right) * curled * calm;
+  const step = destH * 0.045;
+  if (layers.leftLeg) {
+    drawBugLayer(
+      ctx,
+      layers.leftLeg,
+      destW,
+      destH,
+      layers.leftLegPivot,
+      leftSwing * 0.34,
+      leftSwing * destW * 0.012,
+      leftSwing * step,
+      1,
+      ironKey ? outlineOf(ironKey, "leftLeg", layers.leftLeg) : null,
+    );
+  }
+  if (layers.rightLeg) {
+    drawBugLayer(
+      ctx,
+      layers.rightLeg,
+      destW,
+      destH,
+      layers.rightLegPivot,
+      rightSwing * 0.34,
+      rightSwing * destW * 0.012,
+      rightSwing * step,
+      1,
+      ironKey ? outlineOf(ironKey, "rightLeg", layers.rightLeg) : null,
+    );
+  }
+
+  const bob = flying ? 0 : gait.bob * destH * 0.012 * calm;
+  ctx.save();
+  ctx.translate(0, -bob);
+  if (ironKey) drawOutlinedArmor(ctx, outlineOf(ironKey, "body", layers.body), -destW / 2, -destH / 2, destW, destH);
+  else ctx.drawImage(layers.body, -destW / 2, -destH / 2, destW, destH);
+  ctx.restore();
+  ctx.restore();
+}
+
 function loadOne(key: SpriteKey): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -399,6 +580,7 @@ export function drawSpriteBug(
   ctx: CanvasRenderingContext2D,
   bug: {
     kind: BugKind;
+    id?: number;
     x: number;
     y: number;
     hp: number;
@@ -446,8 +628,27 @@ export function drawSpriteBug(
   ctx.save();
   ctx.translate(bug.x, bug.y);
   ctx.rotate(rot);
-  if (bug.ironback) drawOutlinedArmor(ctx, armoredSprite(key, img), -destW / 2, -destH / 2, destW, destH);
-  else if (def.glow) drawPadded(ctx, glowOf(key, img, destH), -destW / 2, -destH / 2, destW, destH);
+  const iron = Boolean(bug.ironback);
+  const layers = layersFor(bug.kind, key, img, iron);
+  if (def.glow && !iron) drawPadded(ctx, glowOf(key, img, destH), -destW / 2, -destH / 2, destW, destH);
+  const slimy = Boolean(def.slime);
+  if (bugLayersReady(layers) || slimy || flying) {
+    if (!bugLayersReady(layers)) {
+      const motion = bugHeading(bug);
+      const calm = motionCalm();
+      const clock = bugMotionClock();
+      const squash = slimy ? 1 + Math.sin(motion.odometer * 0.22) * 0.05 * motion.moving * calm : 1;
+      const hover = BUGS[bug.kind].flying ? Math.sin(clock * 5.2 + (bug.id ?? 0) * 0.4) * destH * 0.02 * calm : 0;
+      ctx.save();
+      ctx.translate(0, hover);
+      ctx.scale(1 / squash, squash);
+      if (iron) drawOutlinedArmor(ctx, armoredSprite(key, img), -destW / 2, -destH / 2, destW, destH);
+      else ctx.drawImage(spriteFor(bug.kind, img), -destW / 2, -destH / 2, destW, destH);
+      ctx.restore();
+    } else {
+      drawArticulatedBug(ctx, bug, layers, destW, destH, iron ? key : null);
+    }
+  } else if (iron) drawOutlinedArmor(ctx, armoredSprite(key, img), -destW / 2, -destH / 2, destW, destH);
   else ctx.drawImage(spriteFor(bug.kind, img), -destW / 2, -destH / 2, destW, destH);
   ctx.restore();
 

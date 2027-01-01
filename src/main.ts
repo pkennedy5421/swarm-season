@@ -98,6 +98,7 @@ import {
   touchActivity,
 } from "./guide";
 import { blastShake, setBlastReducedMotion, bombBlast, holdForBlast, drawBlastAir, drawBlastFlash, drawBlastGround, remapBlasts, stepBlasts } from "./blast";
+import { setBugMotionClock } from "./depth";
 import { drawShots } from "./projectiles";
 import { allowSaves, blockSaves, clearSave, loadSave, savesBlocked, writeSave, type WriteResult } from "./save";
 import { leaveApp, onBackButton } from "./native";
@@ -912,6 +913,7 @@ function resize(): void {
 }
 
 function draw(): void {
+  setBugMotionClock(state.time);
   const { viewW } = yardView();
   ctx.clearRect(0, 0, viewW, H);
   const shake = blastShake();
@@ -924,7 +926,6 @@ function draw(): void {
   }
   drawYard();
   drawHouse();
-  drawHouseGun(ctx, state);
   const arranging = state.phase === "arrange";
   if (arranging) {
     drawYardDecals(ctx, state, true);
@@ -935,6 +936,7 @@ function draw(): void {
     }
     for (const piece of yardPieces(ctx, state, bar, true)) piece.draw();
     drawRoofMounts(ctx, state);
+    drawHouseGun(ctx, state);
     drawArrange(ctx, state, arrangeUi);
     ctx.restore();
     drawToast();
@@ -955,6 +957,7 @@ function draw(): void {
   }
   for (const piece of yardPieces(ctx, state, bar)) piece.draw();
   drawRoofMounts(ctx, state);
+  drawHouseGun(ctx, state);
   // Bugs and shots go on top of the dark: a bug that can be seen is drawn in full.
   drawNight(ctx, state, viewW);
   for (const cloud of state.clouds) drawCloud(cloud.x, cloud.y, cloud.life);

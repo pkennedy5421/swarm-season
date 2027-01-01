@@ -3,7 +3,7 @@ type: Playbook
 title: "Verify: run the QA promotion suite"
 description: Use this playbook before promoting to AWS QA or prod, or after a broad gameplay change.
 tags: [testing, simulations, playbook]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T19:11:53Z" }
 sources:
   - id: test-qa
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/scripts/test-qa.mjs
@@ -11,6 +11,9 @@ sources:
   - id: agents
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/AGENTS.md
     title: Swarm Seasons agent guide
+  - id: last-run
+    resource: checkout 1a4cefeae4e3fc3b632792e3f95131d1ef093e41, partial simulation rerun on 2027-01-01
+    title: Partial QA simulation rerun on 2027-01-01
 ---
 
 # Trigger
@@ -28,5 +31,8 @@ You are about to deploy [QA](../environments/qa.md) or [prod](../environments/pr
 
 `tsx` is not a project dependency, and plain `node` cannot resolve the extensionless TypeScript imports, so run single simulations with `npx tsx`.[^agents]
 
+On 2027-01-01, `scripts/sim-winter.mjs`, `scripts/sim-economy.mjs`, and `scripts/sim-difficulty.mjs --bands=mid` all passed on checkout `1a4cefe`. The full `npm run test:qa` suite was not run in that check.[^last-run]
+
 [^test-qa]: scripts/test-qa.mjs
 [^agents]: Swarm Seasons agent guide
+[^last-run]: Partial QA simulation rerun on 2027-01-01

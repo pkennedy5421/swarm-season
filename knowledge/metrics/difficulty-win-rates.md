@@ -3,11 +3,14 @@ type: Metric
 title: Difficulty win rates
 description: The share of simulated waves that idle, casual, and active bots win in each wave band, checked against fixed targets on Normal difficulty.
 tags: [difficulty, simulations, balance]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T19:11:53Z" }
 sources:
   - id: sim-difficulty
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/scripts/sim-difficulty.mjs
     title: scripts/sim-difficulty.mjs
+  - id: last-run
+    resource: checkout 1a4cefeae4e3fc3b632792e3f95131d1ef093e41, npx tsx scripts/sim-difficulty.mjs --bands=mid on 2027-01-01
+    title: sim-difficulty mid-band run on 2027-01-01
 ---
 
 # Definition
@@ -48,4 +51,9 @@ These come from the `BANDS` table in the script.[^sim-difficulty]
 
 All thresholds are from the failure checks at the end of the script.[^sim-difficulty] The [QA promotion suite](../playbooks/qa-promotion-suite.md) runs them, and [economy pacing](economy-pacing.md) covers the companion Credit targets.
 
+# Last check
+
+On 2027-01-01, `npx tsx scripts/sim-difficulty.mjs --bands=mid` on checkout `1a4cefe` printed `difficulty ok`. Campaign waves 16-30 averaged idle 1%, casual 94%, and active 100%, with the lowest casual wave at 50%.[^last-run] The 31 December review had recorded casual 99% on that band; that failure was not present on this mid-band run. The other bands were not re-run in this update.
+
 [^sim-difficulty]: scripts/sim-difficulty.mjs
+[^last-run]: sim-difficulty mid-band run on 2027-01-01

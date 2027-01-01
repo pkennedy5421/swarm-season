@@ -95,22 +95,65 @@ export function houseHealthY(_tier: number, houseTop: number): number {
   return Math.max(586, houseTop - 10);
 }
 
-/** Player house gun: painted reach around its mount on the house front. */
+/** Player house gun: painted reach around its mount on the roof. */
 export const HOUSE_GUN_ART = { hw: 14, above: 15, below: 8 };
 
-/** House gun size follows the house, so it stays on the front of every tier and view. */
+/** House gun size follows the house, so it stays on the roof of every tier and view. */
 export function houseGunScale(tier: number): number {
   const [left, , right] = houseBounds(tier);
   return Math.min(1.2, Math.max(0.7, (right - left) / 168));
 }
 
 /**
- * The held gun's mount and shot origin: centered on the house front, above the door.
- * Shots used to leave a fixed yard point that sat above some short houses.
+ * Roof sit points for houses with no fixed roof gun: x from the left, ground from the top.
+ * Later houses follow the roof-gun mounts so the held gun stays on the same roof.
+ */
+const HELD_GUN_ROOF: Record<number, readonly [number, number]> = {
+  1: [0.50, 0.32],
+  2: [0.48, 0.28],
+  3: [0.50, 0.28],
+};
+
+/** Keep the held gun's painted body on the roof, below the wall and the health bar. */
+function clampHeldGunY(tier: number, y: number): number {
+  const houseTier = Math.max(1, Math.min(8, tier));
+  const [, top, , bottom] = houseBounds(houseTier);
+  const s = houseGunScale(houseTier);
+  const height = bottom - top;
+  const wallClear = FENCE_Y + HOME_WALL_BELOW * pieceScale() + 2 + HOUSE_GUN_ART.above * s;
+  const barClear = houseHealthY(houseTier, top) + 5 + 2 + HOUSE_GUN_ART.above * s;
+  y = Math.max(y, wallClear, barClear);
+  return Math.min(y, top + height * 0.52);
+}
+
+/** Place the held gun on a house roof that has no fixed roof gun. */
+function heldGunRoofAt(tier: number, at: readonly [number, number]): { x: number; y: number } {
+  const houseTier = Math.max(1, Math.min(8, tier));
+  const [left, top, right, bottom] = houseBounds(houseTier);
+  return { x: left + at[0] * (right - left), y: clampHeldGunY(houseTier, top + at[1] * (bottom - top)) };
+}
+
+/**
+ * The held gun's mount and shot origin: on the roof.
+ * Two-gun houses put it between the roof guns; one-gun houses put it on the same roof beside that gun.
+ * Houses without a roof gun keep it centered on their own roof. Shots leave this mount.
  */
 export function houseGunAt(tier: number): { x: number; y: number } {
-  const [left, top, right, bottom] = houseBounds(tier);
-  return { x: (left + right) / 2, y: top + (bottom - top) * 0.78 };
+  const houseTier = Math.max(1, Math.min(8, tier));
+  if (houseTier >= 7) {
+    const leftGun = roofGunAt(houseTier);
+    const rightGun = roofGun2At(houseTier);
+    const s = houseGunScale(houseTier);
+    // Roof-gun paint is wide, so the held gun sits in the gap and a step down the roof.
+    const clearY = Math.max(roofGunRect(leftGun)[3], roofGunRect(rightGun)[3]) + HOUSE_GUN_ART.above * s + 1;
+    return { x: (leftGun.x + rightGun.x) / 2, y: clampHeldGunY(houseTier, clearY) };
+  }
+  if (houseTier >= 4) {
+    const roof = roofGunAt(houseTier);
+    const [left, , right] = houseBounds(houseTier);
+    return { x: left + right - roof.x, y: clampHeldGunY(houseTier, roof.y) };
+  }
+  return heldGunRoofAt(houseTier, HELD_GUN_ROOF[houseTier] ?? HELD_GUN_ROOF[1]);
 }
 
 /** Full painted bounds of the house gun at rest, barrel pointing up the yard. */

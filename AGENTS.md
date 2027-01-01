@@ -11,6 +11,16 @@ Swarm Seasons is a Vite, TypeScript, and Canvas game for phones and desktop. Cap
 - `src/sprites.ts`, `src/paint.ts`, and `src/defenses.ts` draw the art. Hand-painted PNG sprites in `public/sprites/` fall back to procedural painting.
 - Keep game logic free of DOM dependencies so the simulations can run it directly.
 
+## Knowledge bundle
+
+`knowledge/` is an Open Knowledge Format (OKF) v0.3 bundle. Use it to answer questions about saves, cloud accounts, the save API, AWS environments, policies, playbooks, and simulation targets.
+
+- Start at [knowledge/index.md](knowledge/index.md). Read only the directory `index.md` files and concept pages that the task needs. A concept is a Markdown file whose frontmatter has a `type`. Skip `index.md`, `log.md`, and files without `type`.
+- Cite the page you used, and say whether it is unverified, stale, draft, or deprecated. A page with no current `verified` entry is unverified.
+- If the bundle does not cover the question, say so. Check the source files the page cites when the code or docs may have changed since that page was written.
+- When you change saves, accounts, infra, policies, playbooks, or simulation targets, update the matching concept pages and add an entry to [knowledge/log.md](knowledge/log.md). Follow the OKF rules: cite sources, keep `generated` current, and do not invent `verified` entries. A page that needs owner review can be marked `status: draft`.
+- Validate the bundle after changing it. The `okf-generate` skill's `scripts/validate.py knowledge` is the check if that skill is available; otherwise confirm each concept has a non-empty `type` and that `index.md` / `log.md` have no frontmatter except the root `index.md`.
+
 ## Mobile apps and monetization
 
 - The app ID is `com.pkennedy.swarmseason`, defined in `capacitor.config.ts`, `android/app/build.gradle`, and the Xcode project. Keep it unchanged; it is the permanent store identity.

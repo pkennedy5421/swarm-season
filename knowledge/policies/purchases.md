@@ -3,7 +3,7 @@ type: Policy
 title: Purchases
 description: How in-app purchases grant Credits and entitlements exactly once, and why purchased Credits are never dropped.
 tags: [monetization, revenuecat, purchases, policy]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T19:11:53Z" }
 sources:
   - id: monetization-doc
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/docs/monetization.md
@@ -14,9 +14,12 @@ sources:
   - id: agents
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/AGENTS.md
     title: Swarm Seasons agent guide
+  - id: monetization-config
+    resource: /datasets/monetization-config.md
+    title: Monetization config
 ---
 
-Purchases and ads run only in the native apps, through RevenueCat and AdMob. The web build hides the Store tab.[^agents] All product IDs, keys, and amounts are in `src/monetization/config.ts`.[^monetization-doc]
+Purchases and ads run only in the native apps, through RevenueCat and AdMob. The web build hides the Store tab.[^agents] All product IDs, keys, and amounts are in `src/monetization/config.ts`.[^monetization-doc] On 2027-01-01 that file still used the Test Store and placeholder store keys; see [Monetization config](../datasets/monetization-config.md).[^monetization-config]
 
 # Rules
 
@@ -33,3 +36,4 @@ Related: [Economy rules](economy.md), [Ads](ads.md), and [Mobile release](../pla
 [^monetization-doc]: Purchases and ads (Android and iOS)
 [^accounts-doc]: Player accounts and cloud saves
 [^agents]: Swarm Seasons agent guide
+[^monetization-config]: Monetization config

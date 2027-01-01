@@ -3,11 +3,14 @@ type: Metric
 title: Economy pacing
 description: Credits earned, Credits on hand, losses, and sim time per season for bots that play the campaign in order, checked against pacing targets.
 tags: [economy, credits, simulations, balance]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T19:11:53Z" }
 sources:
   - id: sim-economy
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/scripts/sim-economy.mjs
     title: scripts/sim-economy.mjs
+  - id: last-run
+    resource: checkout 1a4cefeae4e3fc3b632792e3f95131d1ef093e41, npx tsx scripts/sim-economy.mjs on 2027-01-01
+    title: sim-economy run on 2027-01-01
 ---
 
 # Definition
@@ -33,4 +36,9 @@ The script is the computation. No attested executor or attester exists yet, so t
 
 The rules these targets protect are in [Economy rules](../policies/economy.md). The [QA promotion suite](../playbooks/qa-promotion-suite.md) runs this script.
 
+# Last check
+
+On 2027-01-01, `npx tsx scripts/sim-economy.mjs` on checkout `1a4cefe` printed `economy ok`. The active bot finished with 3 losses, 421,358 Credits on hand at wave 155, and 523,851 unspent at wave 200. The casual bot also finished.[^last-run] The 31 December review had recorded failures on older commits; those failures were not present on this run. This is one run, not a standing guarantee.
+
 [^sim-economy]: scripts/sim-economy.mjs
+[^last-run]: sim-economy run on 2027-01-01

@@ -3,11 +3,14 @@ type: Policy
 title: Ads
 description: When the native apps may show interstitial and rewarded AdMob ads, and how ads change for players under 13.
 tags: [monetization, admob, ads, policy]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T19:11:53Z" }
 sources:
   - id: monetization-doc
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/docs/monetization.md
     title: Purchases and ads (Android and iOS)
+  - id: monetization-config
+    resource: /datasets/monetization-config.md
+    title: Monetization config
 ---
 
 # Interstitials
@@ -26,8 +29,9 @@ sources:
 - Nothing asks for consent or requests an ad until the age question is answered.[^monetization-doc]
 - Under 13: child-directed treatment, a G maximum rating, non-personalized requests, and no UMP form, ATT prompt, or Privacy choices button.[^monetization-doc]
 - 13 and older: ads capped at Parental Guidance, with Google's UMP form where required and then Apple's ATT prompt on iOS.[^monetization-doc]
-- `admob.testing` stays `true` until real ad unit IDs are in place.[^monetization-doc]
+- `admob.testing` stays `true` until real ad unit IDs are in place.[^monetization-doc] On 2027-01-01 the checkout still used Google's test AdMob IDs and `admob.testing: true`; see [Monetization config](../datasets/monetization-config.md).[^monetization-config]
 
 Related: [Purchases](purchases.md) and [Accounts and age](accounts-age.md).
 
 [^monetization-doc]: Purchases and ads (Android and iOS)
+[^monetization-config]: Monetization config

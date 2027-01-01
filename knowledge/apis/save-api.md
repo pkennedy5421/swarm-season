@@ -3,7 +3,7 @@ type: HTTP API
 title: Save API
 description: The per-stage HTTP API that reads, writes, and deletes a signed-in player's cloud save and account.
 tags: [accounts, cloud-saves, api, aws]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T19:11:53Z" }
 sources:
   - id: save-api
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/infra/lambda/save-api/index.mjs
@@ -14,9 +14,14 @@ sources:
   - id: accounts-doc
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/docs/accounts.md
     title: Player accounts and cloud saves
+  - id: aws-live
+    resource: AWS account 759256059140, SwarmSeasonDevStack and SwarmSeasonQaStack outputs, queried 2027-01-01
+    title: Live save API URLs
 ---
 
 Each game stage has an API Gateway HTTP API named `swarm-season-<stage>-saves`. Every route except `OPTIONS` sits behind a JWT authorizer that accepts ID tokens for the stage's [player pool](../datasets/player-pool.md) app client. The default stage is throttled to 20 requests per second with a burst of 40.[^stack] Its base URL is the stack output `SaveApiUrl`.
+
+On 2027-01-01 the live base URLs were `https://az3yj29fre.execute-api.us-east-1.amazonaws.com` for [dev](../environments/dev.md) and `https://vepmms6a2g.execute-api.us-east-1.amazonaws.com` for [QA](../environments/qa.md). There was no prod API because [prod](../environments/prod.md) was not deployed.[^aws-live]
 
 One Lambda, `SaveApiHandler` (Node.js 22 on Arm, 256 MB, 10 s timeout, no bundled dependencies), handles all routes and stores data in [PlayerSaves](../datasets/player-saves-table.md). Its logs are kept one month.[^stack] The Lambda answers CORS itself, because API Gateway's CORS settings reject the iOS app's `capacitor://` origin. It allows the stage site, the apex on prod, the local dev origins, `capacitor://localhost`, and `https://localhost`.[^stack]
 
@@ -39,3 +44,4 @@ The client rules for when to upload, load, or ask the player live in `src/accoun
 [^save-api]: infra/lambda/save-api/index.mjs
 [^stack]: infra/lib/swarm-season-stack.ts (addAccounts)
 [^accounts-doc]: Player accounts and cloud saves
+[^aws-live]: Live save API URLs

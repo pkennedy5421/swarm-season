@@ -37,7 +37,7 @@ Every Shed card has an (i) that opens what it does, its numbers and the bugs it 
 
 ## Deploy (AWS)
 
-The game stages run on S3 and CloudFront at https://dev.swarmseasons.com and https://qa.swarmseasons.com. Prod's public game URL is https://swarmseasons.com/play; https://swarmseasons.com/ stays the marketing page. QA and prod stacks are defined in CDK and are not created until a deploy is approved. With an AWS CLI session, deploy an approved stage from the current checkout:
+The game stages run on S3 and CloudFront at https://dev.swarmseasons.com and https://qa.swarmseasons.com. Prod's public game URL is https://swarmseasons.com/play; https://swarmseasons.com/ stays the marketing page. https://swarm-season.apps.grok.bot redirects visitors to https://dev.swarmseasons.com; that redirect does not move grok.bot local saves. QA and prod stacks are defined in CDK and are not created until a deploy is approved. With an AWS CLI session, deploy an approved stage from the current checkout:
 
 ```bash
 npm ci

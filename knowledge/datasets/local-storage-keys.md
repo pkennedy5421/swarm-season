@@ -3,7 +3,7 @@ type: Reference
 title: Local storage keys
 description: The browser localStorage keys that the game writes, and what each one holds.
 tags: [saves, accounts, storage]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/composer", at: "2027-01-01T19:25:00Z" }
 sources:
   - id: data-ts
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/src/data.ts
@@ -19,7 +19,7 @@ sources:
     title: Purchases and ads (Android and iOS)
 ---
 
-The game keeps the [game save](game-save.md) and a few separate records in `localStorage`. Each web origin keeps its own keys, so the AWS stages, https://swarm-season.apps.grok.bot, and the apps do not share saves.
+The game keeps the [game save](game-save.md) and a few separate records in `localStorage`. Each web origin keeps its own keys, so the AWS stages, https://swarm-season.apps.grok.bot, and the apps do not share saves. Sending grok.bot visitors to https://dev.swarmseasons.com does not copy those grok.bot keys onto AWS dev.
 
 | Key | Holds |
 |---|---|

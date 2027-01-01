@@ -80,7 +80,7 @@ Deleting the **dev** or **QA** stack also deletes its bucket, DNS records, the u
 
 ## Player accounts
 
-The game reads `/account-config.json`, which the deploy writes from the stack's resources, so there is nothing to bake into the build. Hosts without that file (local `npm run dev`, https://swarm-season.apps.grok.bot) hide sign-in, and the game plays as before. See [docs/accounts.md](../docs/accounts.md) for how syncing and conflicts work. Apple and Google IDs for each stage live under `swarmSeason:<stage>:auth` in `cdk.json`.
+The game reads `/account-config.json`, which the deploy writes from the stack's resources, so there is nothing to bake into the build. Hosts without that file (local `npm run dev`) hide sign-in, and the game plays as before. https://swarm-season.apps.grok.bot redirects visitors to https://dev.swarmseasons.com, where sign-in is available. See [docs/accounts.md](../docs/accounts.md) for how syncing and conflicts work. Apple and Google IDs for each stage live under `swarmSeason:<stage>:auth` in `cdk.json`.
 
 - **Email** works now. Cognito sends the verification and password-reset codes from its default sender, which is limited to 50 emails a day. Before a public launch, verify a domain in Amazon SES and set the pool's `email` to `UserPoolEmail.withSES(...)`.
 - **Account deletion** (`DELETE /account`) deletes the player's save item, then the Cognito user (`AdminDeleteUser`).

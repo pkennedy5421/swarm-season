@@ -1,0 +1,14 @@
+{
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "https://dev.swarmseasons.com/",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "destination": "https://dev.swarmseasons.com/:path*",
+      "permanent": false
+    }
+  ]
+}

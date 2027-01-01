@@ -1,6 +1,6 @@
 // Fails if a yard grid cell, holding any piece it takes, reaches a fence row, the house, a roof mount, the HUD or a
 // side of the yard, if pieces in different cells could overlap, or if a full or rearranged yard overlaps. Also fails
-// if a roof gun is off its house roof, or if the held house gun is off house tiers 1-10. Phone and the wide desktop yard, 1-3 fence rows.
+// if a roof gun is off its house roof, or if the held house gun is off the roof of house tiers 1-10. Phone and the wide desktop yard, 1-3 fence rows.
 import { readFileSync } from "node:fs";
 import {
   ARRANGE_PIECES, FENCE_ART, FENCE_Y, FENCE2_Y, FENCE3_Y, FLAT_PIECES, HOUSE_GROUND, HOUSE_PIECES, HOUSE_SLOTS, PIECE_ART, SIDE_CLEAR, SLOT_IDS,
@@ -283,7 +283,8 @@ for (const [view, setView] of HOME_VIEWS) {
   }
 }
 
-// The held gun sits on the house front: inside the house, clear of the health bar, Flood Lights and roof guns.
+// The held gun sits on the roof: inside the house, on the roof band, clear of the health bar, Flood Lights and roof guns.
+// Two-gun houses place it between those guns; one-gun houses place it on the same roof beside that gun.
 let houseGunCases = 0;
 for (const [view, setView] of HOME_VIEWS) {
   setView();
@@ -293,11 +294,14 @@ for (const [view, setView] of HOME_VIEWS) {
     const at = houseGunAt(tier);
     const barY = houseHealthY(tier, house[1]);
     const health = [house[0] + 12, barY, house[2] - 12, barY + 5];
+    const roofBottom = house[1] + (house[3] - house[1]) * 0.55;
     const where = `${view}, house tier ${tier}: house gun`;
     houseGunCases++;
     if (gun[0] < house[0] - EPS || gun[2] > house[2] + EPS || gun[1] < house[1] - EPS || gun[3] > house[3] + EPS)
       failures.push(`${where} is not on the house`);
     if (at.x < house[0] || at.x > house[2] || at.y < house[1] || at.y > house[3]) failures.push(`${where} mount is off the house`);
+    if (at.y > roofBottom + EPS) failures.push(`${where} is not on the roof`);
+    if (gun[3] > house[1] + (house[3] - house[1]) * 0.62 + EPS) failures.push(`${where} sits below the roof`);
     if (overlaps(gun, health)) failures.push(`${where} overlaps the house health bar`);
     if (tier >= 2) {
       for (const slot of HOUSE_SLOTS) {
@@ -307,6 +311,17 @@ for (const [view, setView] of HOME_VIEWS) {
     }
     if (tier >= 4 && overlaps(gun, roofGunRect(roofGunAt(tier)))) failures.push(`${where} overlaps the roof gun`);
     if (tier >= 7 && overlaps(gun, roofGunRect(roofGun2At(tier)))) failures.push(`${where} overlaps the second roof gun`);
+    if (tier >= 4 && tier < 7) {
+      const roof = roofGunAt(tier);
+      if (Math.abs(at.x - roof.x) < 8) failures.push(`${where} is not beside the roof gun`);
+      if (Math.abs(at.y - roof.y) > 12) failures.push(`${where} is not on the same roof as the roof gun`);
+    }
+    if (tier >= 7) {
+      const leftGun = roofGunAt(tier);
+      const rightGun = roofGun2At(tier);
+      if (!(at.x > leftGun.x + EPS && at.x < rightGun.x - EPS)) failures.push(`${where} is not between the two roof guns`);
+      if (at.y + EPS < Math.min(leftGun.y, rightGun.y)) failures.push(`${where} sits above the two roof guns`);
+    }
     if (gun[0] < laneLeftX() || gun[2] > laneRightX() || gun[3] > 780) failures.push(`${where} reaches the edge of the yard`);
   }
 }

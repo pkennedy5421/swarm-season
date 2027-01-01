@@ -131,6 +131,8 @@ const shot = aim.shots.find((item) => item.from === "gun");
 const origin = houseGunAt(aim.houseTier);
 const originX = origin.x;
 const originY = origin.y;
+const shotTravel = shot ? Math.hypot(shot.x - originX, shot.y - originY) : Infinity;
+check("desktop shots leave the held roof gun", Boolean(shot) && shotTravel < 30, { shotTravel: Number(shotTravel.toFixed(2)), originX, originY });
 const toSide = Math.atan2(aimY - originY, aimX + 40 - originX);
 const toDown = Math.atan2(aimY + 30 - originY, aimX - originX);
 const shotAng = shot ? Math.atan2(shot.vy, shot.vx) : NaN;
@@ -159,6 +161,8 @@ tick(phoneAim, 0.05, true);
 const phoneShot = phoneAim.shots.find((item) => item.from === "gun");
 const phoneAng = phoneShot ? Math.atan2(phoneShot.vy, phoneShot.vx) : NaN;
 const phoneOrigin = houseGunAt(phoneAim.houseTier);
+const phoneTravel = phoneShot ? Math.hypot(phoneShot.x - phoneOrigin.x, phoneShot.y - phoneOrigin.y) : Infinity;
+check("phone shots leave the held roof gun", Boolean(phoneShot) && phoneTravel < 30, { phoneTravel: Number(phoneTravel.toFixed(2)) });
 const phoneDown = Math.atan2(390 - phoneOrigin.y, 195 - phoneOrigin.x);
 const phoneSide = Math.atan2(360 - phoneOrigin.y, 235 - phoneOrigin.x);
 check("phone firework still seeks the bug closer on screen", Boolean(phoneShot) && err(phoneAng, phoneDown) < err(phoneAng, phoneSide), {

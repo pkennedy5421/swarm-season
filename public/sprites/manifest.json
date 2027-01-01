@@ -66,7 +66,7 @@
   },
   "house6": {
     "w": 386,
-    "h": 415,
+    "h": 327,
     "file": "house6.png"
   },
   "parchment": {
@@ -116,12 +116,12 @@
   },
   "house7": {
     "w": 379,
-    "h": 401,
+    "h": 345,
     "file": "house7.png"
   },
   "house8": {
     "w": 460,
-    "h": 459,
+    "h": 363,
     "file": "house8.png"
   },
   "hauler": {

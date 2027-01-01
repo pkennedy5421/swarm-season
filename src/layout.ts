@@ -42,13 +42,14 @@ export function houseWidth(tier: number, aspect: number): number {
   return tier < 4 ? width : Math.min(width, (HOUSE_GROUND - armedHouseTop()) / aspect);
 }
 
-/** Tallest desktop house: its roof may tuck under the grown fence foot, but stops short of the fence line. */
-const GROWN_HOUSE_MAX_H = HOUSE_GROUND - FENCE_Y - 4;
+/** Lawn left between a desktop fence foot and the house roof, so the yard stays open in front of the building. */
+const GROWN_HOUSE_GAP = 12;
 
 function originalGrownHouseWidth(tier: number, aspect: number, grow: number): number {
   const base = originalHouseWidth(tier, aspect);
   if (grow <= 1) return base;
-  return Math.max(base, Math.min(base * grow, GROWN_HOUSE_MAX_H / aspect));
+  const maxH = HOUSE_GROUND - (FENCE_Y + FENCE_ART.below * grow + GROWN_HOUSE_GAP);
+  return Math.min(Math.max(base, base * grow), maxH / aspect);
 }
 
 /** Fixed house guns and searchlights stand between the main wall and the house on phone, and in the outer margins on desktop. */
@@ -72,7 +73,7 @@ export function armedHouseTop(): number {
   return isWideYard() ? -Infinity : roofStripBottom() + 4;
 }
 
-/** Desktop house width: grows with the pieces, but tall houses already fill the room under the main fence. */
+/** Desktop house width: grows with the pieces, and stays below the main fence with a strip of lawn. */
 export function grownHouseWidth(tier: number, aspect: number, grow: number): number {
   const width = Math.min(originalGrownHouseWidth(tier, aspect, grow), houseMaxWidth());
   if (tier < 4) return width;
@@ -80,7 +81,7 @@ export function grownHouseWidth(tier: number, aspect: number, grow: number): num
 }
 
 /** Height / width of public/sprites/house1.png … house8.png, so house bounds are known without the DOM. */
-const HOUSE_ASPECTS = [251 / 300, 269 / 341, 254 / 356, 255 / 319, 233 / 304, 415 / 386, 401 / 379, 459 / 460];
+const HOUSE_ASPECTS = [251 / 300, 269 / 341, 254 / 356, 255 / 319, 233 / 304, 327 / 386, 345 / 379, 363 / 460];
 
 /** The house's bounds on the current view, [left, top, right, bottom]. */
 export function houseBounds(tier: number): [number, number, number, number] {

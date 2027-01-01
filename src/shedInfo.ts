@@ -601,7 +601,7 @@ function baseInfo(state: GameState, id: string): ShedInfo | null {
     case "lodge":
       return houseInfo(10, "Winter's house: thick log walls for the last season, on sale as soon as Winter is reached.", "Needs the Summer Villa and Winter reached");
     case "villa":
-      return houseInfo(9, "Summer's house: the tallest walls in the yard, for a yard that has everything else.", "Needs the Fortress and the Thunder Cicada Trophy (Summer wave 70)");
+      return houseInfo(9, "Summer's house: the grandest walls in the yard, for a yard that has everything else.", "Needs the Fortress and the Thunder Cicada Trophy (Summer wave 70)");
     case "repair":
       return { what: "Fixes every fence, Nail Post, the scarecrow and the house back to full.", stats: ["Price grows with the damage"] };
     case "patch":

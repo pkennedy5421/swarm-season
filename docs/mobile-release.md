@@ -34,10 +34,10 @@ in the system WebView. Gameplay code is the same as the web version.
 | --- | --- |
 | `npm run cap:sync` | Web build, then copies it and the config into both native projects |
 | `npm run android:build` | Web build + sync + debug APK at `android/app/build/outputs/apk/debug/app-debug.apk` |
-| `npm run android:bundle` | Web build + sync + signed release AAB at `android/app/build/outputs/bundle/release/app-release.aab`. Fails with a clear message if `android/keystore.properties` or its keystore is missing, since Play rejects unsigned bundles |
+| `npm run android:bundle` | Web build + sync + packaged-config check of `dist/` and the synced Android assets + signed release AAB at `android/app/build/outputs/bundle/release/app-release.aab`. Fails with a clear message if `android/keystore.properties` or its keystore is missing, since Play rejects unsigned bundles |
 | `npm run android:open` | Opens `android/` in Android Studio |
 | `npm run ios:sync` | Web build + sync into `ios/` (debug / Test Store is allowed) |
-| `npm run ios:release-sync` | Release check, native rebuild, packaged-config check, then sync into `ios/` |
+| `npm run ios:release-sync` | Release check, native rebuild, sync into `ios/`, then packaged-config check of `dist/` and the synced iOS assets |
 | `npm run ios:open` | Opens the Xcode project (Mac only) |
 | `npm run cap:assets` | Regenerates launcher icons and splash screens from the game's sprites (`scripts/make-app-assets.mjs`) |
 | `npm run web:icons` | Regenerates the browser favicon and web-app icons from the same hornet sprite (`scripts/make-web-icons.mjs`) |
@@ -92,7 +92,7 @@ If the upload key is lost, Play support can reset it; the app signing key stays 
 3. In Xcode, target App > Signing & Capabilities: pick your Team and keep "Automatically manage signing".
    Change the Bundle Identifier here too if you changed the app ID.
 4. Confirm `ios/App/App/PrivacyInfo.xcprivacy` is in the App target (UserDefaults reason `CA92.1`). After `npm ci` and a Capacitor sync, resolve Swift packages on the Mac and check `Package.resolved`. Then choose "Any iOS Device", Product > Archive, and
-   Distribute App > App Store Connect. A Release build also runs `scripts/apply-monetization-config.mjs --release --packaged --check`.
+   Distribute App > App Store Connect. A Release build also runs `scripts/apply-monetization-config.mjs --release --packaged --check --ios`, which inspects `dist/` and `ios/App/App/public`.
 5. The build shows up in App Store Connect / TestFlight after processing. `ITSAppUsesNonExemptEncryption`
    is already set to false (the game uses no encryption), so uploads skip the export question.
 

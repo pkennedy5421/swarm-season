@@ -259,7 +259,7 @@ for (const [view, setView] of HOME_VIEWS) {
 let mountCases = 0;
 for (const [view, setView] of HOME_VIEWS) {
   setView();
-  for (let tier = 2; tier <= 9; tier++) {
+  for (let tier = 2; tier <= 10; tier++) {
     const house = houseRect(Math.min(8, tier));
     const barY = houseHealthY(tier, house[1]);
     const health = [house[0] + 12, barY, house[2] - 12, barY + 5];
@@ -331,7 +331,7 @@ let fixedCases = 0;
 for (const [view, setView] of HOME_VIEWS) {
   setView();
   const wall = [laneLeftX(), FENCE_Y - FENCE_ART.above, laneRightX(), FENCE_Y + HOME_WALL_BELOW * pieceScale()];
-  for (let tier = 1; tier <= 9; tier++) {
+  for (let tier = 1; tier <= 10; tier++) {
     const house = houseRect(Math.min(8, tier));
     const fixed = [];
     if (tier >= 4) fixed.push(["roof gun", roofGunRect(roofGunAt(tier))]);

@@ -19,7 +19,12 @@ import {
 } from "../src/monetization/config.ts";
 import { Monetization, StoreError } from "../src/monetization/controller.ts";
 import { usdOf } from "../src/monetization/config.ts";
-import { adModeKey, emptyLedger, grantTransaction, interstitialDue, reconcile, rewardedCredits } from "../src/monetization/ledger.ts";
+import { adModeKey, emptyLedger, grantTransaction, interstitialDue, migrateLedger, reconcile, rewardedCredits } from "../src/monetization/ledger.ts";
+import { packagedReleaseProblems } from "./apply-monetization-config.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const warnings = [];
 console.warn = (...args) => warnings.push(args.join(" "));
@@ -942,6 +947,17 @@ function markDue(state, key = adModeKey(state)) {
   check(ledger.since === 123 && ledger.grantedTx.length === 0 && !ledger.adsRemoved, "empty ledger");
 }
 
+// Malformed pack quotes are dropped the same way queued quotes are.
+{
+  const ledger = migrateLedger({
+    quotes: { good: 1200, nan: Number.NaN, inf: Infinity, neg: -4, str: "900", zero: 0 },
+    queuedQuotes: { good: [800, Number.NaN, 400] },
+  });
+  check(ledger.quotes.good === 1200 && ledger.queuedQuotes?.good?.join() === "800,400", "valid quotes survive migration", ledger);
+  check(ledger.quotes.zero === 0, "a zero quote is kept", ledger.quotes);
+  check(ledger.quotes.nan === undefined && ledger.quotes.inf === undefined && ledger.quotes.neg === undefined && ledger.quotes.str === undefined, "non-finite or non-numeric quotes are dropped", ledger.quotes);
+}
+
 // Native files carry the AdMob app IDs from the config file.
 const applyScript = new URL("./apply-monetization-config.mjs", import.meta.url).pathname;
 try {
@@ -991,6 +1007,36 @@ try {
   check(releaseProblems(ready).length === 0 && testStoreProblems(ready).length === 0, "a fully configured release passes", releaseProblems(ready));
   check(revenueCatKey("ios") === MONETIZATION.revenueCat.testStoreApiKey && revenueCatKey("android") === MONETIZATION.revenueCat.testStoreApiKey, "Test Store key used on both platforms in development");
   check(revenueCatKey("ios", config(real)) === "appl_fixture01" && revenueCatKey("android", config(real)) === "goog_fixture01", "platform keys used once the Test Store is off");
+}
+
+// Packaged checks inspect dist/ and the Capacitor-synced native web assets, not dist/ alone.
+{
+  const dir = mkdtempSync(join(tmpdir(), "swarm-packaged-"));
+  const dist = join(dir, "dist");
+  const android = join(dir, "android");
+  const ios = join(dir, "ios");
+  mkdirSync(dist);
+  mkdirSync(android);
+  mkdirSync(ios);
+  writeFileSync(join(dist, "index.js"), "console.log('release')");
+  writeFileSync(join(android, "index.js"), "const key = 'REPLACE_WITH_REVENUECAT';");
+  writeFileSync(join(ios, "index.js"), "const ads = 'ca-app-pub-3940256099942544';");
+  const trees = [
+    { id: "dist", dir: pathToFileURL(`${dist}/`), missing: "dist/ is missing; run the native web build before packaging" },
+    { id: "android", dir: pathToFileURL(`${android}/`), missing: "Android web assets are missing; run `npx cap sync android` so the packaged app matches the native build" },
+    { id: "ios", dir: pathToFileURL(`${ios}/`), missing: "iOS web assets are missing; run `npx cap sync ios` so the packaged app matches the native build" },
+  ];
+  const both = packagedReleaseProblems({ trees }).join("\n");
+  check(/synced android web assets still has placeholder RevenueCat keys/.test(both), "packaged check reads synced Android assets", both);
+  check(/synced ios web assets still has Google's test AdMob IDs/.test(both), "packaged check reads synced iOS assets", both);
+  const androidOnly = packagedReleaseProblems({ requireAndroid: true, trees }).join("\n");
+  check(/synced android web assets still has placeholder/.test(androidOnly) && !/synced ios/.test(androidOnly), "Android packaged check stays on the Android assets", androidOnly);
+  const missingAndroid = packagedReleaseProblems({
+    requireAndroid: true,
+    trees: trees.map((tree) => (tree.id === "android" ? { ...tree, dir: pathToFileURL(`${join(dir, "missing-android")}/`) } : tree)),
+  }).join("\n");
+  check(/Android web assets are missing/.test(missingAndroid), "Android release check requires cap sync", missingAndroid);
+  rmSync(dir, { recursive: true, force: true });
 }
 
 function memoryStorage() {

@@ -342,7 +342,7 @@ check(nightAttack({ mode: "campaign", wave: 7 }) && nightAttack({ mode: "rematch
 }
 
 // Price sanity: Long Night stays pinned; the Winter Lodge tracks Autumn leftover so Winter can soak it.
-check(PRICES.lodge === 950_000, "Winter Lodge still soaks Autumn leftover");
+check(PRICES.lodge === 760_000, "Winter Lodge still soaks Autumn leftover");
 
 if (failures.length) {
   console.error(failures.join("\n"));

@@ -2,7 +2,7 @@
 
 I reviewed the integrated `main` branch at `7fc3ed2` (matching `origin/main`), focusing on the 72 files (`+1,469 / -312`) changed since the prior review baseline at `3007a78` across PRs [#83](https://github.com/pkennedy5421/swarm-season/pull/83)–[#91](https://github.com/pkennedy5421/swarm-season/pull/91), alongside store-readiness and full-suite simulation checks.
 
-I found **two newly broken QA simulations** (`scripts/sim-economy.mjs` and `scripts/sim-winter.mjs`) introduced by recent combat/muzzle-origin changes, plus the **remaining store-readiness placeholders** (RevenueCat/AdMob test configuration and legal entity placeholders in `site/privacy.html` and `site/terms.html`) that intentionally block a production mobile store release.
+I found **three failing QA simulations** (`scripts/sim-economy.mjs`, `scripts/sim-winter.mjs`, and `scripts/sim-difficulty.mjs`) on `main`, plus the **remaining store-readiness placeholders** (RevenueCat/AdMob test configuration and legal entity placeholders in `site/privacy.html` and `site/terms.html`) that intentionally block a production mobile store release.
 
 ---
 
@@ -30,7 +30,13 @@ Running `scripts/sim-economy.mjs` fails on both simulated player profiles:
 
 **Suggested fix:** Either update `scripts/sim-winter.mjs:126-144` to isolate the Yeti Weevil kill test (e.g., clear/omit escort springtails or use an unblocked weapon/position), or verify whether the 76px lower muzzle origin should keep a slightly faster projectile speed / closer mount offset.
 
-#### 3. Store-release placeholders remain open in monetization config and legal pages
+#### 3. `scripts/sim-difficulty.mjs` fails on `main` (`waves 16-30: too easy, casual wins 99%`)
+
+Running the full `scripts/sim-difficulty.mjs` sweep fails on `scripts/sim-difficulty.mjs:289` (`if (s.mid && s.mid.casual > 0.96)`): across Campaign waves 16–30, the `casual` profile wins `99%` of trials (lowest wave `83%`), above the `96%` ceiling. All other campaign, rematch, weekly, and Long Night difficulty bands passed.
+
+**Suggested fix:** Tune mid-Spring wave pacing (waves 16–30) or verify whether `sim-difficulty.mjs:289`'s ceiling needs adjustment alongside the `sim-economy.mjs` early-wave fixes.
+
+#### 4. Store-release placeholders remain open in monetization config and legal pages
 
 - **`src/monetization/config.ts:45-52, 113-127`:** `revenueCat.useTestStore` is still `true`, `iosApiKey` and `androidApiKey` hold placeholder strings (`appl_REPLACE_WITH_REVENUECAT_IOS_KEY`, `goog_REPLACE_WITH_REVENUECAT_ANDROID_KEY`), AdMob IDs are Google's public test IDs (`ca-app-pub-3940256099942544...`), and `admob.testing` is `true`. `npm run monetization:release-check` and Gradle's `checkReleaseMonetization` (`android/app/build.gradle:4-12`) correctly reject this configuration, blocking any store submission until real keys and ad unit IDs are filled in.
 - **`site/privacy.html:27, 346` and `site/terms.html:25, 218, 269, 299`:** Live legal pages still contain `[DEVELOPER LEGAL NAME — TO BE CONFIRMED]`, `[MAILING ADDRESS — TO BE CONFIRMED]`, and `[GOVERNING STATE — TO BE CONFIRMED]`. These URLs (`https://swarmseasons.com/privacy` and `https://swarmseasons.com/terms`) are linked from the in-app Store and app store listings (`docs/store-listing.md:17-19`).
@@ -85,6 +91,5 @@ In `src/monetization/ledger.ts:164-175`, `migrateLedger` carefully filters `raw.
   - `npm run monetization:release-check` — exited `1` on dev config as expected (`revenueCat.useTestStore is true`)
 - **Simulations (`scripts/sim-*.mjs`, 48 total; run under Node `v22.24.0` with `tsx` loader due to sandbox IPC `EPERM` on `npx tsx`):**
   - **45 passed:** `sim-account-service`, `sim-account-sync`, `sim-age`, `sim-arrange`, `sim-autumn`, `sim-bomb-clear`, `sim-catch-resume`, `sim-copies`, `sim-crater`, `sim-desktop-lane`, `sim-endgame`, `sim-fence-sight`, `sim-gun-power`, `sim-house-columns`, `sim-integration`, `sim-ironbacks`, `sim-lance`, `sim-late-defense`, `sim-layout`, `sim-loss-recovery`, `sim-main-review`, `sim-meta`, `sim-monetization`, `sim-night`, `sim-orchard`, `sim-quarry`, `sim-rematch`, `sim-replay`, `sim-save`, `sim-seasons`, `sim-sell`, `sim-settings`, `sim-shed-filter`, `sim-shed-info`, `sim-shed-power`, `sim-shot-range`, `sim-suggestions`, `sim-summer`, `sim-tiers`, `sim-wave`, `sim-wave2`, `sim-wave6`, `sim-wave10-zap`, `sim-wave11`, `sim-zap-rules`.
-  - **2 failed:** `scripts/sim-economy.mjs` (`casual: stuck at wave 8`, `active: 612044 on hand at wave 155`), `scripts/sim-winter.mjs` (`the Yeti Weevil's trophy is its blueprint []`).
-  - **1 long-running sweep still in progress:** `scripts/sim-difficulty.mjs` (clean through Summer wave 67).
+  - **3 failed:** `scripts/sim-economy.mjs` (`casual: stuck at wave 8`, `active: 612044 on hand at wave 155`), `scripts/sim-winter.mjs` (`the Yeti Weevil's trophy is its blueprint []`), `scripts/sim-difficulty.mjs` (`waves 16-30: too easy, casual wins 99%`).
 - **Not run:** live browser UI click-through, native Android/iOS device builds, and `infra:synth`.

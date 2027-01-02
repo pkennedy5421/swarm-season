@@ -44,9 +44,22 @@ Swarm Seasons is a Vite, TypeScript, and Canvas game for phones and desktop. Cap
 ## Workflow
 
 - Never push straight to `main`. Work on a feature branch and open a pull request for review.
+- Every pull request must increase the app version as a major, minor, or enhancement bump. See [App version](#app-version).
 - Merge and publish only when the user explicitly approves. The grok.bot URL https://swarm-season.apps.grok.bot redirects to AWS dev at https://dev.swarmseasons.com.
 - Store code reviews on the PR branch as `codereviews/prNN-code-review.md`, for example `codereviews/pr59-code-review.md`.
 - Items added to the enhancements list wait until the user approves starting them.
+
+## App version
+
+The app version that every pull request must bump is `"version"` in `package.json`. It currently uses three numbers, `MAJOR.MINOR.PATCH` (today `0.1.1`). This repo has no separate enhancement field: the third number is the enhancement tier. Vite copies that field into the web build (`vite.config.ts`); the continue screen and Settings show it through `src/appVersion.ts`. Keep the matching `"version"` fields in `package-lock.json` in sync.
+
+- **Major:** increase the first number and set minor and enhancement to `0` (`0.1.3` → `1.0.0`). Use this for a large campaign, progression, or other player-facing break.
+- **Minor:** increase the second number and set enhancement to `0` (`0.1.3` → `0.2.0`). Use this for a new feature or other notable player-facing addition that is not a major bump.
+- **Enhancement:** increase the third number only (`0.1.3` → `0.1.4`). Use this for every other pull request, including fixes, smaller improvements, and documentation.
+
+Compare against the version on the latest `main`. If another change lands a bump first, rebase and take the next unused number. Do not reuse a version that `main` already has.
+
+Native store versions are separate and are not the per-PR bump: Android `versionName` and `versionCode` in `android/app/build.gradle` (today `1.0` and `1`), and iOS `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `ios/App/App.xcodeproj/project.pbxproj` (today `1.0` and `1`). Bump those before a store upload, as in [docs/mobile-release.md](docs/mobile-release.md). `SAVE_VERSION` in `src/data.ts` is the save schema version, not the app version.
 
 ## Screenshots
 

@@ -1,9 +1,9 @@
 ---
 type: Policy
 title: Change approval
-description: Which repository and release actions need Peter's explicit approval, and which are never allowed.
+description: Which repository and release actions need Peter's explicit approval, which are never allowed, and that every pull request must bump the app version.
 tags: [workflow, deploy, policy]
-generated: { by: "grok-build/claude-opus-5.5", at: "2027-01-01T18:40:48Z" }
+generated: { by: "grok-build/composer", at: "2027-01-02T14:10:00Z" }
 sources:
   - id: agents
     resource: https://github.com/pkennedy5421/swarm-season/blob/main/AGENTS.md
@@ -16,6 +16,7 @@ sources:
 # Never
 
 - Push straight to `main`. Work on a feature branch and open a pull request.[^agents]
+- Open a pull request that does not increase the app version in `package.json` as a major, minor, or enhancement bump. The third number of `MAJOR.MINOR.PATCH` is the enhancement tier.[^agents]
 - Commit keystores, certificates, passwords, secrets, or AWS credentials, or put credentials in `dist/`.[^agents]
 - Change the app ID `com.pkennedy.swarmseason`. It is the permanent store identity.[^agents]
 - Submit a store listing from the repo.[^mobile-release]

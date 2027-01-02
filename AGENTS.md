@@ -51,7 +51,7 @@ Swarm Seasons is a Vite, TypeScript, and Canvas game for phones and desktop. Cap
 
 ## App version
 
-The app version that every pull request must bump is `"version"` in `package.json`. It currently uses three numbers, `MAJOR.MINOR.PATCH` (today `0.1.0`). This repo has no separate enhancement field: the third number is the enhancement tier. Vite copies that field into the web build (`vite.config.ts`); the continue screen and Settings show it through `src/appVersion.ts`. Keep the matching `"version"` fields in `package-lock.json` in sync.
+The app version that every pull request must bump is `"version"` in `package.json`. It currently uses three numbers, `MAJOR.MINOR.PATCH` (today `0.1.1`). This repo has no separate enhancement field: the third number is the enhancement tier. Vite copies that field into the web build (`vite.config.ts`); the continue screen and Settings show it through `src/appVersion.ts`. Keep the matching `"version"` fields in `package-lock.json` in sync.
 
 - **Major:** increase the first number and set minor and enhancement to `0` (`0.1.3` → `1.0.0`). Use this for a large campaign, progression, or other player-facing break.
 - **Minor:** increase the second number and set enhancement to `0` (`0.1.3` → `0.2.0`). Use this for a new feature or other notable player-facing addition that is not a major bump.

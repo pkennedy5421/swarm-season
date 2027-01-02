@@ -20,8 +20,10 @@ const PHONE_HUD = {
 
 // Wide desktop (style.css): side margins hold the buttons, and the open top boxes end 134px down the yard.
 const SIDE_PAD = 202;
+const DUO_SIDE_PAD = 168;
 const TOP_BOXES_PX = 134;
 const DESKTOP_VIEWS = [[1024, 659], [1280, 800], [1440, 900], [1920, 1080]];
+const DUO_VIEWS = [[951, 669]];
 // Touching boxes on the phone may pick up float error once spread on desktop.
 const EPS = 1e-6;
 const overlaps = (a, b) => a[0] < b[2] - EPS && b[0] < a[2] - EPS && a[1] < b[3] - EPS && b[1] < a[3] - EPS;
@@ -47,6 +49,10 @@ const ROWS = [
 const VIEWS = [["phone", () => configureYard(390, false), PHONE_HUD]];
 for (const [vw, vh] of DESKTOP_VIEWS) {
   const yardW = Math.min(vw - SIDE_PAD * 2, (vh * 1180) / 780);
+  VIEWS.push([`${vw}x${vh}`, () => configureYard((yardW / vh) * 780, true), { topBoxes: [0, 0, 99999, (TOP_BOXES_PX / vh) * 780] }]);
+}
+for (const [vw, vh] of DUO_VIEWS) {
+  const yardW = Math.min(vw - DUO_SIDE_PAD * 2, (vh * 1180) / 780);
   VIEWS.push([`${vw}x${vh}`, () => configureYard((yardW / vh) * 780, true), { topBoxes: [0, 0, 99999, (TOP_BOXES_PX / vh) * 780] }]);
 }
 
@@ -394,4 +400,4 @@ if (failures.length) {
   console.error([...new Set(failures)].slice(0, 60).join("\n"));
   process.exit(1);
 }
-console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${DESKTOP_VIEWS.map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${mountCases} Flood Light mounts sit on the house; ${houseGunCases} house gun mounts sit on the house; ${fixedCases} fixed defense and decoy cases keep roof guns on the roof`);
+console.log(`layout ok: ${SLOT_IDS.length} cells on phone and ${[...DESKTOP_VIEWS, ...DUO_VIEWS].map(([w, h]) => `${w}x${h}`).join(", ")}; 1-3 fence rows, house tiers 1-8, every piece in every cell it takes; full yard and ${moves} random moves never overlap; ${homeCases} house-side placements keep clear gaps; ${mountCases} Flood Light mounts sit on the house; ${houseGunCases} house gun mounts sit on the house; ${fixedCases} fixed defense and decoy cases keep roof guns on the roof`);

@@ -725,7 +725,7 @@ function touchUi(): boolean {
 }
 
 /** Same breakpoint as the wide-desktop block in style.css. */
-const WIDE_HUD_QUERY = "(min-width: 960px) and (min-height: 540px) and (min-aspect-ratio: 6/5)";
+const WIDE_HUD_QUERY = "(min-width: 900px) and (min-height: 540px) and (min-aspect-ratio: 6/5)";
 const wideHudMedia = window.matchMedia(WIDE_HUD_QUERY);
 
 function wideHud(): boolean {
